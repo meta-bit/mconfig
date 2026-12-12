@@ -549,12 +549,15 @@ Disabling self-configuration ensures that the <code>ConfigFactory</code> starts 
 - <code>ConfigEntryFactory</code> automatically creates a <code>SecretConfigEntryLeaf</code> if the schema marks the key as a secret.
 - <strong>Intelligent Type Selection</strong>: When creating a secret entry, the factory chooses a <code>SecretType</code> (e.g., <code>PLAIN_TEXT</code> vs <code>SYMMETRIC_KEY</code>) based on the requested <code>ConfigEntryType</code>.</p>
 <h3 id="4463-external-secrets-providers">4.4.6.3 External Secrets Providers<a class="headerlink" href="#4463-external-secrets-providers" title="Permanent link">&para;</a></h3>
-<p>External authentication (e.g., towards networked sources like HashiCorp Vault) 
-can be integrated via specialized modules implementing <code>ConfigSecretsProvider</code> and <code>ConfigSecretsInstance</code>, contributed through the module descriptor (needs <code>mconfigsecrets</code>; mConfig ships no provider).
-- Secret providers are initialized during the configuration loading phase.
-- They can receive a <code>ConfigurationPhaseWrapper</code> to access 
-partially loaded configurations for their own initialization
-(e.g., to read the Vault address from a local file).</p>
+<p>Secret stores that hold whole configurations (HashiCorp Vault, AWS Secrets Manager, Kubernetes Secrets) are storage
+modules; their entries arrive marked secret. </p>
+<p>Backends that hand out single secrets on request (an OS credential
+store, a KMS, an HSM) are integrated via modules implementing <code>ConfigSecretsProvider</code> and <code>ConfigSecretsInstance</code>,
+contributed through the module descriptor (needs <code>mconfigsecrets</code>, which presents each provider as a storage
+provider). No such provider ships with mConfig yet.
+- Provider instances start with the factory, like storage instances.
+- <code>defaultInstances()</code> and <code>open()</code> receive a <code>BootstrapConfigContext</code>, through which a provider reads its own
+  bootstrap configuration from the scopes already available (e.g., the address of its backend from a local file).</p>
 <h2 id="447-format-specifics">4.4.7 Format Specifics<a class="headerlink" href="#447-format-specifics" title="Permanent link">&para;</a></h2>
 <h3 id="java-properties">Java .properties<a class="headerlink" href="#java-properties" title="Permanent link">&para;</a></h3>
 <ul>

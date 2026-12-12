@@ -332,13 +332,15 @@ The goal is to prevent boilerplate, duplicate logic, or incorrect assumptions.</
 - <a href="examples/configuration_views.html">configuration views</a>
 - <code>mConfigUtil/src/main/java/org/metabit/platform/support/config/util/ConfigUtil.java</code></p>
 <h2 id="cloud-and-secret-storages-are-opt-in">Cloud and Secret Storages are Opt-in<a class="headerlink" href="#cloud-and-secret-storages-are-opt-in" title="Permanent link">&para;</a></h2>
-<p>mConfig has storage modules for cloud-native and secret configuration. They are opt-in: neither
-<code>mConfigBasic</code> nor <code>mConfigStandard</code> includes them. They are storage modules, not secrets providers
-(<code>ConfigSecretsProvider</code> / <code>ConfigSecretsInstance</code>, added with <code>addSource(SourceSpec…)</code>; needs <code>mconfigsecrets</code>); mConfig ships no secrets provider. Do not generate <code>addSecretsProvider()</code> or <code>SECRETS_PROVIDER_*</code> settings: they are removed in 0.9.0.</p>
+<p>mConfig has storage modules for cloud-native and secret configuration; they are how mConfig delivers secrets today.
+They are opt-in: neither <code>mConfigBasic</code> nor <code>mConfigStandard</code> includes them. They are storage modules, not secrets
+providers. A secrets provider (<code>ConfigSecretsProvider</code> / <code>ConfigSecretsInstance</code>, added with <code>addSource(SourceSpec…)</code>;
+needs <code>mconfigsecrets</code>) is an extension point for single secrets on request; none ships yet, so do not generate code
+that assumes one. Do not generate <code>addSecretsProvider()</code> or <code>SECRETS_PROVIDER_*</code> settings: they are removed in 0.9.0.</p>
 <ul>
 <li><strong>Vault (<code>mConfigSourceVault</code>)</strong>: sources default to the <code>CLOUD</code> scope; <code>scope(...)</code> on the builder (<code>VaultSource.at(…).scope(…)</code>) places them elsewhere.</li>
 <li><strong>AWS Secrets Manager (<code>mConfigSourceAwsSecretsManager</code>)</strong>: same; <code>CLOUD</code> by default, <code>AwsSource.scope(...)</code> to change it.</li>
-<li><strong>Kubernetes (<code>mConfigSourceKubernetes</code>, <code>mConfigSourceKubernetesFabric8</code>)</strong>: ConfigMaps and Secrets through the API; since 0.9.0 the mounted volumes (<code>/etc/config</code>, <code>/etc/secrets</code> by default) go into the <code>SESSION</code> scope, like environment variables (storages from <code>mConfigSourceMountedSecrets</code>, which the Kubernetes modules bring along).</li>
+<li><strong>Kubernetes (<code>mConfigSourceKubernetes</code>, <code>mConfigSourceKubernetesFabric8</code>)</strong>: ConfigMaps and Secrets through the API; since 0.9.0 the mounted volumes (<code>/etc/config</code>, <code>/etc/secrets</code> by default) go into the <code>SESSION</code> scope, like environment variables (storages from <code>mConfigSourceMountedSecrets</code>, which the Kubernetes modules bring along). Mounted Secret volumes are read one file per key, every entry secret, no schema needed.</li>
 </ul>
 <p>An additional source registered at <code>POLICY</code> scope fails in productive mode unless <code>ALLOW_APPLICATION_POLICY_LOCATIONS</code> is set in code.</p>
 <p>Before concluding that a source is missing or unsupported, check for these <code>mConfigSource*</code> modules.</p>

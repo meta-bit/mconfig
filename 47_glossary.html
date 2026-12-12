@@ -303,7 +303,7 @@ the last column says so.</p>
 </tr>
 <tr>
 <td><strong>Secrets provider</strong></td>
-<td>A provider whose instances supply secret values one at a time, on request. It implements <code>ConfigSecretsProvider</code> (since 0.9.0), and its instances <code>ConfigSecretsInstance</code>; <code>mconfigsecrets</code> presents each provider as a storage provider and each instance as a storage instance. mConfig ships none.</td>
+<td>A provider whose instances supply secret values one at a time, on request. It implements <code>ConfigSecretsProvider</code> (since 0.9.0), and its instances <code>ConfigSecretsInstance</code>; <code>mconfigsecrets</code> presents each provider as a storage provider and each instance as a storage instance. None ships yet; the secret stores mConfig supports today (Vault, AWS Secrets Manager, Kubernetes) are storages.</td>
 <td>an OS credential store (not yet shipped)</td>
 <td>the <code>SECRET</code> schema property (marks an entry; see <a href="26_secrets_concept.html">Secrets Concept</a>); a storage that also delivers secrets, such as Vault</td>
 </tr>

@@ -252,9 +252,12 @@ e.g. thread restarts.</p>
     // Files override registry, registry overrides JAR defaults.
     }</code></pre>
 <h2 id="8-use-secrets-providers">8. Use secrets providers<a class="headerlink" href="#8-use-secrets-providers" title="Permanent link">&para;</a></h2>
-<p>Secrets marked <code>"SECRET": true</code> in a schema are read from the ordinary storages. A secrets provider (a module's
-<code>ConfigSecretsProvider</code>; needs <code>mconfigsecrets</code>) can supply single secrets on request. mConfig ships none, so the
-ID below stands for your own or a third-party provider. Add an instance as a source:</p>
+<p>Secrets marked <code>"SECRET": true</code> in a schema are read from the ordinary storages; Vault, AWS Secrets Manager and
+Kubernetes (API and mounted Secret volumes) are storage modules that deliver entries already marked secret
+(<a href="../35_handling_secrets.html#356-where-secrets-come-from">Where secrets come from</a>). A secrets provider (a module's
+<code>ConfigSecretsProvider</code>; needs <code>mconfigsecrets</code>) supplies single secrets on request, e.g. from an OS credential store.
+None ships with mConfig yet, so the ID below stands for your own or a third-party provider. Add an instance as a
+source:</p>
 <pre class="highlight"><code class="language-java">ConfigFactoryBuilder builder = ConfigFactoryBuilder.create("ACME", "ourApp")
         .addSource(SourceSpec.of(ConfigScope.USER,
                                  StorageInstanceSpec.builder("&lt;providerID&gt;").build(),
