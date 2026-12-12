@@ -1,5 +1,6 @@
 package org.metabit.platform.support.config.impl;
 
+import org.metabit.platform.support.config.spi.ConfigEventBuilder;
 import org.junit.jupiter.api.Test;
 import org.metabit.platform.support.config.ConfigEvent;
 
@@ -12,19 +13,19 @@ public class ConfigEventListImplTest
         {
         ConfigEventListImpl list = new ConfigEventListImpl(2, 0); // cap=2, dedup=off
         
-        ConfigEvent e1 = ConfigEventImpl.builder()
+        ConfigEvent e1 = ConfigEventBuilder.create()
                 .severity(ConfigEvent.Severity.INFO)
                 .domain(ConfigEvent.Domain.OTHER)
                 .kind(ConfigEvent.Kind.MISC)
                 .message("e1")
                 .build();
-        ConfigEvent e2 = ConfigEventImpl.builder()
+        ConfigEvent e2 = ConfigEventBuilder.create()
                 .severity(ConfigEvent.Severity.INFO)
                 .domain(ConfigEvent.Domain.OTHER)
                 .kind(ConfigEvent.Kind.MISC)
                 .message("e2")
                 .build();
-        ConfigEvent e3 = ConfigEventImpl.builder()
+        ConfigEvent e3 = ConfigEventBuilder.create()
                 .severity(ConfigEvent.Severity.INFO)
                 .domain(ConfigEvent.Domain.OTHER)
                 .kind(ConfigEvent.Kind.MISC)
@@ -46,13 +47,13 @@ public class ConfigEventListImplTest
         {
         ConfigEventListImpl list = new ConfigEventListImpl(100, 2); // dedup ring size 2
         
-        ConfigEvent e1 = ConfigEventImpl.builder()
+        ConfigEvent e1 = ConfigEventBuilder.create()
                 .severity(ConfigEvent.Severity.INFO)
                 .domain(ConfigEvent.Domain.OTHER)
                 .kind(ConfigEvent.Kind.MISC)
                 .message("msg")
                 .build();
-        ConfigEvent e2 = ConfigEventImpl.builder()
+        ConfigEvent e2 = ConfigEventBuilder.create()
                 .severity(ConfigEvent.Severity.INFO)
                 .domain(ConfigEvent.Domain.OTHER)
                 .kind(ConfigEvent.Kind.MISC)
@@ -67,7 +68,7 @@ public class ConfigEventListImplTest
         assertEquals(2, list.size());
 
         // ring size is 2. [e1, e2]. adding e3 pushes e1 out of dedup ring.
-        ConfigEvent e3 = ConfigEventImpl.builder()
+        ConfigEvent e3 = ConfigEventBuilder.create()
                 .severity(ConfigEvent.Severity.INFO)
                 .domain(ConfigEvent.Domain.OTHER)
                 .kind(ConfigEvent.Kind.MISC)
@@ -84,7 +85,7 @@ public class ConfigEventListImplTest
     public void testClean()
         {
         ConfigEventListImpl list = new ConfigEventListImpl(10, 5);
-        ConfigEvent e = ConfigEventImpl.builder()
+        ConfigEvent e = ConfigEventBuilder.create()
                 .severity(ConfigEvent.Severity.INFO)
                 .domain(ConfigEvent.Domain.OTHER)
                 .kind(ConfigEvent.Kind.MISC)

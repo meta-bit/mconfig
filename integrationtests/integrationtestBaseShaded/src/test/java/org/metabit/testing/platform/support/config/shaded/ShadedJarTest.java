@@ -2,9 +2,11 @@ package org.metabit.testing.platform.support.config.shaded;
 
 import org.junit.jupiter.api.Test;
 import org.metabit.platform.support.config.ConfigFactoryBuilder;
-import org.metabit.platform.support.config.interfaces.ConfigStorageInterface;
+import org.metabit.platform.support.config.interfaces.ConfigModuleInterface;
 
 import java.util.ServiceLoader;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -18,19 +20,19 @@ public class ShadedJarTest {
         assertNotNull(builder.build(), "ConfigFactory should be buildable");
     }
 
+    /**
+     * since 0.9.0 storages come in through the module service file (one per module, MLIB-169); the per-kind
+     * service files are not read. The shaded JAR must keep the merged module file.
+     */
     @Test
     public void testExpectedStoragesAvailable() {
-        ServiceLoader<ConfigStorageInterface> loader = ServiceLoader.load(ConfigStorageInterface.class);
-        
-        long count = StreamSupport.stream(loader.spliterator(), false).count();
-        assertTrue(count > 0, "There should be at least one ConfigStorageInterface implementation");
+        ServiceLoader<ConfigModuleInterface> loader = ServiceLoader.load(ConfigModuleInterface.class);
 
-        boolean hasFilesystem = StreamSupport.stream(loader.spliterator(), false)
-                .anyMatch(s -> s.getClass().getName().contains("FileConfigStorage"));
-        boolean hasJar = StreamSupport.stream(loader.spliterator(), false)
-                .anyMatch(s -> s.getClass().getName().contains("JARConfigSource"));
+        Set<String> storageIDs = StreamSupport.stream(loader.spliterator(), false)
+                .flatMap(m -> m.describe().getStorageIDs().stream())
+                .collect(Collectors.toSet());
 
-        assertTrue(hasFilesystem, "FileConfigStorage should be available");
-        assertTrue(hasJar, "JARConfigSource should be available");
+        assertTrue(storageIDs.contains("files"), "the filesystem storage should be contributed: "+storageIDs);
+        assertTrue(storageIDs.contains("JAR"), "the JAR storage should be contributed: "+storageIDs);
     }
 }

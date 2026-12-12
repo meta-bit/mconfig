@@ -14,35 +14,51 @@ This module is ideal for:
 
 - **Fabric8 Client**: Leverages a mature and feature-rich Kubernetes client.
 - **ConfigMap & Secret Support**: Can fetch data from both resource types.
-- **Auto-Discovery**: Automatically discovers and adds standard Kubernetes filesystem paths (`/etc/config`, `/etc/secrets`).
+- **Mounted volumes**: ConfigMap volumes (`/etc/config`) and Secret volumes (`/etc/secrets/<config>/<key>`), at
+  `SESSION` scope since 0.9.0; the same as the JDK-client module (see its README and `mConfigSourceMountedSecrets`).
+- **Value size**: `KUBERNETES_MAX_VALUE_SIZE` (before 0.9.0 `KUBERNETES_MAX_KEY_SIZE`), default and ceiling 1 MiB,
+  lowering only. The Fabric8 client reads the whole API response before mConfig sees it, so here the check comes
+  after reading; the JDK-client module also bounds the response.
 - **Live Updates**: Supports change detection via Kubernetes Watches.
 
 ## Configuration
 
+> Where these files go, with examples, and how they differ from `mconfig.properties`:
+> [1.6 Configuring mConfig and its modules](../documentation/src/site/markdown/16_configuring_mconfig.md).
+
 To use this module, you must explicitly include it in your dependencies, as it is not the default Kubernetes source.
 
-### ConfigFeatures
+### Bootstrap configuration and settings
 
-You can use `ConfigFactoryBuilder.setFeature()` to configure the module. The same keys are read from the
-bootstrap configuration `kubernetes` (local scopes, SESSION and RUNTIME, as in `mConfigSourceKubernetes`).
+The module reads its settings from the bootstrap configuration `kubernetes` (renamable with
+`KUBERNETES_BOOTSTRAP_CONFIG_NAME`), with the same keys, defaults and scopes as `mConfigSourceKubernetes` (its README
+has the table): `apiEndpoint`, `namespace`, `configDirs`, `secretsDirs` (comma-separated), `serviceAccount/tokenPath`,
+`serviceAccount/namespacePath`, `serviceAccount/caCertPath`, `allowInsecureTransport`. The module bundles the schema
+with the defaults (since 0.9.0). Environment variable form with `mconfigsourceenvvar`: `<APP>_KUBERNETES_APIENDPOINT`.
 
-| Feature                                  | Key                                   | Default                                                    |
-|------------------------------------------|---------------------------------------|------------------------------------------------------------|
-| `KubernetesFabric8Features.API_ENDPOINT` | `KUBERNETES_API_ENDPOINT`             | `https://kubernetes.default.svc`                           |
-| `NAMESPACE`                              | `KUBERNETES_NAMESPACE`                | the ServiceAccount namespace (`SA_NAMESPACE_PATH`)         |
-| `SA_TOKEN_PATH`                          | `KUBERNETES_SA_TOKEN_PATH`            | `/var/run/secrets/kubernetes.io/serviceaccount/token`      |
-| `SA_NAMESPACE_PATH`                      | `KUBERNETES_SA_NAMESPACE_PATH`        | `/var/run/secrets/kubernetes.io/serviceaccount/namespace`  |
-| `SA_CA_CERT_PATH`                        | `KUBERNETES_SA_CA_CERT_PATH`          | `/var/run/secrets/kubernetes.io/serviceaccount/ca.crt`     |
-| `ALLOW_INSECURE_TRANSPORT`               | `KUBERNETES_ALLOW_INSECURE_TRANSPORT` | `false`                                                    |
+mConfig settings (features): `KUBERNETES_BYPASS_TEST`, `KUBERNETES_BOOTSTRAP_CONFIG_NAME`, `KUBERNETES_MAX_VALUE_SIZE`
+(lowering only, 1 MiB ceiling) and `KUBERNETES_TRUST_ALL_CERTIFICATES` (code only). The former settings
+`KUBERNETES_API_ENDPOINT`, `KUBERNETES_NAMESPACE`, `KUBERNETES_SA_TOKEN_PATH`, `KUBERNETES_SA_NAMESPACE_PATH`,
+`KUBERNETES_SA_CA_CERT_PATH`, `KUBERNETES_CONFIG_DIR_PATHS`, `KUBERNETES_SECRETS_DIR_PATHS` and
+`KUBERNETES_ALLOW_INSECURE_TRANSPORT` are removed since 0.9.0; use the keys. The module runs in a pod (standard
+ServiceAccount token present) or with `KUBERNETES_BYPASS_TEST`.
 
 The client is configured from these settings only. Fabric8's own auto-configuration (kubeconfig file,
 `KUBERNETES_*` environment variables, `kubernetes.*` system properties) is not used, since it could send
 the ServiceAccount token to an endpoint nobody configured for this module (changed in 0.8.16).
 The token file is read at every request (projected tokens rotate). It is sent only over `https`;
-`ALLOW_INSECURE_TRANSPORT=true` permits `http` and, without a CA certificate file, accepts any server
-certificate (development and tests only).
+`allowInsecureTransport=true` permits `http` (development and tests only, e.g. an http mock server);
+certificates of `https` endpoints are still checked. To accept any server certificate when no CA certificate
+file is present, e.g. for an https mock server with a self-signed certificate, set `TRUST_ALL_CERTIFICATES`
+in code (tests only; the module logs a WARNING).
 
 In test mode the module stays inactive unless `KUBERNETES_BYPASS_TEST` is set.
+
+**One Kubernetes module only** (since 0.9.0): this module (module ID `source-kubernetes-fabric8`, storage
+`kubernetes-fabric8`) and `mConfigSourceKubernetes` (module ID `source-kubernetes`, storage `kubernetes`) share the
+capability `kubernetes` and the feature prefix `KUBERNETES_`. With both on the class path, mConfig uses neither,
+logs a WARNING and records a `SOURCE_UNAVAILABLE` event. Remove one, or set
+`DISABLED_MODULE_IDS=source-kubernetes` to use this one. Storage IDs do not resolve the conflict.
 
 ## Usage
 
@@ -53,3 +69,11 @@ When using this module, ensure you are using the correct `ConfigStorage` ID or n
 Handle format:
 - `[namespace/]configmap/name`
 - `[namespace/]secret/name`
+
+### Reading ConfigMaps and Secrets
+
+As `mConfigSourceKubernetes` (since 0.9.0; checked by an agreement test that reads one API response through both
+modules): in a ConfigMap, a key whose extension a structured format on the class path claims (`.yaml`, `.json`,
+`.properties`, …) is parsed with that format, its entries becoming keys of the configuration; any other key is one
+text entry; `binaryData` keys are binary entries. A Secret's keys are never parsed: each is one secret entry. Before
+0.9.0 this module dropped `binaryData` and kept format-extension keys as one string.

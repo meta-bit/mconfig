@@ -239,7 +239,7 @@ Do this:
 SecretValue password = cfg.getSecret("db/password");
 ```
 
-Why: `"FLAGS": ["SECRET"]` is accepted (with a WARNING) but protects nothing; only
+Why: `"FLAGS": ["SECRET"]` protects nothing, and since 0.9.0 a schema using it alone is refused; only
 `"SECRET": true` does. And a `String` cannot be wiped and ends up in a log line sooner or later.
 
 ### 2.6 A dot as separator in hierarchical keys
@@ -255,27 +255,11 @@ cfg.getString("server/host");
 ```
 
 Why: the separator is `/`. A dot is part of the key; in flat formats such as `.properties` the
-key `server.host` is one literal name.
+key `server.host` is one literal name. A key is a relative path, so it means the same in every storage: nested in
+YAML or JSON, a file path in a mounted secret directory (`db/password`), a JSON Pointer in the entry's URI. Dots occur
+inside real names (`db.password`, Kubernetes Secret keys such as `tls.crt`), so they can't separate levels.
 
-### 2.7 Chaining off `setTestMode()`
-
-Instead of:
-```java
-ConfigFactory factory = ConfigFactoryBuilder.create("ACME", "demoApp").setTestMode(true).build();
-```
-
-Do this:
-```java
-ConfigFactoryBuilder builder = ConfigFactoryBuilder.create("ACME", "demoApp");
-builder.setTestMode(true);
-ConfigFactory factory = builder.build();
-```
-
-Why: `setTestMode()`, `setTestConfigPaths()` and `setTestParameters()` return `void`; the chained
-form does not compile. Only the `setFeature(...)` family, `setSchemas()`, `addSource()` and
-`addSecretsProvider()` return the builder.
-
-### 2.8 Reading the environment next to mConfig
+### 2.7 Reading the environment next to mConfig
 
 Instead of:
 ```java
@@ -292,7 +276,7 @@ String host = cfg.getString("server/host");
 Why: with `mconfigsourceenvvar` the variable already arrives in the `SESSION` scope and overrides
 the files. Your own precedence logic duplicates the hierarchy and hides the origin of the value.
 
-### 2.9 Your own override or fallback logic
+### 2.8 Your own override or fallback logic
 
 Instead of:
 ```java
@@ -308,7 +292,7 @@ Why: `RUNTIME` is the scope for in-memory overrides by your own code; it wins ov
 except `POLICY`. Fallback between scopes is built in (`FALLBACKS_ACROSS_SCOPES`). The
 `ConfigUtil.withOverrides()` view is for cases where the configuration must not be changed.
 
-### 2.10 Packing a single JAR with `jar-with-dependencies`
+### 2.9 Packing a single JAR with `jar-with-dependencies`
 
 Instead of:
 ```xml
@@ -322,16 +306,16 @@ Why: that descriptor keeps one file per service interface, so storages and forma
 `build()` fails with `JAVA_SERVICE_CONFIGURATION_ERROR`, or sources are lost without notice.
 Template: "Dependencies"; details: [Packaging as a single JAR](13_getting_started.md#138-packaging-as-a-single-jar).
 
-### 2.11 Library settings in the global `mconfig.properties`
+### 2.10 Library settings in the global `mconfig.properties`
 
 Instead of: `src/main/resources/.config/metabit/mConfig/mconfig.properties`
 
 Do this: `src/main/resources/.config/<company>/<app>/mconfig.properties`, or `setFeature(...)` in code.
 
-Why: the global file is deprecated and removed before 0.9.0; a component configures the library
+Why: the global file is not read since 0.9.0 (a WARNING names each copy); a component configures the library
 for itself only. Features marked `CODE_ONLY` can be set in code only.
 
-### 2.12 POLICY locations registered by the application
+### 2.11 POLICY locations registered by the application
 
 Instead of:
 ```java
@@ -344,7 +328,7 @@ Do this: leave `POLICY` to the administrator's locations (Group Policy, enforced
 Why: `POLICY` overrides everything, so an application must not grant it to itself. Outside test
 mode such a location fails unless `ALLOW_APPLICATION_POLICY_LOCATIONS` is set in code.
 
-### 2.13 A version copied from documentation
+### 2.12 A version copied from documentation
 
 Instead of: copying `<version>${mconfig.version}</version>`, or a version number from an example,
 into a build file.

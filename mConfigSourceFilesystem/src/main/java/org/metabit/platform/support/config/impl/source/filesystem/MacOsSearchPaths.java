@@ -1,7 +1,6 @@
 package org.metabit.platform.support.config.impl.source.filesystem;
 
 import org.metabit.platform.support.config.ConfigScope;
-import org.metabit.platform.support.config.impl.ConfigSearchList;
 
 import java.net.URISyntaxException;
 import java.nio.file.Path;
@@ -9,8 +8,8 @@ import java.nio.file.Paths;
 
 /**
  * preliminary MacOS support
- * <p/>
- * **EXPERIMENTAL**
+ * <p>
+ * API stability: <b>experimental</b>. May change or be removed at any time.
  * <p/>
  * *NOT TESTED YET*
  * <p/>
@@ -20,7 +19,7 @@ import java.nio.file.Paths;
 class MacOsSearchPaths implements SearchPathInitializer
     {
     @Override
-    public void initSearchPaths(ConfigSearchList searchList, String companyName, String applicationName, String subDir, FileConfigStorage storage)
+    public void initSearchPaths(SearchLocationList searchList, String companyName, String applicationName, String subDir, FileConfigStorage storage)
         {
         // USER scope: XDG override (if present)
         String xdgUserConfig = System.getenv("XDG_CONFIG_HOME");

@@ -57,24 +57,25 @@ ConfigFactory factory = ConfigFactoryBuilder.create("myOrg", "myApp")
 
 ### 3. Using Self-Configuration
 
-You can also set extension features in the `mconfig.properties` file located in the `.config/metabit/mConfig/` classpath directory:
+You can also set extension features in the component's own `mconfig.properties`, in the
+`.config/<company>/<application>/` classpath directory (the global `.config/metabit/mConfig/mconfig.properties` is
+not read since 0.9.0):
 
 ```properties
-# .config/metabit/mConfig/mconfig.properties
+# .config/<company>/<application>/mconfig.properties
 MY_CUSTOM_API_URL = https://api.prod.com
 TEST_MODE = true
 ```
 
 ## Implementation Tip: Accessing the Feature in a Module
 
-Inside your `ConfigStorageInterface` or `ConfigFormatInterface` implementation, you can retrieve the value from the settings context:
+Inside your `ConfigStorageInstance` (or `ConfigStorageProvider`, in `test(FactorySettings, logger)`), you can retrieve the value from the factory's settings. An instance gets them in `init(ConfigFactoryContext)`:
 
 ```java
-public void updateConfigurationLayers(ConfigFactorySettings settings) {
-    // Access using the constant
-    String apiUrl = (String) settings.getFeature(MyModuleFeatures.CUSTOM_API_URL);
-    
-    // Or use the provided helper in Settings for core types
-    // String apiUrl = settings.getString(MyModuleFeatures.CUSTOM_API_URL);
+public boolean init(ConfigFactoryContext ctx) {
+    FactorySettings settings = ctx.getSettings();
+    String apiUrl = settings.getString(MyModuleFeatures.CUSTOM_API_URL);
+    // ...
+    return true;
 }
 ```

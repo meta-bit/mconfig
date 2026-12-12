@@ -6,9 +6,12 @@ import org.metabit.platform.support.config.ConfigFactoryBuilder;
 import org.metabit.platform.support.config.Configuration;
 // snippet:end bootstrap-imports
 import org.metabit.platform.support.config.ConfigCheckedException;
+import org.metabit.platform.support.config.ConfigEvent;
 import org.metabit.platform.support.config.ConfigFeature;
 import org.metabit.platform.support.config.schema.ConfigSchema;
 import org.metabit.platform.support.config.util.ConfigUtil;
+
+import java.util.List;
 
 /**
  * Sources of the templates in examples/snippets.md. The parts between the snippet markers
@@ -66,6 +69,18 @@ class BootstrapSnippets
         Configuration cfg = factory.getConfig("network", schema);   // throws ConfigCheckedException
         // snippet:end schema-explicit
         return cfg;
+        }
+
+    void refuseToStartOnInvalidValues(ConfigFactory factory)
+        {
+        // snippet:start validate-at-startup
+        List<ConfigEvent> rejected = factory.validateAll();   // every configuration with a schema
+        if (!rejected.isEmpty())
+            {
+            rejected.forEach(ev -> System.err.println(ev.getMessage()));   // secrets show as [REDACTED]
+            throw new IllegalStateException(rejected.size()+" invalid configuration value(s); not starting");
+            }
+        // snippet:end validate-at-startup
         }
 
     ConfigFactory runtimeSettings()

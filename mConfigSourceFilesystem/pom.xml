@@ -6,7 +6,7 @@
     <parent>
         <groupId>org.metabit.platform.support.config</groupId>
         <artifactId>mconfig</artifactId>
-        <version>0.8.17</version>
+        <version>0.9.0</version>
     </parent>
 
     <artifactId>mconfigsourcefilesystem</artifactId>
@@ -28,7 +28,6 @@
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter-api</artifactId>
-            <version>5.11.0</version>
             <scope>test</scope>
         </dependency>
         <dependency>
@@ -37,5 +36,25 @@
             <scope>test</scope>
         </dependency>
     </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <executions>
+                    <!-- the charset tests again, with a platform charset other than UTF-8 (MLIB-181, schema files) -->
+                    <execution>
+                        <id>non-utf8-default-charset</id>
+                        <goals><goal>test</goal></goals>
+                        <configuration>
+                            <includes><include>**/*CharsetTest.java</include></includes>
+                            <argLine>-Dnet.bytebuddy.experimental=true -Dfile.encoding=ISO-8859-1</argLine>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
 
 </project>

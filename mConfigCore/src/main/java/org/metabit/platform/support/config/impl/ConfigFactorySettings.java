@@ -8,7 +8,8 @@
 package org.metabit.platform.support.config.impl;
 
 import org.metabit.platform.support.config.*;
-import org.metabit.platform.support.config.impl.logging.LogSafe;
+import org.metabit.platform.support.config.interfaces.FactorySettings;
+import org.metabit.platform.support.config.spi.LogSafe;
 
 import java.nio.file.Path;
 import java.text.MessageFormat;
@@ -23,7 +24,7 @@ import java.util.regex.Pattern;
  *
  * @version $Id: $Id
  */
-public class ConfigFactorySettings
+public class ConfigFactorySettings implements FactorySettings
 {
     public static final  Pattern validPathPatternAllowsEmpty = Pattern.compile("^[\\w\\s\\-.]*(?:/(?:\\w|\\s|-|\\.)+)*$"); // word-letters and spaces, with slashes allowed.
     public static final  Pattern validPathPattern            = Pattern.compile("^(?:\\w|\\s|-|\\.)+(?:/(?:\\w|\\s|-|\\.)+)*$"); // word-letters and spaces, with slashes allowed.
@@ -34,6 +35,47 @@ public class ConfigFactorySettings
     private final Map<String, Object>                 rawSettings = new HashMap<>();
     private final Map<Path, ConfigScope>              directories = new HashMap<>();
     private final java.util.Set<String>               explicitlySet = new java.util.HashSet<>(); // feature names, upper case
+    private final Map<String, String>                 deprecatedNamesUsed = new LinkedHashMap<>(); // old name -> feature name
+    private       FeatureCatalogue                    catalogue;  // null until build() knows the modules
+
+    /**
+     * from now on, look feature names up in this factory's catalogue instead of the static registry (MLIB-169).
+     *
+     * @param catalogue the features of core and the accepted modules
+     */
+    void useCatalogue(FeatureCatalogue catalogue)
+        {
+        this.catalogue = catalogue;
+        }
+
+    /** @return the factory's feature catalogue; null before {@code build()} has loaded the modules */
+    public FeatureCatalogue getFeatureCatalogue()
+        {
+        return catalogue;
+        }
+
+    /**
+     * look a feature up by name: in the factory's catalogue once {@code build()} has loaded the modules, before that
+     * in the static registry.
+     *
+     * @param name a feature name or deprecated alias, case-insensitive
+     * @return the feature, or null if unknown
+     */
+    @SuppressWarnings("deprecation")
+    public ConfigFeatureInterface lookupFeature(String name)
+        {
+        return (catalogue != null) ? catalogue.get(name) : ConfigFeatureRegistry.get(name);
+        }
+
+    /**
+     * @param name a name, case-insensitive
+     * @return true for a deprecated alias, looked up like {@link #lookupFeature(String)}
+     */
+    @SuppressWarnings("deprecation")
+    public boolean isDeprecatedFeatureName(String name)
+        {
+        return (catalogue != null) ? catalogue.isDeprecatedAlias(name) : ConfigFeatureRegistry.isDeprecatedAlias(name);
+        }
 
     // HOSTNAME is determined on first read, not at construction: the lookup may fail or wait for DNS.
     // Kept apart from the settings map, so a read from another thread does not modify it.
@@ -47,12 +89,85 @@ public class ConfigFactorySettings
     public ConfigFactorySettings() { initDefaults(this); }
 
     /**
+     * implementation of {@link FactorySettings#of(Map)}: settings outside a factory, read-only.
+     *
+     * @param values feature values; features not listed keep their defaults
+     * @return a read-only view; the settings behind it are not reachable from outside
+     * @throws IllegalArgumentException if a value does not fit its feature's value type
+     */
+    @SuppressWarnings("unchecked")
+    public static FactorySettings immutableOf(Map<? extends ConfigFeatureInterface, ?> values)
+        {
+        ConfigFactorySettings s = new ConfigFactorySettings();
+        if (values != null)
+            {
+            for (Map.Entry<? extends ConfigFeatureInterface, ?> e : values.entrySet())
+                {
+                ConfigFeatureInterface feature = e.getKey();
+                Object value = e.getValue();
+                if (feature == null)
+                    { throw new IllegalArgumentException("null feature"); }
+                try
+                    {
+                    switch (feature.getValueType())
+                        {
+                        case BOOLEAN:       s.setBoolean(feature, (Boolean) value); break;
+                        case STRING:        s.setString(feature, (String) value); break;
+                        case NUMBER:        s.setInteger(feature, (value == null) ? null : ((Number) value).intValue()); break;
+                        case STRINGLIST:    s.setStrings(feature, (List<String>) value); break;
+                        case SPECIAL_CLASS: s.setObject(feature, value); break;
+                        default:            throw new IllegalArgumentException("unknown value type of "+feature.name());
+                        }
+                    }
+                catch (ClassCastException | ConfigException ex)
+                    {
+                    throw new IllegalArgumentException(feature.name()+": value does not fit value type "+feature.getValueType(), ex);
+                    }
+                }
+            }
+        return new ReadOnlySettings(s);
+        }
+
+    /** @return a read-only view of these settings; it shows later changes, but can't make any, not even by a cast */
+    public FactorySettings readOnly()
+        {
+        return new ReadOnlySettings(this);
+        }
+
+    /** read-only view, so the settings of {@link #immutableOf(Map)} can't be changed by a cast. */
+    private static final class ReadOnlySettings implements FactorySettings
+    {
+        private final ConfigFactorySettings s;
+
+        ReadOnlySettings(ConfigFactorySettings s) { this.s = s; }
+
+        @Override public Boolean getBoolean(ConfigFeatureInterface feature) { return s.getBoolean(feature); }
+        @Override public String getString(ConfigFeatureInterface feature) { return s.getString(feature); }
+        @Override public Integer getInteger(ConfigFeatureInterface feature) { return s.getInteger(feature); }
+        @Override public List<String> getStrings(ConfigFeatureInterface feature) { return s.getStrings(feature); }
+        @Override public <T> T getObject(ConfigFeatureInterface feature, Class<T> expectedClass) { return s.getObject(feature, expectedClass); }
+        @Override public boolean isSet(ConfigFeatureInterface feature) { return s.isSet(feature); }
+        @Override public boolean isExplicitlySet(ConfigFeatureInterface feature) { return s.isExplicitlySet(feature); }
+        @Override public ConfigFeatureInterface lookupFeature(String name) { return s.lookupFeature(name); }
+    }
+
+    /**
      * <p>initDefaults.</p>
      *
      * @param cfs a {@link org.metabit.platform.support.config.impl.ConfigFactorySettings} object
      */
     public static void initDefaults(ConfigFactorySettings cfs)
         {
+        // core features first, directly: they register themselves only when ConfigFeature is initialised, which may
+        // not have happened yet when the first settings of a JVM are created (then the registry is empty)
+        for (ConfigFeature feature : ConfigFeature.values())
+            {
+            Object o = feature.getDefaultValue();
+            if (o != null)
+                {
+                cfs.putDefault(feature, o);
+                }
+            }
         for (ConfigFeatureInterface feature : ConfigFeatureRegistry.getAll().values())
             {
             Object o = feature.getDefaultValue();
@@ -84,6 +199,12 @@ public class ConfigFactorySettings
     public boolean isExplicitlySet(final String featureName)
         {
         return explicitlySet.contains(featureName.toUpperCase(java.util.Locale.ROOT));
+        }
+
+    @Override
+    public boolean isExplicitlySet(final ConfigFeatureInterface feature)
+        {
+        return (feature != null) && isExplicitlySet(feature.name());
         }
 
     private Object get(ConfigFeatureInterface feature)
@@ -155,7 +276,7 @@ public class ConfigFactorySettings
      */
     public boolean isSet(final String featureName)
         {
-        ConfigFeatureInterface feature = ConfigFeatureRegistry.get(featureName);
+        ConfigFeatureInterface feature = lookupFeature(featureName);
         if (feature != null)
             {
             return isSet(feature);
@@ -190,7 +311,8 @@ public class ConfigFactorySettings
     public Integer getInteger(final ConfigFeature feature) { return getInteger((ConfigFeatureInterface) feature); }
     public Integer getInteger(final ConfigFeatureInterface feature)
         {
-        Integer i = getFeatureTyped(feature, v -> (Integer) v, ConfigFeature.ValueType.NUMBER);
+        // a NUMBER default may be declared as a Long (e.g. a size in bytes); read every Number as an int
+        Integer i = getFeatureTyped(feature, v -> ((Number) v).intValue(), ConfigFeature.ValueType.NUMBER);
         if (i != null) return i;
         Object def = feature.getDefaultValue();
         if (def instanceof Integer) return (Integer) def;
@@ -203,6 +325,7 @@ public class ConfigFactorySettings
         if (feature.getValueType() != ConfigFeature.ValueType.STRINGLIST)
             throw new IllegalArgumentException(MessageFormat.format(TYPE_MISMATCH_MSG, feature.name(), "List of Strings", feature.getValueType().name()));
         Object value = get(feature);
+        if (value == null) value = feature.getDefaultValue(); // like the other getters; e.g. a module feature known only later
         if (value == null) return Collections.emptyList();
         if (!(value instanceof List)) return Collections.singletonList(String.valueOf(value));
         List<String> out = new ArrayList<>();
@@ -356,10 +479,10 @@ public class ConfigFactorySettings
             if (!cf.isSpecialClassType(value.getClass()))
                 throw new IllegalArgumentException(MessageFormat.format(TYPE_MISMATCH_MSG, cf.name(), "special object", cf.getValueType().name()));
 
-            if (cf == ConfigFeature.TESTMODE_PARAMETERS)
+            if (cf == ConfigFeature.TEST_ENVIRONMENT)
                 {
                 if (!(value instanceof Map))
-                    throw new IllegalArgumentException("TESTMODE_PARAMETERS must be a Map<String,String>");
+                    throw new IllegalArgumentException("TEST_ENVIRONMENT must be a Map<String,String>");
                 }
             }
         else if (feature.getClassType() != null && !feature.getClassType().isInstance(value))
@@ -376,9 +499,10 @@ public class ConfigFactorySettings
     @SuppressWarnings("unchecked")
     public void setFeature(String name, Object value)
         {
-        ConfigFeatureInterface feature = ConfigFeatureRegistry.get(name);
+        ConfigFeatureInterface feature = lookupFeature(name);
         if (feature != null)
             {
+            noteDeprecatedName(name, feature);
             switch (feature.getValueType())
                 {
                 case BOOLEAN:
@@ -406,6 +530,58 @@ public class ConfigFactorySettings
         }
 
     public Map<Path, ConfigScope> getDirectories() { return directories; }
+
+    /**
+     * a feature set by a deprecated name: remembered for a warning, which the builder issues once a logger exists.
+     */
+    void noteDeprecatedName(String usedName, ConfigFeatureInterface feature)
+        {
+        if (isDeprecatedFeatureName(usedName))
+            { deprecatedNamesUsed.put(usedName, feature.name()); }
+        }
+
+    /**
+     * @return deprecated feature names used so far, mapped to the current name; the record is cleared
+     */
+    Map<String, String> drainDeprecatedNamesUsed()
+        {
+        Map<String, String> copy = new LinkedHashMap<>(deprecatedNamesUsed);
+        deprecatedNamesUsed.clear();
+        return copy;
+        }
+
+    /**
+     * after module features were registered ({@link ModuleCatalogue}): values set by name before, while their
+     * feature was still unknown (code calling {@code setFeature(String, Object)}, runtime settings), become typed
+     * settings. Text values are converted like those from {@code mconfig.properties}.
+     *
+     * @return names whose value could not be converted; they stay raw
+     */
+    List<String> adoptRawSettings()
+        {
+        List<String> failed = new ArrayList<>();
+        java.util.Iterator<Map.Entry<String, Object>> it = rawSettings.entrySet().iterator();
+        while (it.hasNext())
+            {
+            Map.Entry<String, Object> entry = it.next();
+            ConfigFeatureInterface feature = lookupFeature(entry.getKey());
+            if (feature == null)
+                { continue; }
+            noteDeprecatedName(entry.getKey(), feature);
+            try
+                {
+                Object value = entry.getValue();
+                if ((value instanceof String) && (feature.getValueType() != ConfigFeature.ValueType.STRING))
+                    { SelfConfigurator.applyValue(this, feature, (String) value); }
+                else
+                    { setFeature(feature.name(), value); }
+                it.remove();
+                }
+            catch (RuntimeException e)
+                { failed.add(entry.getKey()); }
+            }
+        return failed;
+        }
 
     public void addDirectory(Path path, ConfigScope scope) { directories.put(path, scope); }
 

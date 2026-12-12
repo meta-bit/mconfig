@@ -23,12 +23,18 @@
         <!-- one slf4j version for the whole build (TD5) -->
         <slf4j.version>2.0.20</slf4j.version>
         <!-- one Jackson 3 version for the whole build, aligned through the BOM below -->
-        <jackson.version>3.2.4</jackson.version>
+        <jackson.version>3.3.0</jackson.version>
+        <!-- test frameworks for all modules. JUnit stays on 5.x: JUnit 6 needs Java 17, mConfig builds for Java 11 -->
+        <junit.version>5.14.5</junit.version>
+        <mockito.version>5.25.0</mockito.version>
+        <!-- reproducible builds: fixed timestamp for all archive entries; set to the release date at every
+             release (devdocs/release_checklist.md), so the same sources give byte-identical JARs (MLIB-93) -->
+        <project.build.outputTimestamp>2026-12-06T00:00:00Z</project.build.outputTimestamp>
     </properties>
 
     <groupId>org.metabit.platform.support.config</groupId>
     <artifactId>mconfig</artifactId>
-    <version>0.8.17</version>
+    <version>0.9.0</version>
     <packaging>pom</packaging>
     <name>mConfig</name>
     <description>
@@ -55,6 +61,7 @@
         <module>mConfigFormatJSONwithJackson</module>
         <module>mConfigFormatRawFile</module>
         <module>mConfigSourceFilesystem</module>
+        <module>mConfigSourceMountedSecrets</module>
         <module>mConfigSourceJAR</module>
         <module>mConfigSourceEnvVar</module>
         <module>mConfigWinRegistry</module>
@@ -102,12 +109,89 @@
     </scm>
 
     <build>
+        <!-- All plugin versions are set here, once, for every module; modules name a plugin without a version.
+             Use the latest stable releases; hold one back only for a stated reason (devdocs/release_checklist.md). -->
         <pluginManagement>
             <plugins>
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-compiler-plugin</artifactId>
+                    <version>3.16.0</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-resources-plugin</artifactId>
+                    <version>3.5.0</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-clean-plugin</artifactId>
+                    <version>3.5.0</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-source-plugin</artifactId>
+                    <version>3.4.0</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-javadoc-plugin</artifactId>
+                    <version>3.12.0</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-shade-plugin</artifactId>
+                    <version>3.6.2</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-assembly-plugin</artifactId>
+                    <version>3.8.0</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-antrun-plugin</artifactId>
+                    <version>3.2.0</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-site-plugin</artifactId>
+                    <version>3.22.0</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-project-info-reports-plugin</artifactId>
+                    <version>3.9.0</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-release-plugin</artifactId>
+                    <version>3.3.1</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.codehaus.mojo</groupId>
+                    <artifactId>exec-maven-plugin</artifactId>
+                    <version>3.8.0</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.vafer</groupId>
+                    <artifactId>jdeb</artifactId>
+                    <version>1.15</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.graalvm.buildtools</groupId>
+                    <artifactId>native-maven-plugin</artifactId>
+                    <version>1.1.20</version>
+                </plugin>
+                <plugin>
+                    <groupId>ch.sbb.maven.plugins</groupId>
+                    <artifactId>markdown2html-maven-plugin</artifactId>
+                    <version>1.8.0</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-surefire-plugin</artifactId>
-                    <version>3.5.2</version>
+                    <version>3.6.1</version>
                     <configuration>
                         <argLine>-Dnet.bytebuddy.experimental=true</argLine>
                     </configuration>
@@ -115,10 +199,17 @@
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-failsafe-plugin</artifactId>
-                    <version>3.5.2</version>
+                    <version>3.6.1</version>
                     <configuration>
                         <argLine>-Dnet.bytebuddy.experimental=true</argLine>
                     </configuration>
+                </plugin>
+                <!-- 3.2.0 or later is needed for project.build.outputTimestamp; the default binding (3.1.2)
+                     ignores it and stamps the build time into every main JAR (MLIB-93, 2026-11-28) -->
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-jar-plugin</artifactId>
+                    <version>3.5.1</version>
                 </plugin>
             </plugins>
         </pluginManagement>
@@ -129,7 +220,6 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-source-plugin</artifactId>
-                <version>3.3.0</version>
                 <executions>
                     <execution>
                         <id>attach-sources</id>
@@ -148,7 +238,6 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-javadoc-plugin</artifactId>
-                <version>3.6.3</version>
                 <executions>
                     <execution>
                         <id>attach-javadocs</id>
@@ -175,7 +264,6 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-release-plugin</artifactId>
-                <version>2.5.3</version>
                 <configuration>
                     <autoVersionSubmodules>true</autoVersionSubmodules>
                 </configuration>
@@ -184,7 +272,7 @@
             <plugin>
                 <groupId>com.mycila</groupId>
                 <artifactId>license-maven-plugin</artifactId>
-                <version>3.0</version>
+                <version>5.1.2</version>
                 <configuration>
                     <header>NOTICE</header>
                     <aggregate>true</aggregate>
@@ -201,14 +289,14 @@
             <plugin>
                 <groupId>com.github.spotbugs</groupId>
                 <artifactId>spotbugs-maven-plugin</artifactId>
-                <version>4.9.8.2</version><!-- for JDK11 -->
+                <version>4.10.5.0</version><!-- for JDK11: 4.10.5 is still Java 11 bytecode (checked 2026-12-09) -->
                 <dependencies>
                     <!-- overwrite dependency on spotbugs if you want to specify the version of spotbugs -->
                     <!-- which we do, since recent versions of "spotbugs" refuse to work with e.g. Java JDK 9 -->
                     <dependency>
                         <groupId>com.github.spotbugs</groupId>
                         <artifactId>spotbugs</artifactId>
-                        <version>4.9.8</version>
+                        <version>4.10.5</version>
                     </dependency>
                 </dependencies>
                 <configuration>
@@ -218,7 +306,7 @@
                         <plugin>
                             <groupId>com.h3xstream.findsecbugs</groupId>
                             <artifactId>findsecbugs-plugin</artifactId>
-                            <version>1.12.0</version>
+                            <version>1.14.0</version>
                         </plugin>
                     </plugins>
                     -->
@@ -227,7 +315,6 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
-                <version>3.14.0</version>
                 <!-- defaults for compile and testCompile -->
                 <configuration>
                     <release>11</release>
@@ -263,25 +350,107 @@
             <dependency>
                 <groupId>org.junit.jupiter</groupId>
                 <artifactId>junit-jupiter</artifactId>
-                <version>5.11.4</version>
+                <version>${junit.version}</version>
+                <scope>test</scope>
+            </dependency>
+            <dependency>
+                <groupId>org.junit.jupiter</groupId>
+                <artifactId>junit-jupiter-api</artifactId>
+                <version>${junit.version}</version>
                 <scope>test</scope>
             </dependency>
             <dependency>
                 <groupId>org.mockito</groupId>
                 <artifactId>mockito-core</artifactId>
-                <version>5.14.2</version>
+                <version>${mockito.version}</version>
                 <scope>test</scope>
             </dependency>
             <dependency>
                 <groupId>org.mockito</groupId>
                 <artifactId>mockito-junit-jupiter</artifactId>
-                <version>5.14.2</version>
+                <version>${mockito.version}</version>
                 <scope>test</scope>
             </dependency>
         </dependencies>
     </dependencyManagement>
 
     <profiles>
+        <!-- API compatibility check (japicmp, decided 2026-11-26, MLIB-147): compares each module's JAR with the
+             published baseline. Opt-in, as it resolves the baseline from Maven Central:
+                 mvn -P api-check verify -DskipTests
+             Reports: <module>/target/japicmp/. Internal packages (impl, source.core, the JSON stream parser) are not
+             compared; their Javadoc says "API stability: internal".
+             0.9.0 carries the breaks of the 0.9 line on purpose, so against 0.8.17 it only reports (the list feeds the
+             migration page). From 0.9.1 on: baseline 0.9.0 and japicmp.breakBuild=true (semver rule, MLIB-147). -->
+        <profile>
+            <id>api-check</id>
+            <properties>
+                <japicmp.baseline>0.8.17</japicmp.baseline>
+                <japicmp.breakBuild>false</japicmp.breakBuild>
+            </properties>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>com.github.siom79.japicmp</groupId>
+                        <artifactId>japicmp-maven-plugin</artifactId>
+                        <version>0.28.0</version>
+                        <configuration>
+                            <oldVersion>
+                                <dependency>
+                                    <groupId>${project.groupId}</groupId>
+                                    <artifactId>${project.artifactId}</artifactId>
+                                    <version>${japicmp.baseline}</version>
+                                    <type>jar</type>
+                                </dependency>
+                            </oldVersion>
+                            <parameter>
+                                <onlyModified>true</onlyModified>
+                                <skipPomModules>true</skipPomModules>
+                                <!-- modules new since the baseline, and modules never published (tests, CLI) -->
+                                <ignoreMissingOldVersion>true</ignoreMissingOldVersion>
+                                <ignoreMissingClasses>true</ignoreMissingClasses>
+                                <breakBuildOnBinaryIncompatibleModifications>${japicmp.breakBuild}</breakBuildOnBinaryIncompatibleModifications>
+                                <breakBuildOnSourceIncompatibleModifications>${japicmp.breakBuild}</breakBuildOnSourceIncompatibleModifications>
+                                <!-- the internal packages, listed one by one: impl.format.jsonschema is evolving
+                                     despite its name and stays compared (excludes win over includes) -->
+                                <excludes>
+                                    <exclude>org.metabit.platform.support.config.impl</exclude>
+                                    <exclude>org.metabit.platform.support.config.impl.entry</exclude>
+                                    <exclude>org.metabit.platform.support.config.impl.logging</exclude>
+                                    <exclude>org.metabit.platform.support.config.impl.util</exclude>
+                                    <exclude>org.metabit.platform.support.config.impl.secrets</exclude>
+                                    <exclude>org.metabit.platform.support.config.impl.source.*</exclude>
+                                    <exclude>org.metabit.platform.support.config.impl.format.ini</exclude>
+                                    <exclude>org.metabit.platform.support.config.impl.format.raw</exclude>
+                                    <exclude>org.metabit.platform.support.config.impl.format.javaproperties</exclude>
+                                    <exclude>org.metabit.platform.support.config.impl.format.toml</exclude>
+                                    <exclude>org.metabit.platform.support.config.impl.format.toml.*</exclude>
+                                    <exclude>org.metabit.platform.support.config.impl.format.yaml.*</exclude>
+                                    <exclude>org.metabit.platform.support.config.impl.format.json.*</exclude>
+                                    <exclude>org.metabit.platform.support.config.schema.impl</exclude>
+                                    <exclude>org.metabit.platform.support.config.schema.impl.*</exclude>
+                                    <exclude>org.metabit.platform.support.config.util.impl</exclude>
+                                    <exclude>org.metabit.platform.support.config.source.core</exclude>
+                                    <exclude>org.metabit.library.format.json</exclude>
+                                </excludes>
+                                <!-- shaded third-party classes in the binary JARs are not mConfig's API -->
+                                <includes>
+                                    <include>org.metabit.*</include>
+                                </includes>
+                            </parameter>
+                        </configuration>
+                        <executions>
+                            <execution>
+                                <phase>verify</phase>
+                                <goals>
+                                    <goal>cmp</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
         <profile>
             <id>release-maven-central</id>
             <activation>
@@ -298,7 +467,6 @@
                     <plugin>
                         <groupId>org.apache.maven.plugins</groupId>
                         <artifactId>maven-source-plugin</artifactId>
-                        <version>3.3.1</version>
                         <executions>
                             <execution>
                                 <id>attach-sources</id>
@@ -311,7 +479,6 @@
                     <plugin>
                         <groupId>org.apache.maven.plugins</groupId>
                         <artifactId>maven-javadoc-plugin</artifactId>
-                        <version>3.11.2</version>
                         <executions>
                             <execution>
                                 <id>attach-javadocs</id>
@@ -330,7 +497,7 @@
                     <plugin>
                         <groupId>org.sonatype.central</groupId>
                         <artifactId>central-publishing-maven-plugin</artifactId>
-                        <version>0.9.0</version>
+                        <version>0.12.0</version>
                         <extensions>true</extensions>
                         <configuration>
                             <publishingServerId>ossrh</publishingServerId>
@@ -351,6 +518,8 @@
                                 <excludeArtifact>integrationtesttools</excludeArtifact>
                                 <excludeArtifact>integrationtestassembly</excludeArtifact>
                                 <excludeArtifact>integrationtestkubernetes</excludeArtifact>
+                                <excludeArtifact>integrationtestformats</excludeArtifact>
+                                <excludeArtifact>integrationteststorageagreement</excludeArtifact>
                                 <!-- no .deb to maven central -->
                                 <excludeArtifact>.*\.deb</excludeArtifact>
                             </excludeArtifacts>

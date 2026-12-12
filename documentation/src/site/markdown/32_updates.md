@@ -57,9 +57,9 @@ Setting `UPDATE_CHECK_FREQUENCY_MS` to `0` disables the background check thread.
 synchronously on every value access instead, which costs more per read; use it only when you need
 changes to be visible immediately.
 
-## 3.2.3 Known issues (0.8.17)
+## 3.2.3 Known issues (0.9.0)
 
-Change detection has known defects, to be fixed in 0.8.18 (MLIB-129). They are not new; all earlier
+Change detection has known defects, to be fixed in 0.9.1 (MLIB-129). Most are not new; all earlier
 releases have them.
 
 - **Several instances watching one source.** A source reports a change once, to the first
@@ -72,3 +72,15 @@ releases have them.
   detected until a configuration that uses it is opened again. No event is recorded.
 - **Files created after subscribing.** Subscribers are attached to the layers present when they
   subscribe; a configuration file created later does not notify them.
+- **Subscribers of changed entries.** When a source reports a change, the entry comparison may look at the values
+  loaded before the change, so a subscriber to a single entry may not be notified although the source changed.
+- **Vault and AWS Secrets Manager: polling.** Every `pollIntervalMs` the source counts as changed and is read
+  again, whether anything changed or not. With several locations on one Vault server or AWS region, only one of
+  them is told per interval.
+- **ZooKeeper: one spurious change after start.** The first check after the factory starts reports a change,
+  although nothing changed; the configuration is read again once.
+- **Kubernetes (JDK-client storage): watch not renewed.** A watch ends when the API server closes it (typically
+  after 30 to 60 minutes, or on an error); changes are then not detected until a configuration that uses the
+  resource is opened again. The first message after a watch starts counts as a change.
+- **Kubernetes Secret volumes** (`mConfigSourceMountedSecrets`, new in 0.9.0): a rotated Secret is not detected
+  yet; its new value is seen when the configuration is read anew.

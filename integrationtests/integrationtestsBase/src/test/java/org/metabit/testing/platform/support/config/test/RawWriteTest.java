@@ -2,6 +2,7 @@ package org.metabit.testing.platform.support.config.test;
 
 import org.junit.jupiter.api.Test;
 import org.metabit.platform.support.config.*;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -114,11 +115,11 @@ public class RawWriteTest
                 // Verify file exists on disk in the correct nested directory
                 List<ConfigLocation> locs = cfg.getSourceLocations();
                 ConfigLocation loc = locs.stream()
-                        .filter(l -> l.getStorageInstanceHandle() instanceof Path)
+                        .filter(l -> ((ConfigStorageLocation) l).getHandle() instanceof Path)
                         .findFirst()
                         .orElseThrow(() -> new AssertionError("No source location with Path handle found"));
                 
-                Path actualPath = (Path) loc.getStorageInstanceHandle();
+                Path actualPath = (Path) ((ConfigStorageLocation) loc).getHandle();
                 assertNotNull(actualPath, "Storage instance handle should not be null");
                 
                 Path expectedFile;

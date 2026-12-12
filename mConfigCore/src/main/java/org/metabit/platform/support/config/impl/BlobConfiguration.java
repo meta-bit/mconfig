@@ -3,6 +3,7 @@ package org.metabit.platform.support.config.impl;
 import org.metabit.platform.support.config.*;
 import org.metabit.platform.support.config.interfaces.ConfigLayerInterface;
 import org.metabit.platform.support.config.interfaces.ConfigLoggingInterface;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
 import org.metabit.platform.support.config.interfaces.LayeredConfigurationInterface;
 import org.metabit.platform.support.config.schema.ConfigSchema;
 import org.metabit.platform.support.config.schema.NullConfigSchema;
@@ -15,8 +16,8 @@ import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
-import org.metabit.platform.support.config.impl.entry.ConfigEntryMetadata;
-import org.metabit.platform.support.config.impl.entry.GenericConfigEntryLeaf;
+import org.metabit.platform.support.config.spi.ConfigEntryMetadata;
+import org.metabit.platform.support.config.spi.GenericConfigEntryLeaf;
 
 /**
  * Configuration type for accessing BLOBs.
@@ -33,7 +34,7 @@ import org.metabit.platform.support.config.impl.entry.GenericConfigEntryLeaf;
  *
  * @version $Id: $Id
  */
-public class BlobConfiguration implements LayeredConfigurationInterface
+public class BlobConfiguration implements LayeredConfigurationInterface, org.metabit.platform.support.config.interfaces.BlobSink
 {
     private static final List<ConfigScope>         fromSpecificToGeneric;
     private final        String                    name;
@@ -42,6 +43,7 @@ public class BlobConfiguration implements LayeredConfigurationInterface
     private final        List<BlobConfigInternal>  configs;
     private final        Map<ConfigLocation, Path> paths;
     private final        ConfigFactoryInstanceContext ctx;
+    private final        ConfigEventList              events;
     private              boolean                   closed = false;
 
     static
@@ -65,6 +67,8 @@ public class BlobConfiguration implements LayeredConfigurationInterface
         // prepared
         this.logger = ctx.getLogger();
         this.ctx = ctx;
+        this.events = new ConfigEventList(ctx.getSettings().getInteger(ConfigFeature.EVENTS_MAX_CONFIGURATION),
+                ctx.getSettings().getInteger(ConfigFeature.EVENTS_DEDUP_RECENT_LIMIT));
         this.scopes = scopes;
         this.configs = new ArrayList<>();
         this.paths = new HashMap<>();
@@ -214,7 +218,7 @@ public class BlobConfiguration implements LayeredConfigurationInterface
 with normal LayeredConfiguration,
 this is called from the Storage instances, function "updateConfigurationLayers"
 which, in turn, is called from line ~258 in the DefaultConfigFactory:
-            ConfigStorageInterface storage = location.getStorage();
+            ConfigStorageInstance storage = location.getStorage();
             storage.updateConfigurationLayers(sanitizedConfigName, location, layeredCfg);
 within the     private Configuration getConfig(String configName, ConfigSchema configSchema, EnumSet<ConfigScope> scopes)
 function.
@@ -226,7 +230,7 @@ so, for blobs, we need a corresponding getConfig() thing which calls correspondi
 
     /** {@inheritDoc} */
     @Override
-    public void add(ConfigLayerInterface singleConfig, ConfigLocation location)
+    public void add(ConfigLayerInterface singleConfig, ConfigStorageLocation location)
         {
         logger.warn("ConfigLayerInterface add() not to be used with BLOBs?");
         return;
@@ -248,10 +252,24 @@ so, for blobs, we need a corresponding getConfig() thing which calls correspondi
         return locations;
         }
 
+    /** blobs are no entry layers: none. */
+    @Override
+    public List<ConfigLayerInterface> getLayers()
+        {
+        return new ArrayList<>();
+        }
+
     @Override
     public ConfigFactoryInstanceContext getContext()
     {
         return ctx;
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public ConfigEventList getEvents()
+    {
+        return events;
     }
 
     @Override
@@ -299,6 +317,11 @@ so, for blobs, we need a corresponding getConfig() thing which calls correspondi
                 if (config.getScope() == scope)
                     {
                     // now we try to read it, according to type.
+                    byte[] inMemory = config.getBytes();
+                    if (inMemory != null)
+                        {
+                        return inMemory;
+                        }
                     if (config.isFile())
                         {
                         try // try to read BLOB from file.
@@ -354,7 +377,7 @@ so, for blobs, we need a corresponding getConfig() thing which calls correspondi
     /**
      * <p>putBlob.</p>
      *
-     * @param bytes an array of {@link byte} objects
+     * @param bytes the blob content as a {@code byte[]}
      * @param scope a {@link ConfigScope} object
      */
     public void putBlob(final byte[] bytes, ConfigScope scope)
@@ -365,7 +388,7 @@ so, for blobs, we need a corresponding getConfig() thing which calls correspondi
     /**
      * <p>putBlob.</p>
      *
-     * @param bytes  an array of {@link byte} objects
+     * @param bytes  the blob content as a {@code byte[]}
      * @param scopes a {@link EnumSet} object
      * @return true if successful, false on failure
      */
@@ -467,6 +490,16 @@ so, for blobs, we need a corresponding getConfig() thing which calls correspondi
         this.paths.put(location, locationPath);
         }
 
+    /** {@inheritDoc} */
+    @Override
+    public void addBytes(ConfigLocation location, byte[] bytes)
+        {
+        if ((location == null) || (bytes == null))
+            { return; }
+        logger.info("BLOB\t"+location.getScope()+"\tin memory, "+bytes.length+" bytes");
+        this.configs.add(new BlobConfigInternal(location, bytes));
+        }
+
 
     private static class BlobConfigInternal
     {
@@ -475,6 +508,7 @@ so, for blobs, we need a corresponding getConfig() thing which calls correspondi
         private final Path           filepath;
         private final URL            url;
         private final boolean        writeable;
+        private final byte[]         bytes;     // in-memory content, or null
 
         public BlobConfigInternal(ConfigLocation location, Path file, boolean writeable)
             {
@@ -483,6 +517,7 @@ so, for blobs, we need a corresponding getConfig() thing which calls correspondi
             this.filepath = file;
             this.url = null;
             this.writeable = writeable;
+            this.bytes = null;
             }
 
         public BlobConfigInternal(ConfigLocation location, URL url, boolean writeable)
@@ -492,13 +527,28 @@ so, for blobs, we need a corresponding getConfig() thing which calls correspondi
             this.filepath = null;
             this.url = url;
             this.writeable = writeable;
+            this.bytes = null;
+            }
+
+        /** content a storage instance holds in memory; read-only. */
+        BlobConfigInternal(ConfigLocation location, byte[] bytes)
+            {
+            this.scope = location.getScope();
+            this.location = location;
+            this.filepath = null;
+            this.url = null;
+            this.writeable = false;
+            this.bytes = bytes.clone();
             }
 
         ConfigScope getScope() { return scope; }
 
         ConfigLocation getLocation() { return location; }
 
-        public boolean isFile() { return (filepath != null); } // else URL
+        /** @return a copy of the in-memory content; null if this is a file or URL */
+        byte[] getBytes() { return (bytes == null) ? null : bytes.clone(); }
+
+        public boolean isFile() { return (filepath != null); } // else URL or in-memory
 
         public Path getFilePath() { return filepath; }
 

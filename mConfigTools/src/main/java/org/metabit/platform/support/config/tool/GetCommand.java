@@ -1,7 +1,7 @@
 package org.metabit.platform.support.config.tool;
 
 import org.metabit.platform.support.config.*;
-import org.metabit.platform.support.config.impl.entry.SecretRedaction;
+import org.metabit.platform.support.config.spi.SecretRedaction;
 import org.metabit.platform.support.config.interfaces.ConfigEntrySpecification;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
@@ -16,7 +16,7 @@ public class GetCommand implements Callable<Integer>
     @ParentCommand
     private Main main;
 
-    @CommandLine.Parameters(index = "0", arity = "0..1", description = "Shortened syntax: [COMPANY:]APPLICATION[:SUBDIR...]:CONFIGNAME[@KEY]")
+    @CommandLine.Parameters(index = "0", arity = "0..1", description = "Shortened syntax: [COMPANY:]APPLICATION[:SUBDIR...]:CONFIGNAME[@KEY]; just CONFIGNAME if company and application are set (MCONFIG_COMPANY/MCONFIG_APP or -c/-a)")
     private String shortened;
 
     @CommandLine.Parameters(index = "1", arity = "0..1", description = "Key (optional)")
@@ -42,7 +42,7 @@ public class GetCommand implements Callable<Integer>
             {
             commonOptions.key = keyArg;
             }
-        Main.ConfigContext ctx = new Main.ConfigContext(main, commonOptions);
+        Main.ConfigContext ctx = new Main.ConfigContext(main, commonOptions, true);
         try
             {
             ctx.validate(true, true);

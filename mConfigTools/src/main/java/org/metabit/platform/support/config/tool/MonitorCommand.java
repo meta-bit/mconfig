@@ -1,7 +1,7 @@
 package org.metabit.platform.support.config.tool;
 
 import org.metabit.platform.support.config.*;
-import org.metabit.platform.support.config.impl.entry.SecretRedaction;
+import org.metabit.platform.support.config.spi.SecretRedaction;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.ParentCommand;
@@ -18,7 +18,7 @@ public class MonitorCommand implements Callable<Integer>
     @ParentCommand
     private Main main;
 
-    @CommandLine.Parameters(index = "0", arity = "0..1", description = "Shortened syntax: [COMPANY:]APPLICATION[:CONFIGNAME]")
+    @CommandLine.Parameters(index = "0", arity = "0..1", description = "Shortened syntax: [COMPANY:]APPLICATION[:CONFIGNAME]; just CONFIGNAME if company and application are set (MCONFIG_COMPANY/MCONFIG_APP or -c/-a)")
     private String shortened;
 
     @CommandLine.Mixin
@@ -40,7 +40,7 @@ public class MonitorCommand implements Callable<Integer>
             {
             main.shortened = shortened;
             }
-        Main.ConfigContext ctx = new Main.ConfigContext(main, commonOptions);
+        Main.ConfigContext ctx = new Main.ConfigContext(main, commonOptions, true);
         try
             {
             ctx.validate(true, false);

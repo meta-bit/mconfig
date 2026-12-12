@@ -4,11 +4,9 @@ import org.junit.jupiter.api.Test;
 import org.metabit.platform.support.config.ConfigFactory;
 import org.metabit.platform.support.config.ConfigFactoryBuilder;
 import org.metabit.platform.support.config.ConfigFeature;
-import org.metabit.platform.support.config.impl.ConfigFactoryInstanceContext;
-import org.metabit.platform.support.config.impl.ConfigFactorySettings;
-import org.metabit.platform.support.config.impl.DefaultConfigFactory;
+import org.metabit.platform.support.config.interfaces.FactorySettings;
+import org.metabit.platform.support.config.ConfigFactoryDiagnostics;
 
-import java.lang.reflect.Field;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -19,8 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <ul>
  * <li>component file .config/metabit/SELF_CONFIG_TEST/mconfig.properties: COMMENTS_READING=true, DESCRIPTION_ON_CREATE=false,
  *     TEST_MODE=true (allowed), ALLOW_APPLICATION_POLICY_LOCATIONS=true (refused, code only)</li>
- * <li>deprecated global file .config/metabit/mConfig/mconfig.properties: COMMENTS_WRITING=true, DESCRIPTION_ON_CREATE=true,
- *     TEST_MODE=true and ALLOW_MCONFIG_RUNTIME_SETTINGS=true (both refused for the global file)</li>
+ * <li>former global file .config/metabit/mConfig/mconfig.properties (ignored since 0.9.0): COMMENTS_WRITING=true, DESCRIPTION_ON_CREATE=true,
+ *     TEST_MODE=true and ALLOW_MCONFIG_RUNTIME_SETTINGS=true (must have no effect)</li>
  * </ul>
  */
 public class SelfConfigurationIntegrationTest
@@ -33,7 +31,7 @@ public class SelfConfigurationIntegrationTest
     {
         try (ConfigFactory factory = ConfigFactoryBuilder.create("metabit", COMPONENT).build())
             {
-            ConfigFactorySettings settings = getSettingsFromFactory(factory);
+            FactorySettings settings = getSettingsFromFactory(factory);
             assertTrue(settings.getBoolean(ConfigFeature.COMMENTS_READING));
             assertTrue(settings.getBoolean(ConfigFeature.TEST_MODE), "a component may set its own test mode in its file");
             }
@@ -44,30 +42,20 @@ public class SelfConfigurationIntegrationTest
     {
         try (ConfigFactory factory = ConfigFactoryBuilder.create("metabit", OTHER_COMPONENT).build())
             {
-            ConfigFactorySettings settings = getSettingsFromFactory(factory);
+            FactorySettings settings = getSettingsFromFactory(factory);
             assertFalse(settings.getBoolean(ConfigFeature.COMMENTS_READING), "another component's file must not apply");
-            assertFalse(settings.getBoolean(ConfigFeature.TEST_MODE), "another component's file must not apply; the global file may not set it");
+            assertFalse(settings.getBoolean(ConfigFeature.TEST_MODE), "another component's file must not apply");
             }
     }
 
     @Test
-    public void deprecatedGlobalFileStillAppliesOrdinaryFeatures() throws Exception
+    public void formerGlobalFileIsNotRead() throws Exception
     {
         try (ConfigFactory factory = ConfigFactoryBuilder.create("metabit", OTHER_COMPONENT).build())
             {
-            ConfigFactorySettings settings = getSettingsFromFactory(factory);
-            assertTrue(settings.getBoolean(ConfigFeature.COMMENTS_WRITING));
-            assertTrue(settings.getBoolean(ConfigFeature.DESCRIPTION_ON_CREATE));
-            assertFalse(settings.getBoolean(ConfigFeature.ALLOW_MCONFIG_RUNTIME_SETTINGS), "code only");
-            }
-    }
-
-    @Test
-    public void componentFileWinsOverGlobalFile() throws Exception
-    {
-        try (ConfigFactory factory = ConfigFactoryBuilder.create("metabit", COMPONENT).build())
-            {
-            assertFalse(getSettingsFromFactory(factory).getBoolean(ConfigFeature.DESCRIPTION_ON_CREATE));
+            FactorySettings settings = getSettingsFromFactory(factory);
+            assertFalse(settings.getBoolean(ConfigFeature.COMMENTS_WRITING), "the former global file is ignored since 0.9.0");
+            assertFalse(settings.isExplicitlySet(ConfigFeature.DESCRIPTION_ON_CREATE), "the former global file is ignored since 0.9.0");
             }
     }
 
@@ -79,9 +67,9 @@ public class SelfConfigurationIntegrationTest
         builder.setFeature(ConfigFeature.COMMENTS_WRITING, false);
         try (ConfigFactory factory = builder.build())
             {
-            ConfigFactorySettings settings = getSettingsFromFactory(factory);
+            FactorySettings settings = getSettingsFromFactory(factory);
             assertFalse(settings.getBoolean(ConfigFeature.COMMENTS_READING), "code wins over the component file");
-            assertFalse(settings.getBoolean(ConfigFeature.COMMENTS_WRITING), "code wins over the global file");
+            assertFalse(settings.getBoolean(ConfigFeature.COMMENTS_WRITING), "former global file not read");
             }
     }
 
@@ -90,7 +78,7 @@ public class SelfConfigurationIntegrationTest
     {
         try (ConfigFactory factory = ConfigFactoryBuilder.create("metabit", COMPONENT).build())
             {
-            ConfigFactorySettings settings = getSettingsFromFactory(factory);
+            FactorySettings settings = getSettingsFromFactory(factory);
             assertFalse(settings.getBoolean(ConfigFeature.ALLOW_APPLICATION_POLICY_LOCATIONS));
             assertFalse(settings.getBoolean(ConfigFeature.ALLOW_MCONFIG_RUNTIME_SETTINGS));
             }
@@ -115,19 +103,16 @@ public class SelfConfigurationIntegrationTest
         builder.setFeature(ConfigFeature.ENABLE_SELF_CONFIGURATION, false);
         try (ConfigFactory factory = builder.build())
             {
-            ConfigFactorySettings settings = getSettingsFromFactory(factory);
+            FactorySettings settings = getSettingsFromFactory(factory);
             assertFalse(settings.getBoolean(ConfigFeature.COMMENTS_READING), "component file not read");
             assertFalse(settings.getBoolean(ConfigFeature.COMMENTS_WRITING), "global file not read");
             assertFalse(settings.getBoolean(ConfigFeature.TEST_MODE));
             }
     }
 
-    private ConfigFactorySettings getSettingsFromFactory(ConfigFactory factory) throws Exception
+    private FactorySettings getSettingsFromFactory(ConfigFactory factory) throws Exception
     {
-        Field ctxField = DefaultConfigFactory.class.getDeclaredField("ctx");
-        ctxField.setAccessible(true);
-        ConfigFactoryInstanceContext ctx = (ConfigFactoryInstanceContext) ctxField.get(factory);
-        return ctx.getSettings();
+        return ConfigFactoryDiagnostics.settingsOf(factory);
     }
 }
 //___EOF___

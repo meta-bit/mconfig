@@ -147,6 +147,13 @@ public class ConfigException extends RuntimeException
         REASON_IN_STRING,
         REASON_IN_THROWABLE,
         NO_MATCHING_ENTRY,
+        /**
+         * a configured value was rejected by its schema check, and no valid value took its place (or the entry is set
+         * to fail on invalid values). Distinct from {@link #NO_MATCHING_ENTRY}: something is configured, but it is wrong.
+         * The message names the key and the location(s), never the value.
+         * @since 0.9.0
+         */
+        INVALID_VALUE,
         NO_CONFIGURATION_FOUND,
         NOT_WRITEABLE,
         ARGUMENT_INVALID,

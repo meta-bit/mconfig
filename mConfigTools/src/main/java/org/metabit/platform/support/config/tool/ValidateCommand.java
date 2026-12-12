@@ -10,13 +10,13 @@ import java.util.EnumSet;
 import java.util.Iterator;
 import java.util.concurrent.Callable;
 
-@Command(name = "validate", description = "Validate a configuration against its scheme.", mixinStandardHelpOptions = true)
+@Command(name = "validate", description = "Validate a configuration against its schema.", mixinStandardHelpOptions = true)
 public class ValidateCommand implements Callable<Integer>
 {
     @ParentCommand
     private Main main;
 
-    @CommandLine.Parameters(index = "0", arity = "0..1", description = "Shortened syntax: [COMPANY:]APPLICATION[:CONFIGNAME]")
+    @CommandLine.Parameters(index = "0", arity = "0..1", description = "Shortened syntax: [COMPANY:]APPLICATION[:CONFIGNAME]; just CONFIGNAME if company and application are set (MCONFIG_COMPANY/MCONFIG_APP or -c/-a)")
     private String shortened;
 
     @CommandLine.Mixin
@@ -29,7 +29,7 @@ public class ValidateCommand implements Callable<Integer>
             {
             main.shortened = shortened;
             }
-        Main.ConfigContext ctx = new Main.ConfigContext(main, commonOptions);
+        Main.ConfigContext ctx = new Main.ConfigContext(main, commonOptions, true);
         try
             {
             ctx.validate(true, false);

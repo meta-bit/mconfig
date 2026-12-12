@@ -84,13 +84,18 @@ try (ConfigFactory factory = ConfigFactoryBuilder.create("ACME", "ourApp")
 ```
 
 ## 8. Use secrets providers
-If you have secrets in schemas, add a secrets provider to resolve them:
+Secrets marked `"SECRET": true` in a schema are read from the ordinary storages. A secrets provider (a module's
+`ConfigSecretsProvider`; needs `mconfigsecrets`) can supply single secrets on request. mConfig ships none, so the
+ID below stands for your own or a third-party provider. Add an instance as a source:
 
 ```java
 ConfigFactoryBuilder builder = ConfigFactoryBuilder.create("ACME", "ourApp")
-        .setFeature(ConfigFeature.SECRETS_PROVIDER_ID, "my-secrets")
-        .setSecretsProviderConfig(Map.of("endpoint", "https://vault.example"));
+        .addSource(SourceSpec.of(ConfigScope.USER,
+                                 StorageInstanceSpec.builder("<providerID>").build(),
+                                 null));
 ```
+
+See [Handling secrets](../35_handling_secrets.md).
 
 Related docs:
 - [Config Features](../25_config_features.md)

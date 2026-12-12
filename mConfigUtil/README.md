@@ -109,7 +109,7 @@ The `ConfigUtil` class provides convenient factory methods for the adapters abov
     - `ConfigUtil.printConfigPaths(...)`: Prints the discovered configuration search paths for debugging.
 - **Property Extraction**:
     - `ConfigUtil.copyPrefixedEntriesToJavaProperties(...)`: Exports a subset of a configuration to a `Properties` object.
-    - `ConfigUtil.copySchemeDefinedEntriesToJavaProperties(...)`: Exports all entries defined by the configuration schema.
+    - `ConfigUtil.copySchemaDefinedEntriesToJavaProperties(...)` (until 0.8.x `copyScheme…`, deprecated): Exports all entries defined by the configuration schema.
 - **Quick Configuration**:
     - `ConfigUtil.quickConfig(...)`: A one-liner for bootstrapping a standard configuration for simple applications.
 

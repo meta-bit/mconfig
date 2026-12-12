@@ -46,7 +46,8 @@ mConfig secrets are treated differently than standard configuration to reduce th
 * **Masking**: secret values are replaced by `[REDACTED]` in logs, `toString()` and tool output.
 * **Transport**: the network sources use TLS. The Vault and Kubernetes modules send the Kubernetes
   ServiceAccount token only to an `https` address, unless insecure transport is explicitly allowed
-  for development. Other credentials, such as a static Vault token, go to the address you
+  for development. The Kubernetes modules switch certificate checks off only with a separate opt-in
+  that can be set in code only, for tests. Other credentials, such as a static Vault token, go to the address you
   configure: configure an `https` address.
 * **Memory**: secret values are handed out as `SecretValue`, a mutable byte buffer that the
   application can wipe with `erase()`, instead of an immutable `String`.
@@ -55,7 +56,7 @@ mConfig secrets are treated differently than standard configuration to reduce th
   the value (`getSecret()`), and the visible bytes can be erased right after use.
   *Status:* this is the model the secrets handling is built for. The storages shipped today still
   fetch their secrets when the configuration is built; fetching on request (lazy fetch) is
-  scheduled for 0.9.1.
+  scheduled for 0.9.5.
 
 Strings are immutable and stay on the heap until garbage collected, so a password kept as a
 `String` cannot be wiped. A `SecretValue` can. This works only as far as the value was never a
@@ -64,7 +65,7 @@ the format parser as `String`s, and environment variables are `String`s in the J
 The buffer reduces the exposure; it does not remove it.
 
 ## Dynamic Updates
-Vault and AWS Secrets Manager are polled for changes (`pollInterval`; default 60 s for Vault, 5 min
+Vault and AWS Secrets Manager are polled for changes (`pollIntervalMs`; default 60 s for Vault, 5 min
 for AWS, where API calls have costs; `0` disables polling). The Kubernetes module watches the
 ConfigMaps and Secrets it reads. Changed values replace the old ones without a process restart, so
 rotated credentials are picked up.
@@ -72,8 +73,14 @@ rotated credentials are picked up.
 ### Memory wiping
 When a `Configuration` is closed via `close()`, mConfig calls `erase()` on its configuration
 layers. The in-memory and default layers and the environment-variable, Vault, AWS Secrets Manager
-and Kubernetes storages wipe the secret buffers they hold. **Layers read from files do not wipe
-yet**; complete wipe-on-close is planned for 0.9.1.
+and Kubernetes storages wipe the secret buffers they hold, mounted Kubernetes Secret volumes included (since
+0.9.0, read one file per key, secret by source). **Layers read from configuration files do not wipe yet**; complete
+wipe-on-close is planned for 0.9.5.
+
+Mounted Secret volumes are preferred over environment variables filled from Secrets: only mounts are updated when a
+Secret is rotated, and environment variables leak to child processes and crash reports ("Handling secrets",
+Kubernetes section). A comparison of how other libraries read secret directories is in the
+`mConfigSourceMountedSecrets` README (to be moved to a documentation page).
 
 With the storages shipped with mConfig, each `getSecret()` returns a new copy, so wiping it with
 `erase()` after use affects only the application's copy, never the stored value. A third-party

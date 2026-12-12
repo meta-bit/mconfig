@@ -4,8 +4,8 @@ import org.junit.jupiter.api.Test;
 import org.metabit.platform.support.config.ConfigException;
 import org.metabit.platform.support.config.ConfigEntryType;
 import org.metabit.platform.support.config.ConfigScope;
-import org.metabit.platform.support.config.impl.entry.ConfigEntryMetadata;
-import org.metabit.platform.support.config.impl.entry.GenericConfigEntryLeaf;
+import org.metabit.platform.support.config.spi.ConfigEntryMetadata;
+import org.metabit.platform.support.config.spi.GenericConfigEntryLeaf;
 import org.metabit.platform.support.config.schema.ConfigSchemaEntry;
 
 import static org.junit.jupiter.api.Assertions.*;

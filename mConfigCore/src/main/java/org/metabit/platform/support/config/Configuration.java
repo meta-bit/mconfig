@@ -248,7 +248,7 @@ public interface Configuration extends BasicConfiguration
      * <p>put.</p>
      *
      * @param fullKey a {@link java.lang.String} object
-     * @param value an array of {@link byte} objects
+     * @param value the value as a {@code byte[]}
      * @throws org.metabit.platform.support.config.ConfigException if any.
      */
     void put(final String fullKey, final byte[] value) throws ConfigException;
@@ -407,7 +407,7 @@ public interface Configuration extends BasicConfiguration
      * <p>put.</p>
      *
      * @param fullKey a {@link java.lang.String} object
-     * @param value an array of {@link byte} objects
+     * @param value the value as a {@code byte[]}
      * @param scope a {@link org.metabit.platform.support.config.ConfigScope} object
      * @throws org.metabit.platform.support.config.ConfigException if any.
      */
@@ -416,7 +416,7 @@ public interface Configuration extends BasicConfiguration
      * <p>put.</p>
      *
      * @param fullKey a {@link java.lang.String} object
-     * @param value an array of {@link byte} objects
+     * @param value the value as a {@code byte[]}
      * @param scopes a {@link java.util.EnumSet} object
      * @throws org.metabit.platform.support.config.ConfigException if any.
      */
@@ -448,6 +448,81 @@ public interface Configuration extends BasicConfiguration
      * @return ConfigEventList
      */
     ConfigEventList getEvents();
+
+    /**
+     * check every value of this configuration against its schema, in all locations, whether the key was read or not.
+     * <p>
+     * Meant for start-up: a misconfiguration shows up at once, not only when the key happens to be read.
+     * Each rejected value gives one {@link ConfigEvent.Kind#VALUE_REJECTED} event: config name, key, scope,
+     * location, reason and rule, and what is used instead. Values of confidential entries are shown as
+     * {@code [REDACTED]}. Values not reported before are also logged as WARNING and recorded in the event lists,
+     * as when they are read. Nothing is thrown for a rejected value, whatever {@code ON_INVALID} says.
+     * <pre>{@code
+     * List<ConfigEvent> rejected = config.validate();
+     * if (!rejected.isEmpty()) { ... refuse to start, listing rejected ... }
+     * }</pre>
+     *
+     * @return the rejected values; empty if all values pass. Never null.
+     * @throws UnsupportedOperationException if this implementation cannot validate.
+     * @see ConfigFactory#validateAll()
+     * @since 0.9.0
+     */
+    default List<ConfigEvent> validate()
+        {
+        throw new UnsupportedOperationException("validate() is not supported by "+getClass().getName());
+        }
+
+    /**
+     * every entry for a key, in all scopes, highest priority first: where a value comes from, and what it overrides.
+     * <p>
+     * For diagnostics ("where does this value come from, and why not that one?"). The first entry whose
+     * {@link ConfigEntry#getValidationResult()} is valid is the one the getters return. Values the schema rejects
+     * are included, with the failing result; schema defaults appear as the last entry. Nothing is reported, logged
+     * or thrown for rejected values here, whatever {@code ON_INVALID} says; use {@link #validate()} for that.
+     * Secret entries stay secret: read them through {@link ConfigEntry} as usual.
+     *
+     * @param fullKey the key
+     * @return the entries, highest priority first; empty if no layer holds the key. Never null.
+     * @throws UnsupportedOperationException if this implementation cannot trace.
+     * @since 0.9.0
+     */
+    default List<ConfigEntry> getEntryTrace(final String fullKey)
+        {
+        return getEntryTrace(fullKey, EnumSet.allOf(ConfigScope.class));
+        }
+
+    /**
+     * like {@link #getEntryTrace(String)}, limited to some scopes.
+     *
+     * @param fullKey the key
+     * @param scopes  the scopes to look in
+     * @return the entries in those scopes, highest priority first; never null
+     * @throws UnsupportedOperationException if this implementation cannot trace.
+     * @since 0.9.0
+     */
+    default List<ConfigEntry> getEntryTrace(final String fullKey, final EnumSet<ConfigScope> scopes)
+        {
+        throw new UnsupportedOperationException("getEntryTrace() is not supported by "+getClass().getName());
+        }
+
+    /**
+     * where {@code put(fullKey, value, scope)} would write: a dry run, nothing is created or changed.
+     * <p>
+     * Follows the same steps as {@code put()}: the layer in that scope that holds the key; otherwise the first
+     * writable layer in that scope; otherwise the search location where a new layer would be created, for example
+     * a directory. In that last case the file name and format are decided only when the write happens; the result
+     * is the write <i>target</i>, not the file.
+     *
+     * @param fullKey the key to be written
+     * @param scope   the scope to write to
+     * @return the target location, or null if nothing in that scope is writable
+     * @throws UnsupportedOperationException if this implementation cannot tell.
+     * @since 0.9.0
+     */
+    default ConfigLocation findWriteTarget(final String fullKey, final ConfigScope scope)
+        {
+        throw new UnsupportedOperationException("findWriteTarget() is not supported by "+getClass().getName());
+        }
 
     /**
      * get the config scheme associated with this configuration.

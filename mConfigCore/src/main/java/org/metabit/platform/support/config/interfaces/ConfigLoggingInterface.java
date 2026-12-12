@@ -8,7 +8,6 @@
 package org.metabit.platform.support.config.interfaces;
 
 import org.metabit.platform.support.config.ConfigFactory;
-import org.metabit.platform.support.config.impl.ConfigFactorySettings;
 
 /**
  * an wrapper for external logging functions.
@@ -54,10 +53,10 @@ int getServiceModulePriority();
 /**
  * <p>init.</p>
  *
- * @param settings a {@link org.metabit.platform.support.config.impl.ConfigFactorySettings} object
+ * @param settings the factory's settings
  * @return a boolean
  */
-boolean init(final ConfigFactorySettings settings);
+boolean init(final FactorySettings settings);
 
 /**
  * Called after the ConfigFactory is fully initialized.

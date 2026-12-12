@@ -3,8 +3,8 @@ import org.metabit.platform.support.config.schema.*;
 
 import org.junit.jupiter.api.Test;
 import org.metabit.platform.support.config.*;
-import org.metabit.platform.support.config.impl.ConfigFactoryInstanceContext;
-import org.metabit.platform.support.config.impl.ConfigFactorySettings;
+import org.metabit.platform.support.config.interfaces.ConfigFactoryContext;
+import org.metabit.platform.support.config.spi.ConfigToolContexts;
 import org.metabit.platform.support.config.interfaces.ConfigEntrySpecification;
 import org.metabit.platform.support.config.schema.impl.ext.JsonConfigSchemaParser;
 
@@ -27,8 +27,7 @@ public class ConfigSchemaArityTest
                 "  ]" +
                 "}";
 
-        ConfigFactorySettings settings = new ConfigFactorySettings();
-        ConfigFactoryInstanceContext ctx = new ConfigFactoryInstanceContext(settings);
+        ConfigFactoryContext ctx = ConfigToolContexts.standalone(null, null);
         
         Map<String, ConfigSchema> schemes = JsonConfigSchemaParser.parseJSON(json, ctx);
         ConfigSchema scheme = schemes.get("my-app");
@@ -75,6 +74,6 @@ public class ConfigSchemaArityTest
     }
 
     private ConfigEntry createListEntry(String key, java.util.List<String> values) {
-        return new org.metabit.platform.support.config.impl.entry.GenericConfigEntryLeaf(key, values, ConfigEntryType.MULTIPLE_STRINGS, null);
+        return new org.metabit.platform.support.config.spi.GenericConfigEntryLeaf(key, values, ConfigEntryType.MULTIPLE_STRINGS, null);
     }
 }

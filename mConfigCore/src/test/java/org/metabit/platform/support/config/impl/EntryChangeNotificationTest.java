@@ -3,8 +3,8 @@ package org.metabit.platform.support.config.impl;
 import org.junit.jupiter.api.Test;
 import org.metabit.platform.support.config.*;
 import org.metabit.platform.support.config.mockups.MockConfigFactory;
-import org.metabit.platform.support.config.source.core.InMemoryLayer;
-import org.metabit.platform.support.config.source.core.InMemoryLayerSource;
+import org.metabit.platform.support.config.spi.InMemoryLayer;
+import org.metabit.platform.support.config.source.core.InMemoryLayerStorage;
 
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -46,7 +46,7 @@ public class EntryChangeNotificationTest
         // Now change only targetKey
         cfg.put("targetKey", "changed", ConfigScope.RUNTIME);
         
-        // InMemoryLayerSource requires manual trigger of change flag
+        // InMemoryLayerStorage requires manual trigger of change flag
         InMemoryLayer layer = null;
         for (org.metabit.platform.support.config.interfaces.ConfigLayerInterface l : layeredCfg.configs)
             {
@@ -57,7 +57,7 @@ public class EntryChangeNotificationTest
                 }
             }
         assertNotNull(layer);
-        InMemoryLayerSource source = (InMemoryLayerSource) layer.getSource().getStorage();
+        InMemoryLayerStorage source = (InMemoryLayerStorage) layer.getLocation().getStorage();
         source.triggerChangeCheck(null);
         
         // Now run the checker again
@@ -65,7 +65,7 @@ public class EntryChangeNotificationTest
         
         assertTrue(targetLatch.await(5, TimeUnit.SECONDS), "Notification for targetKey should be received");
         assertFalse(otherLatch.await(1, TimeUnit.SECONDS), "Notification for otherKey should NOT be received");
-        assertEquals(layer.getSource(), notifiedLocation.get());
+        assertEquals(layer.getLocation(), notifiedLocation.get());
         }
 
     @Test
@@ -94,7 +94,7 @@ public class EntryChangeNotificationTest
                 }
             }
         assertNotNull(layer);
-        InMemoryLayerSource source = (InMemoryLayerSource) layer.getSource().getStorage();
+        InMemoryLayerStorage source = (InMemoryLayerStorage) layer.getLocation().getStorage();
         source.triggerChangeCheck(null);
         
         // Run the checker

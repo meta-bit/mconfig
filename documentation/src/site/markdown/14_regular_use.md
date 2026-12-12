@@ -41,7 +41,7 @@ Config Schemas (`*.mconfig-schema.json`) are automatically discovered from multi
 
 - **Development Time:** Both `src/main/resources/.config/` and `src/test/resources/.config/` are searched on the classpath.
 - **Precedence:** By default, schemas found in the **filesystem** take precedence over those found on the **classpath**. Within the same location, the one found last takes precedence.
-- **Hardening:** Use `ConfigFeature.ALLOW_LOCAL_SCHEMA_OVERRIDE = false` to ignore filesystem schemas and ensure the application only uses its bundled contract. The feature is deprecated since 0.8.17 and replaced in 0.9.0 by an allowlist of schema sources; it keeps working until then.
+- **Hardening:** Use `ConfigFeature.ALLOW_LOCAL_SCHEMA_OVERRIDE = false` to ignore filesystem schemas and ensure the application only uses its bundled contract. The feature is deprecated since 0.8.17 and replaced in 0.9.6 by an allowlist of schema sources; it keeps working until 0.9.10.
 - **Production vs Test:** Unlike configuration data, schemas are not bypassed in `TEST_MODE`. Production schemas are always loaded to ensure the configuration contract is maintained.
 
 Recommended: Place in the main resources only.

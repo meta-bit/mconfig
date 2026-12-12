@@ -1,19 +1,19 @@
-module mConfigTools.main
+module metabit.mconfig.tools
     {
     requires java.base;
     requires metabit.mconfig.core;
     requires metabit.mconfig.schema;
-    requires metabit.mconfig.modules.jar;
-    requires metabit.mconfig.modules.filesystem;
-    requires metabit.mconfig.modules.envvar;
-    requires metabit.mconfig.winregistry;
+    requires metabit.mconfig.source.jar;
+    requires metabit.mconfig.source.filesystem;
+    requires metabit.mconfig.source.envvar;
+    requires metabit.mconfig.source.winregistry;
     requires metabit.mconfig.format.javaproperties;
     requires metabit.mconfig.format.ini;
-    requires metabit.mconfig.modules.jsonwithjackson;
-    requires metabit.mconfig.modules.yamlwithjackson;
+    requires metabit.mconfig.format.json.jackson;
+    requires metabit.mconfig.format.yaml.jackson;
     requires metabit.mconfig.format.toml;
     requires metabit.mconfig.util;
-    requires metabit.mconfig.modules.mConfigLoggingSlf4j;
+    requires metabit.mconfig.logging.slf4j;
     requires info.picocli;
     requires tools.jackson.databind;
     requires tools.jackson.dataformat.yaml;

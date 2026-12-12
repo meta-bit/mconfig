@@ -6,7 +6,7 @@ plugins {
 group = "com.example.starter"
 version = "1.0-SNAPSHOT"
 
-val mconfigVersion by extra("0.8.17")
+val mconfigVersion by extra("0.9.0")
 
 repositories {
     mavenCentral()
@@ -20,7 +20,7 @@ java {
 dependencies {
     implementation("org.metabit.platform.support.config:mconfigbasic:$mconfigVersion")
     implementation("org.metabit.platform.support.config:mconfigloggingslf4j:$mconfigVersion")
-    implementation("ch.qos.logback:logback-classic:1.4.14")
+    implementation("ch.qos.logback:logback-classic:1.6.8")
 }
 
 application {

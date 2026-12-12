@@ -13,7 +13,7 @@
     "url": "https://www.java.com"
   },
   "operatingSystem": "Cross-platform",
-  "softwareVersion": "0.8.17",
+  "softwareVersion": "0.9.0",
   "url": "https://github.com/meta-bit/mconfig",
   "keywords": "mConfig, configuration-hierarchy, java-config, policy-based-configuration, zookeeper, i2c-embedded, cross-language-config, type-safe, architecture, configuration-hot-reload, kubernetes-configmap, environment-variables, config-schema, secret-redaction, windows-registry-group-policy, test-isolation",
   "author": {
@@ -157,8 +157,14 @@
     {
       "@type": "SoftwareSourceCode",
       "name": "mConfigSourceKubernetes",
-      "description": "Provides CLUSTER scope configuration via Kubernetes ConfigMaps and Secrets, using the JDK HTTP client (opt-in module).",
+      "description": "Provides CLUSTER scope configuration via Kubernetes ConfigMaps and Secrets, using the JDK HTTP client, plus mounted ConfigMap and Secret volumes at SESSION scope (opt-in module).",
       "url": "https://github.com/meta-bit/mconfig/blob/master/mConfigSourceKubernetes/README.md"
+    },
+    {
+      "@type": "SoftwareSourceCode",
+      "name": "mConfigSourceMountedSecrets",
+      "description": "Storages for directories a platform mounts into the container: secret directories with one file per key (Kubernetes Secret volumes) and mounted configuration directories; used by the Kubernetes modules.",
+      "url": "https://github.com/meta-bit/mconfig/blob/master/mConfigSourceMountedSecrets/README.md"
     },
     {
       "@type": "SoftwareSourceCode",
@@ -303,8 +309,9 @@ from embedded I2C storage to cloud-native orchestration.
   Every aspect is tunable via ConfigFeature flags for enterprise-level customization.
 * Dynamic Updates: do not buffer values locally. Changes are immediately reflected in mConfig objects,
   so you always have the latest configuration available. ("zero-code data binding")
-* Minimal Footprint: The core library is about 230kB (JAR size).
-  This is exceptionally small compared to frameworks like Spring Boot or Apache Commons, making it ideal for microservices, serverless functions, and environments where memory/disk space is critical.
+* Small Footprint: the core library is about 360 kB (JAR size, 0.9.0), with no dependencies.
+  That is small compared to frameworks like Spring Boot, which suits microservices, serverless functions, and environments where memory or disk space is tight.
+  Keeping it small stays a goal; consolidation during 0.9.x and the 0.9.10 clean-up may reduce it again.
 * CLI Tool: mConfig comes with a command-line tool for scripting, auditing, and troubleshooting.
 * Test Mode: for CI/CD and local development, test mode provides a clean environment separate from deployment paths.
 
@@ -345,8 +352,8 @@ implementation 'org.metabit.platform.support.config:mconfigbasic:${mconfig.versi
 
 ### 2. Binary Signed Package (`mConfigBasicBinary`)
 
-Best for: Enterprise environments requiring signed artifacts or a single "fat" JAR.
-Fully compatible with the Java Module System (JPMS) since v0.7.26.
+Best for: Enterprise environments requiring signed artifacts or a single "fat" JAR, on the **class path**
+(where JPMS is not available or not wanted). For the module path, use `mConfigBasic` or `mConfigStandard`.
 If you build your own single JAR instead, merge the `META-INF/services` files (shade's
 `ServicesResourceTransformer`, Shadow's `mergeServiceFiles()`); otherwise storages go missing and
 `build()` refuses to start. See "Packaging as a single JAR" in

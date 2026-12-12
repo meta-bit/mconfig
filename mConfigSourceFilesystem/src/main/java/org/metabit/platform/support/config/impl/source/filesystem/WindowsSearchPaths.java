@@ -1,7 +1,6 @@
 package org.metabit.platform.support.config.impl.source.filesystem;
 
 import org.metabit.platform.support.config.ConfigScope;
-import org.metabit.platform.support.config.impl.ConfigSearchList;
 
 import java.net.URISyntaxException;
 import java.nio.file.Path;
@@ -27,7 +26,7 @@ class WindowsSearchPaths implements SearchPathInitializer
         }
 
     @Override
-    public void initSearchPaths(ConfigSearchList searchList, String companyName, String applicationName, String subDir, FileConfigStorage storage)
+    public void initSearchPaths(SearchLocationList searchList, String companyName, String applicationName, String subDir, FileConfigStorage storage)
         {
         // ---------------------------------------------------------------------
         // SESSION scope

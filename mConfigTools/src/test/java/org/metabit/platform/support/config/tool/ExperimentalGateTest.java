@@ -83,6 +83,8 @@ class ExperimentalGateTest
         {
         assertTrue(gate("search-paths"));
         assertFalse(cmd.getSubcommands().get("search-paths").getCommandSpec().usageMessage().hidden());
+        assertTrue(gate("modules"));
+        assertFalse(cmd.getSubcommands().get("modules").getCommandSpec().usageMessage().hidden());
         }
 }
 //___EOF___

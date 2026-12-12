@@ -1,6 +1,7 @@
 package org.metabit.platform.support.config;
 
 import org.metabit.platform.support.config.schema.ConfigSchema;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
 
 import java.util.List;
 import java.util.Map;
@@ -88,8 +89,9 @@ public interface ConfigFactoryBuilder
      * This has only effect if test mode is permitted. See permitTestMode().
      *
      * @param testMode true to activate test mode, false to deactivate.
+     * @return this builder for chaining
      */
-    void setTestMode(boolean testMode);
+    ConfigFactoryBuilder setTestMode(boolean testMode);
 
     /**
      * set (replace) file paths for use in test mode
@@ -97,18 +99,23 @@ public interface ConfigFactoryBuilder
      * @param scopeToSetFor scope to set the test paths for.
      * @param directories   a list of directory paths on local system to be used as roots
      *                      for test config files.
+     * @return this builder for chaining
      * @throws org.metabit.platform.support.config.ConfigCheckedException if the paths are inaccessible.
      */
-    void setTestConfigPaths(ConfigScope scopeToSetFor, List<String> directories) throws ConfigCheckedException;
+    ConfigFactoryBuilder setTestConfigPaths(ConfigScope scopeToSetFor, List<String> directories) throws ConfigCheckedException;
 
     /**
-     * provide additional parameters for test mode, if activated.
+     * environment variables for test mode, as a map from variable name to value.
+     * In test mode, the environment-variable source ({@code mconfigsourceenvvar}) reads them on top of the real
+     * environment: an entry here wins over a real variable of the same name. Whether the real environment is read
+     * in test mode at all is the module's feature {@code ENVVAR_REAL_ENVIRONMENT_IN_TEST_MODE}.
+     * Outside test mode, the map is ignored. Library settings ({@code MCONFIG_RUNTIME_*}) are not read from it.
      *
-     * @param testParameters a String map for test mode parameters.
-     * @throws java.lang.IllegalArgumentException                  if testParameters is of the wrong type
-     * @throws org.metabit.platform.support.config.ConfigException if testParameters contains inconsistent entries
+     * @param variables variable names and values; copied. null clears a map set before.
+     * @return this builder for chaining
+     * @throws org.metabit.platform.support.config.ConfigException if a name or value is null
      */
-    void setTestParameters(Map<String, String> testParameters) throws ConfigException, IllegalArgumentException;
+    ConfigFactoryBuilder setTestEnvironment(Map<String, String> variables) throws ConfigException;
 
     /**
      * set a feature.
@@ -183,32 +190,25 @@ public interface ConfigFactoryBuilder
     ConfigFactoryBuilder setSchemas(Map<String, ConfigSchema> Schemes) throws ConfigCheckedException;
 
     /**
-     * set the configuration for the secrets provider.
+     * add a source: a place in a storage instance, with the scope it applies to. The factory creates the instance, or
+     * shares one: specs without an instance name share when provider and all parameters are equal (credentials
+     * included), so a source with the parameters of a default instance reads through that instance; named specs share
+     * by name. The factory initialises the instances it creates for sources and closes them with itself; the location
+     * is ranked within its scope like any other ({@code STORAGE_TYPE_PRIORITIES}, storage category); among equal
+     * ranks, the source added later wins.
+     * <p>
+     * A source whose storage is not installed, disabled, or not active with the current settings (in test mode,
+     * Vault and AWS Secrets Manager need their {@code BYPASS_TEST} feature) is left out with a log message, and so is
+     * one whose new instance refuses to start. {@code build()} fails with {@link ConfigException}
+     * ({@code ARGUMENT_INVALID}) if the provider rejects the spec's parameters, or if one instance name is used with
+     * different parameters.
      *
-     * @param config Map with provider-specific configuration
-     * @return the resulting ConfigFactoryBuilder
+     * @param source the source, usually from a module's builder
+     * @return this builder
+     * @throws IllegalArgumentException if source is null
+     * @since 0.9.0
      */
-    ConfigFactoryBuilder setSecretsProviderConfig(Map<String, Object> config);
-
-    /**
-     * add a secrets provider.
-     *
-     * @param providerID ID of the secrets provider (e.g. "my-kms"). mConfig ships no provider;
-     *                   Vault and AWS Secrets Manager are storage modules, not providers.
-     * @param config Map with provider-specific configuration
-     * @param scope Scope at which the secrets should be integrated (optional, default APPLICATION)
-     * @return the resulting ConfigFactoryBuilder
-     */
-    ConfigFactoryBuilder addSecretsProvider(String providerID, Map<String, Object> config, ConfigScope scope);
-
-    /**
-     * add an explicit config source.
-     * for automated tests; not intended for regular API use.
-     *
-     * @param location the location of the source to add
-     * @return the resulting ConfigFactoryBuilder
-     */
-    ConfigFactoryBuilder addSource(ConfigLocation location);
+    ConfigFactoryBuilder addSource(SourceSpec source);
 
     /**
      * add configuration scheme(s) using JSON string.

@@ -1,7 +1,7 @@
 package org.metabit.platform.support.config.impl.util;
 
 import org.metabit.platform.support.config.*;
-import org.metabit.platform.support.config.impl.entry.BooleanLiterals;
+import org.metabit.platform.support.config.spi.BooleanLiterals;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;

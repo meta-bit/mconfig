@@ -5,13 +5,13 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.JsonNodeType;
 import tools.jackson.databind.node.ObjectNode;
 import org.metabit.platform.support.config.*;
-import org.metabit.platform.support.config.impl.ConfigFactorySettings;
-import org.metabit.platform.support.config.impl.ConfigLocationImpl;
-import org.metabit.platform.support.config.impl.entry.ConfigEntryMetadata;
-import org.metabit.platform.support.config.impl.entry.GenericConfigEntryLeaf;
+import org.metabit.platform.support.config.interfaces.FactorySettings;
+import org.metabit.platform.support.config.spi.ConfigEntryMetadata;
+import org.metabit.platform.support.config.spi.GenericConfigEntryLeaf;
 import org.metabit.platform.support.config.interfaces.ConfigEntrySpecification;
 import org.metabit.platform.support.config.interfaces.ConfigLayerInterface;
 import org.metabit.platform.support.config.interfaces.ConfigLoggingInterface;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
 
 import java.util.Iterator;
 
@@ -25,19 +25,18 @@ import java.util.Iterator;
 public class JSONJacksonConfigLayer implements ConfigLayerInterface
 {
 
-    private final ConfigFactorySettings  settings;
+    private final FactorySettings  settings;
     private final ConfigLoggingInterface logger;
     private final JsonNode               jsonTreeRoot;
     private final JsonNodeType           treeRootType;
-    private final ConfigLocation         location;
-    private final ConfigSource           source;
+    private final ConfigStorageLocation source;
 
-    public JSONJacksonConfigLayer(ConfigFactorySettings settings, ConfigLoggingInterface logger, ConfigLocation configLocation, JSONwithJacksonFormat format, JsonNode rootNode, Object storageInstanceHandle)
+    /** @param configLocation the layer's own location, made by the storage; reported as is */
+    public JSONJacksonConfigLayer(FactorySettings settings, ConfigLoggingInterface logger, ConfigStorageLocation configLocation, JsonNode rootNode)
         {
         this.settings = settings;
         this.logger = logger;
-        this.location = configLocation;
-        this.source = new ConfigLocationImpl(location, this, format, storageInstanceHandle);
+        this.source = configLocation;
         this.jsonTreeRoot = rootNode;
         this.treeRootType = rootNode.getNodeType();
         }
@@ -50,10 +49,10 @@ public class JSONJacksonConfigLayer implements ConfigLayerInterface
 
     @Override
     public ConfigScope getScope()
-        { return location.getScope(); }
+        { return source.getScope(); }
 
     @Override
-    public ConfigSource getSource()
+    public ConfigStorageLocation getLocation()
         { return source; }
 
 
@@ -207,9 +206,9 @@ public class JSONJacksonConfigLayer implements ConfigLayerInterface
                     {
                     collectKeys(value, fullKey, keys);
                     }
-                else
+                else if (isReadableLeaf(value))
                     {
-                    keys.add(fullKey);
+                    keys.add(fullKey); // only what getEntry() reads: listing and reading agree (MLIB-160)
                     }
                 }
             }
@@ -224,7 +223,7 @@ public class JSONJacksonConfigLayer implements ConfigLayerInterface
             return null;
             }
 
-        ConfigEntryMetadata meta = new ConfigEntryMetadata(this.source);
+        ConfigEntryMetadata meta = ConfigEntryMetadata.ofLayer(this);
         return jacksonJsonNodeToConfigEntry(hierarchicalKeyPath, current, meta);
         }
 
@@ -237,7 +236,7 @@ public class JSONJacksonConfigLayer implements ConfigLayerInterface
             return null;
             }
 
-        ConfigEntryMetadata meta = new ConfigEntryMetadata(this.source);
+        ConfigEntryMetadata meta = ConfigEntryMetadata.ofLayer(this);
         if (specification != null)
             {
             meta.setSpecification(specification);
@@ -320,10 +319,38 @@ public class JSONJacksonConfigLayer implements ConfigLayerInterface
                     {
                     return null;
                     }
+            case ARRAY:
+                // an array of scalars is one list entry (MULTIPLE_STRINGS), each element in its text form (MLIB-160:
+                // before 0.9.0 it was listed but not readable); an array holding objects or arrays stays unreadable
+                if (!isScalarArray(jsonNode))
+                    { return null; }
+                java.util.List<String> elements = new java.util.ArrayList<>(jsonNode.size());
+                for (JsonNode element : jsonNode)
+                    { elements.add(element.asString()); }
+                return new GenericConfigEntryLeaf(leafKey, java.util.Collections.unmodifiableList(elements), ConfigEntryType.MULTIPLE_STRINGS, meta);
             default:
                 // Returning null for non-leaf nodes for now instead of throwing an exception.
                 // This allows the cursor to skip over branches when iterating for leaf values.
                 return null;
             }
+        }
+
+    /** a value getEntry() turns into an entry: a scalar, or an array of scalars. */
+    static boolean isReadableLeaf(JsonNode node)
+        {
+        if (node == null || node.isNull() || node.isMissingNode() || node.isObject())
+            { return false; }
+        return !node.isArray() || isScalarArray(node);
+        }
+
+    /** an array whose elements are all scalars (no objects, arrays or nulls); an empty array counts. */
+    static boolean isScalarArray(JsonNode node)
+        {
+        for (JsonNode element : node)
+            {
+            if (element == null || element.isContainer() || element.isNull() || element.isMissingNode())
+                { return false; }
+            }
+        return true;
         }
 }

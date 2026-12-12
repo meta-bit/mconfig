@@ -3,7 +3,6 @@ package org.metabit.platform.support.config.interfaces;
 import org.metabit.platform.support.config.ConfigCheckedException;
 import org.metabit.platform.support.config.ConfigEntry;
 import org.metabit.platform.support.config.ConfigScope;
-import org.metabit.platform.support.config.ConfigSource;
 
 import java.util.Iterator;
 
@@ -88,9 +87,9 @@ public interface ConfigLayerInterface extends Comparable<ConfigLayerInterface>
     /**
      * <p>getSource.</p>
      *
-     * @return a {@link org.metabit.platform.support.config.ConfigSource} object
+     * @return a {@link ConfigStorageLocation} object
      */
-    ConfigSource getSource();
+    ConfigStorageLocation getLocation();
 
     /** {@inheritDoc} */
     @Override

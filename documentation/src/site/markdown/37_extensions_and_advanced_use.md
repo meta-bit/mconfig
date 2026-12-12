@@ -12,24 +12,36 @@ To create a new feature, use `ConfigFeatureBase`. It provides a standard impleme
 import org.metabit.platform.support.config.ConfigFeature;
 import org.metabit.platform.support.config.ConfigFeatureBase;
 import org.metabit.platform.support.config.ConfigFeatureInterface;
-import org.metabit.platform.support.config.ConfigFeatureRegistry;
 
 public class MyModuleFeatures {
     public static final ConfigFeatureInterface MY_SETTING = 
         new ConfigFeatureBase("MY_MODULE_SETTING", ConfigFeature.ValueType.STRING, "default_val");
 
-    static {
-        // Register the feature so it can be set by its string name
-        ConfigFeatureRegistry.register(MY_SETTING);
+    public static final java.util.List<ConfigFeatureInterface> ALL = java.util.List.of(MY_SETTING);
+}
+```
+
+Since 0.9.0 the module declares its features in its module descriptor, with a capability whose prefix starts
+every feature name (no static registration block; `ConfigFeatureRegistry` is deprecated):
+
+```java
+public final class MyModule implements ConfigModuleInterface {
+    @Override
+    public ConfigModuleDescriptor describe() {
+        return ConfigModuleDescriptor.builder("my-module")
+                .capability("my-module", "MY_MODULE_")
+                .features(MyModuleFeatures.ALL)
+                .build();
     }
 }
 ```
 
-By registering the feature in the `ConfigFeatureRegistry`, you enable the library to:
+Register `MyModule` in `META-INF/services/org.metabit.platform.support.config.interfaces.ConfigModuleInterface`
+(and with `provides` in `module-info.java`). Declaring the feature enables the library to:
 1. Validate values set via string names: `builder.setFeature("MY_MODULE_SETTING", "custom_val")`.
 2. Access the feature without a direct dependency on the module's feature class.
 3. Support "self-configuration" via the component's `.config/<company>/<application>/mconfig.properties`
-   (module features are level `ANY` unless the module overrides `getSettingLevel()`).
+   (module features are level `COMPONENT` unless the module overrides `getSettingLevel()`).
 4. Provide case-insensitive lookups (ignoring underscores and case).
 
 For example, a user of your module could configure it without importing `MyModuleFeatures`:
@@ -41,7 +53,7 @@ ConfigFactoryBuilder builder = ConfigFactoryBuilder.create("ACME", "App")
 
 ### 3.7.1.2 Writing Custom Extensions
 
-For details on implementing custom `ConfigStorageInterface` or `ConfigFormatInterface`, please refer to the developer documentation in project `devdocs/library_development.md` (not included in public docs).
+For details on implementing a custom storage (`ConfigStorageProvider` and `ConfigStorageInstance`) or `ConfigFormatInterface`, please refer to the developer documentation in project `devdocs/library_development.md` (not included in public docs).
 
 For common utility adapters (Properties, Overrides, Remapping), see [3.9 Utilities and Adapters](39_utilities_and_adapters.md).
 
@@ -64,7 +76,7 @@ and mConfig takes care of the checking.
     {
     "key":"mandatory key / configuration entry name",
     "TYPE":"mandatory type",
-    "DEFAULT":"optional default value, as string",
+    "DEFAULT":"optional default value; any JSON type matching TYPE (string, number, boolean, array)",
     "DESCRIPTION":"optional description, for the documentation",
     "DESCRIPTION":{"en":"English description", "de":"Deutsche Beschreibung"},
     "PATTERN":"optional validation pattern",
@@ -125,6 +137,8 @@ try (ConfigFactory factory = builder.build())
         // ...
         }
 ```
-Default IDs include: `RAM`, `secrets`, `files`, `registry`, `registryjni`, `JAR`.
+mConfig's own storage IDs include `RAM`, `envvar`, `files`, `registry`, `registryjni`, `vault`, `aws-secrets`,
+`kubernetes`, `JAR`. Since 0.9.0 a list you set may name only some storages; the others follow in the order of
+their [storage categories](21_how_it_works.md#default-scope-and-source-hierarchy).
 
 Additional directories provided via features like `ADDITIONAL_USER_DIRECTORIES` are typically **prepended** to the search list for their scope. This makes them the preferred location for creating new configuration files, while still allowing default files in standard locations to provide values (unless the same key is defined in the additional directory).

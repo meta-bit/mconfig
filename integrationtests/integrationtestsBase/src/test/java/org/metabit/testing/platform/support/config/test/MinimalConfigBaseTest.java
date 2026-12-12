@@ -6,7 +6,6 @@ import org.metabit.platform.support.config.ConfigFactory;
 import org.metabit.platform.support.config.Configuration;
 import org.metabit.platform.support.config.ConfigFactoryBuilder;
 import org.metabit.platform.support.config.ConfigFeature;
-import org.metabit.platform.support.config.impl.DefaultConfigFactory;
 
 import java.util.Iterator;
 import java.util.ServiceLoader;
@@ -58,9 +57,9 @@ public class MinimalConfigBaseTest
     void javaServiceLoadingTest()
             throws ClassNotFoundException
         {
-        System.out.println(DefaultConfigFactory.class.getClassLoader());
+        final String dcfName = "org.metabit.platform.support.config.impl.DefaultConfigFactory";
 
-        Class<?> dcfClass = ClassLoader.getSystemClassLoader().loadClass(DefaultConfigFactory.class.getCanonicalName());
+        Class<?> dcfClass = ClassLoader.getSystemClassLoader().loadClass(dcfName);
         Assertions.assertNotNull(dcfClass);
         // --- this call finds the instance, so the *instance* is in the path. ---
 

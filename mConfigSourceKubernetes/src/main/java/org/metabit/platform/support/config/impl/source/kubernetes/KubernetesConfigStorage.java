@@ -1,15 +1,17 @@
 package org.metabit.platform.support.config.impl.source.kubernetes;
 
 import org.metabit.library.format.json.JsonStreamParser;
+import org.metabit.platform.support.config.source.kubernetes.KubernetesFeatures;
 import org.metabit.platform.support.config.*;
-import org.metabit.platform.support.config.impl.*;
-import org.metabit.platform.support.config.impl.entry.BasicSecretValue;
-import org.metabit.platform.support.config.impl.entry.ConfigEntryMetadata;
-import org.metabit.platform.support.config.impl.entry.GenericConfigEntryLeaf;
-import org.metabit.platform.support.config.impl.logging.LogSafe;
-import org.metabit.platform.support.config.impl.secrets.SecretConfigEntryLeaf;
+import org.metabit.platform.support.config.spi.EventRecorder;
+import org.metabit.platform.support.config.spi.ParseProblemReporter;
+import org.metabit.platform.support.config.spi.BasicSecretValue;
+import org.metabit.platform.support.config.spi.ConfigEntryMetadata;
+import org.metabit.platform.support.config.spi.GenericConfigEntryLeaf;
+import org.metabit.platform.support.config.spi.LogSafe;
+import org.metabit.platform.support.config.spi.SecretConfigEntryLeaf;
 import org.metabit.platform.support.config.interfaces.*;
-import org.metabit.platform.support.config.source.core.InMemoryLayer;
+import org.metabit.platform.support.config.spi.InMemoryLayer;
 
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManager;
@@ -27,7 +29,6 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.Paths;
 import java.security.KeyStore;
 import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
@@ -39,12 +40,15 @@ import java.util.function.Function;
  * Lightweight Kubernetes configuration storage module for mConfig.
  * Uses JDK 11 HttpClient and zero external dependencies.
  */
-public class KubernetesConfigStorage implements ConfigStorageInterface
+public class KubernetesConfigStorage implements ConfigStorageInstance
 {
-    private static final String STORAGE_ID = "kubernetes";
-    private static final String NAME       = "Kubernetes API ConfigSource";
+    /** the storage ID. */
+    public static final String STORAGE_ID = "kubernetes";
+    /** the storage of the mounted ConfigMap volumes, contributed by this module (MLIB-169). */
+    static final String MOUNTS_STORAGE_ID = "kubernetes-mounts";
+    /** the storage of the mounted Secret volumes, contributed by this module (MLIB-180). */
+    static final String SECRET_MOUNTS_STORAGE_ID = "kubernetes-secret-mounts";
 
-    private static final String DEFAULT_API_ENDPOINT = "https://kubernetes.default.svc";
     private static final String API_V1_NAMESPACES    = "/api/v1/namespaces/";
     private static final String CONFIGMAPS           = "/configmaps/";
     private static final String SECRETS              = "/secrets/";
@@ -53,202 +57,227 @@ public class KubernetesConfigStorage implements ConfigStorageInterface
     private static final String HEADER_AUTHORIZATION = "Authorization";
     private static final String AUTH_BEARER_PREFIX   = "Bearer ";
 
-    private static final String DEFAULT_SA_TOKEN_PATH = "/var/run/secrets/kubernetes.io/serviceaccount/token";
-    private static final String DEFAULT_SA_NS_PATH    = "/var/run/secrets/kubernetes.io/serviceaccount/namespace";
-    private static final String DEFAULT_SA_CA_PATH    = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt";
+    /** namespace when neither the bootstrap configuration nor the ServiceAccount names one. */
+    private static final String FALLBACK_NAMESPACE = "default";
 
-    private static final String DEFAULT_CONFIG_DIR  = "/etc/config";
-    private static final String DEFAULT_SECRETS_DIR = "/etc/secrets";
-
-    private          ConfigFactoryInstanceContext context;
+    private          ConfigFactoryContext         context;
     private          ConfigLoggingInterface       logger;
     private          java.net.http.HttpClient     httpClient;
     private final    Map<String, WatchHandle>     watches = new ConcurrentHashMap<>();
     private volatile boolean                      changed = false;
 
-    private          long                       maxKeySize  = 1024L*1024L;
-    private          String                     namespace   = "default";
-    private          String                     apiEndpoint = DEFAULT_API_ENDPOINT;
+    private          long                       maxValueSize = KubernetesFeatures.MAX_VALUE_SIZE_CEILING;
+    private          String                     namespace   = FALLBACK_NAMESPACE;
+    private          String                     apiEndpoint; // all from the bootstrap configuration (postInit)
     private volatile byte[]                     token;
     private          boolean                    allowInsecureTransport = false;
+    private          boolean                    trustAllCertificates   = false; // code only; never from the bootstrap configuration
+    private          boolean                    trustAllInstalled      = false;
     private          boolean                    tokenTransportAllowed  = false;
     private          java.nio.file.WatchService tokenWatchService;
     private          Thread                     tokenWatchThread;
 
-    private String       saTokenPath     = DEFAULT_SA_TOKEN_PATH;
-    private String       saNamespacePath = DEFAULT_SA_NS_PATH;
-    private String       saCaCertPath    = DEFAULT_SA_CA_PATH;
-    private List<String> configDirPaths  = new ArrayList<>(Collections.singletonList(DEFAULT_CONFIG_DIR));
-    private List<String> secretsDirPaths = new ArrayList<>(Collections.singletonList(DEFAULT_SECRETS_DIR));
+    private String       configuredNamespace; // the bootstrap configuration's "namespace"; null: from the ServiceAccount
+    private String       saTokenPath;
+    private String       saNamespacePath;
+    private String       saCaCertPath;
 
     @Override
-    public String getStorageName()
-        {
-        return NAME;
-        }
+    public String getProviderID() { return STORAGE_ID; }
 
     @Override
-    public String getStorageID()
-        {
-        return STORAGE_ID;
-        }
+    public String getInstanceID() { return STORAGE_ID; }
 
-    @Override
-    public boolean test(ConfigFactorySettings settings, ConfigLoggingInterface logger)
+    /**
+     * in a pod (the standard ServiceAccount token is present), or with BYPASS_TEST; never in test mode without it. Also the test() of
+     * the kubernetes-mounts storage: mounted volumes are read where the API storage would run, as before 0.9.0.
+     *
+     * @param settings the factory's settings
+     * @param logger   the factory's logger
+     * @return true if Kubernetes storages may run here
+     */
+    static boolean runsHere(FactorySettings settings, ConfigLoggingInterface logger)
         {
-        if (settings.getBoolean(KubernetesFeatures.BYPASS_TEST))
+        if (Boolean.TRUE.equals(settings.getBoolean(KubernetesFeatures.BYPASS_TEST)))
             {
             return true;
             }
 
         // If in test mode, and not bypassed, we disable the API client to prevent accidental network calls.
-        if (settings.getBoolean(ConfigFeature.TEST_MODE))
+        if (Boolean.TRUE.equals(settings.getBoolean(ConfigFeature.TEST_MODE)))
             {
             logger.debug("Kubernetes: TEST_MODE active without BYPASS_TEST, disabling API client.");
             return false;
             }
 
-        String testSaTokenPath = settings.getString(KubernetesFeatures.SA_TOKEN_PATH);
-
-        File saToken = new File(testSaTokenPath);
-        boolean exists = saToken.exists();
+        // in a pod: the standard ServiceAccount token. Fixed, since no configuration can be read yet (MLIB-183)
+        boolean exists = new File(KubernetesBootstrap.STANDARD_SA_TOKEN_PATH).exists();
         if (!exists)
             {
-            logger.debug("Kubernetes: ServiceAccount token not found at "+LogSafe.text(testSaTokenPath)+", disabling storage.");
+            logger.debug("Kubernetes: ServiceAccount token not found at "+KubernetesBootstrap.STANDARD_SA_TOKEN_PATH+", disabling storage.");
             }
         return exists;
         }
 
     @Override
-    public boolean init(ConfigFactoryInstanceContext context)
+    public boolean init(ConfigFactoryContext context)
         {
         this.context = context;
         this.logger = context.getLogger();
 
         resolveSettingsFromFactorySettings(context.getSettings());
+        // the mounted volumes are read by the kubernetes-mounts storage, which finds them itself (KubernetesMountPoints)
+        return true;
+        }
 
-        // Detect namespace
+    /** the module-wide settings; everything else comes from the bootstrap configuration. */
+    private void resolveSettingsFromFactorySettings(FactorySettings settings)
+        {
+        // NUMBER feature: getObject() accepts SPECIAL_CLASS features only, so getInteger(); never above the ceiling
+        Integer maxValueSizeVal = settings.getInteger(KubernetesFeatures.MAX_VALUE_SIZE);
+        if (maxValueSizeVal != null)
+            {
+            lowerMaxValueSize(maxValueSizeVal.longValue(), "the settings");
+            }
+        this.trustAllCertificates = Boolean.TRUE.equals(settings.getBoolean(KubernetesFeatures.TRUST_ALL_CERTIFICATES));
+        }
+
+    /**
+     * the connection from the bootstrap configuration; defaults from the module's schema (MLIB-183).
+     *
+     * @return false if a needed value is missing (the schema did not load); the storage then stays inactive
+     */
+    private boolean resolveSettingsFromConfiguration(Configuration config, String configName)
+        {
+        String endpoint = KubernetesBootstrap.string(config, KubernetesBootstrap.API_ENDPOINT, logger);
+        Boolean allowInsecure = KubernetesBootstrap.bool(config, KubernetesBootstrap.ALLOW_INSECURE, logger);
+        String tokenPath = KubernetesBootstrap.string(config, KubernetesBootstrap.TOKEN_PATH, logger);
+        String namespacePath = KubernetesBootstrap.string(config, KubernetesBootstrap.NAMESPACE_PATH, logger);
+        String caCertPath = KubernetesBootstrap.string(config, KubernetesBootstrap.CA_CERT_PATH, logger);
+        if ((endpoint == null) || (allowInsecure == null) || (tokenPath == null) || (namespacePath == null) || (caCertPath == null))
+            {
+            logger.warn("Kubernetes storage inactive: settings missing in the bootstrap configuration '"+LogSafe.text(configName)
+                    +"' (is the module's schema missing? see the SCHEMA_ERROR event)");
+            return false;
+            }
+        this.apiEndpoint = endpoint;
+        this.allowInsecureTransport = allowInsecure;
+        this.saTokenPath = tokenPath;
+        this.saNamespacePath = namespacePath;
+        this.saCaCertPath = caCertPath;
+        String ns = KubernetesBootstrap.string(config, KubernetesBootstrap.NAMESPACE, logger);
+        this.configuredNamespace = ((ns != null) && !ns.isEmpty()) ? ns : null;
+        return true;
+        }
+
+    /** the namespace for handles without one: the bootstrap configuration's, else the ServiceAccount's, else "default". */
+    private void detectNamespace()
+        {
+        if (configuredNamespace != null)
+            {
+            if (isValidNamespace(configuredNamespace))
+                {
+                this.namespace = configuredNamespace;
+                return;
+                }
+            logger.warn("Kubernetes: ignoring invalid namespace \""+LogSafe.text(configuredNamespace)+"\" from the bootstrap configuration");
+            }
+        if (saNamespacePath == null)
+            { return; }
         File nsFile = new File(saNamespacePath);
         if (nsFile.exists())
             {
             try
                 {
-                this.namespace = Files.readString(nsFile.toPath()).trim();
+                String detected = Files.readString(nsFile.toPath()).trim();
+                if (isValidNamespace(detected))
+                    {
+                    this.namespace = detected;
+                    }
+                else
+                    {
+                    logger.warn("Kubernetes: ignoring invalid namespace \""+LogSafe.text(detected)+"\" from "+LogSafe.text(saNamespacePath)+"; using \""+this.namespace+"\"");
+                    }
                 }
             catch (IOException e)
                 {
                 logger.warn("Kubernetes: Failed to read namespace: "+LogSafe.text(e.getMessage()));
                 }
             }
-
-        addStandardPaths();
-        return true;
-        }
-
-    private void resolveSettingsFromFactorySettings(ConfigFactorySettings settings)
-        {
-        Object maxKeySizeObj = settings.get(KubernetesFeatures.MAX_KEY_SIZE);
-        if (maxKeySizeObj instanceof Number)
-            {
-            this.maxKeySize = ((Number) maxKeySizeObj).longValue();
-            }
-
-        String endpoint = settings.getString(KubernetesFeatures.API_ENDPOINT);
-        if (endpoint != null)
-            {
-            this.apiEndpoint = endpoint;
-            }
-
-        this.allowInsecureTransport = settings.getBoolean(KubernetesFeatures.ALLOW_INSECURE_TRANSPORT);
-
-        String configPaths = settings.getString(KubernetesFeatures.CONFIG_DIR_PATHS);
-        if (configPaths != null)
-            {
-            this.configDirPaths = Arrays.asList(configPaths.split(","));
-            }
-
-        String secretsPaths = settings.getString(KubernetesFeatures.SECRETS_DIR_PATHS);
-        if (secretsPaths != null)
-            {
-            this.secretsDirPaths = Arrays.asList(secretsPaths.split(","));
-            }
-
-        String saTokenPathStr = settings.getString(KubernetesFeatures.SA_TOKEN_PATH);
-        if (saTokenPathStr != null) this.saTokenPath = saTokenPathStr;
-
-        String saNamespacePathStr = settings.getString(KubernetesFeatures.SA_NAMESPACE_PATH);
-        if (saNamespacePathStr != null) this.saNamespacePath = saNamespacePathStr;
-
-        String saCaCertPathStr = settings.getString(KubernetesFeatures.SA_CA_CERT_PATH);
-        if (saCaCertPathStr != null) this.saCaCertPath = saCaCertPathStr;
-        }
-
-    private void resolveSettingsFromConfiguration(Configuration config)
-        {
-        Long maxKeySizeVal = readBootstrapSetting(config, KubernetesFeatures.MAX_KEY_SIZE.name(), config::getLong);
-        if (maxKeySizeVal != null) this.maxKeySize = maxKeySizeVal;
-
-        String endpoint = readBootstrapSetting(config, KubernetesFeatures.API_ENDPOINT.name(), config::getString);
-        if (endpoint != null) this.apiEndpoint = endpoint;
-
-        Boolean allowInsecure = readBootstrapSetting(config, KubernetesFeatures.ALLOW_INSECURE_TRANSPORT.name(), config::getBoolean);
-        if (allowInsecure != null) this.allowInsecureTransport = allowInsecure;
-
-        String configPaths = readBootstrapSetting(config, KubernetesFeatures.CONFIG_DIR_PATHS.name(), config::getString);
-        if (configPaths != null) this.configDirPaths = Arrays.asList(configPaths.split(","));
-
-        String secretsPaths = readBootstrapSetting(config, KubernetesFeatures.SECRETS_DIR_PATHS.name(), config::getString);
-        if (secretsPaths != null) this.secretsDirPaths = Arrays.asList(secretsPaths.split(","));
-
-        String saTokenPathStr = readBootstrapSetting(config, KubernetesFeatures.SA_TOKEN_PATH.name(), config::getString);
-        if (saTokenPathStr != null) this.saTokenPath = saTokenPathStr;
-
-        String saNamespacePathStr = readBootstrapSetting(config, KubernetesFeatures.SA_NAMESPACE_PATH.name(), config::getString);
-        if (saNamespacePathStr != null) this.saNamespacePath = saNamespacePathStr;
-
-        String saCaCertPathStr = readBootstrapSetting(config, KubernetesFeatures.SA_CA_CERT_PATH.name(), config::getString);
-        if (saCaCertPathStr != null) this.saCaCertPath = saCaCertPathStr;
         }
 
     /**
-     * read a single optional bootstrap setting. A missing entry yields null (also with EXCEPTION_ON_MISSING_ENTRY);
-     * an invalid value is logged and ignored, so the previously resolved setting stays in effect.
+     * the largest API response read for one ConfigMap or Secret: twice the request limit of etcd (1.5 MiB), which
+     * bounds a stored object, to allow for JSON framing. The bound is enforced while reading (MLIB-180).
      */
-    private <T> T readBootstrapSetting(Configuration config, String key, Function<String, T> getter)
+    static final int MAX_RESPONSE_SIZE = 3*1024*1024;
+
+    /** thrown when an API response is larger than {@link #MAX_RESPONSE_SIZE}. */
+    static final class ResponseTooLargeException extends IOException
+    {
+        private static final long serialVersionUID = 1L;
+        ResponseTooLargeException() { super("response too large"); }
+    }
+
+    /**
+     * reads a response body, at most {@link #MAX_RESPONSE_SIZE} bytes, as UTF-8.
+     *
+     * @throws ResponseTooLargeException if the body is longer; nothing of it is kept
+     * @throws IOException               if reading fails
+     */
+    static String readBoundedBody(HttpResponse<InputStream> response) throws IOException
         {
-        try
+        try (InputStream in = response.body())
             {
-            return getter.apply(key);
-            }
-        catch (ConfigException e)
-            {
-            if (e.getReason() != ConfigException.ConfigExceptionReason.NO_MATCHING_ENTRY)
-                { logger.warn("Kubernetes: ignoring invalid bootstrap setting "+key+": "+LogSafe.text(e.getMessage())); }
-            return null;
+            byte[] bytes = in.readNBytes(MAX_RESPONSE_SIZE+1);
+            try
+                {
+                if (bytes.length > MAX_RESPONSE_SIZE)
+                    { throw new ResponseTooLargeException(); }
+                return new String(bytes, StandardCharsets.UTF_8);
+                }
+            finally
+                { java.util.Arrays.fill(bytes, (byte) 0); } // may hold a Secret's (Base64) values
             }
         }
+
+    /**
+     * KUBERNETES_MAX_VALUE_SIZE may only be lowered, from any source, code included (MLIB-180): a value above the
+     * current one (at most the 1 MiB ceiling) is ignored with a WARNING.
+     */
+    void lowerMaxValueSize(long requested, String source)
+        {
+        if (requested > this.maxValueSize)
+            {
+            if (logger != null) logger.warn("Kubernetes: "+KubernetesFeatures.MAX_VALUE_SIZE.name()+" = "+requested+" from "+source
+                    +" ignored: it may only lower the limit ("+this.maxValueSize+" bytes)");
+            return;
+            }
+        this.maxValueSize = Math.max(0L, requested);
+        }
+
+    long getMaxValueSize() { return maxValueSize; }
 
     @Override
     public void postInit(BootstrapConfigContext bootstrapCtx)
         {
         if (httpClient != null) return;
 
+        // without a bootstrap context (unit tests), the values set beforehand are used
         if (bootstrapCtx != null)
             {
-            // Unlike Vault, AWS and ZooKeeper, which read only the four local scopes, Kubernetes also reads
-            // SESSION and RUNTIME, deliberately: in a pod, the environment is set by the pod spec and the kubelet
-            // (deployment configuration, not foreign input), and RUNTIME carries intentional overrides from code.
-            // Neither scope is served by a source that depends on this storage, so there is no circular read.
-            Configuration k8sConfig = bootstrapCtx.getRestrictedConfig("kubernetes", EnumSet.of(ConfigScope.PRODUCT, ConfigScope.HOST, ConfigScope.USER, ConfigScope.APPLICATION, ConfigScope.SESSION, ConfigScope.RUNTIME));
-            resolveSettingsFromConfiguration(k8sConfig);
+            String configName = context.getSettings().getString(KubernetesFeatures.BOOTSTRAP_CONFIG_NAME);
+            if (!resolveSettingsFromConfiguration(KubernetesBootstrap.read(bootstrapCtx, context.getSettings()), configName))
+                { return; }
             }
+        detectNamespace();
 
         // The ServiceAccount token is sent only over https, unless explicitly allowed.
         this.tokenTransportAllowed = isSecureTransport(apiEndpoint) || allowInsecureTransport;
         if (!tokenTransportAllowed)
             {
             logger.warn("Kubernetes: the API endpoint is not https ("+LogSafe.text(apiEndpoint)+"); the ServiceAccount token is not sent. "
-                    +"Set "+KubernetesFeatures.ALLOW_INSECURE_TRANSPORT.name()+"=true to allow it (development only).");
+                    +"Set "+KubernetesBootstrap.ALLOW_INSECURE+"=true in the bootstrap configuration to allow it (development only).");
             }
 
         try
@@ -293,10 +322,13 @@ public class KubernetesConfigStorage implements ConfigStorageInterface
                 sslContext.init(null, tmf.getTrustManagers(), null);
                 builder.sslContext(sslContext);
                 }
-            else if (allowInsecureTransport)
+            else if (trustAllCertificates)
                 {
-                // For local/mock testing without a CA certificate: accept any server certificate.
-                // Only with the explicit opt-in; never derived from the endpoint's name.
+                // For mock servers with a self-signed certificate and no CA file: accept any server certificate.
+                // Only with the code-only opt-in TRUST_ALL_CERTIFICATES; never from files, the environment,
+                // the bootstrap configuration, or the endpoint's name.
+                logger.warn("Kubernetes: certificate checks are off ("+KubernetesFeatures.TRUST_ALL_CERTIFICATES.name()+"); tests only.");
+                trustAllInstalled = true;
                 SSLContext sslContext = SSLContext.getInstance("TLS");
                 sslContext.init(null, new TrustManager[] {
                         new X509TrustManager()
@@ -331,42 +363,41 @@ public class KubernetesConfigStorage implements ConfigStorageInterface
             }
         }
 
+    // Kubernetes naming rules: a namespace is an RFC 1123 label, a ConfigMap or Secret name an RFC 1123 subdomain.
+    private static final java.util.regex.Pattern DNS1123_LABEL     = java.util.regex.Pattern.compile("[a-z0-9]([-a-z0-9]*[a-z0-9])?");
+    private static final java.util.regex.Pattern DNS1123_SUBDOMAIN = java.util.regex.Pattern.compile("[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*");
+
+    static boolean isValidNamespace(String namespace)
+        {
+        return namespace != null && namespace.length() <= 63 && DNS1123_LABEL.matcher(namespace).matches();
+        }
+
+    static boolean isValidResourceName(String name)
+        {
+        return name != null && name.length() <= 253 && DNS1123_SUBDOMAIN.matcher(name).matches();
+        }
+
+    /** for tests: whether the HTTP client was built to accept any server certificate. */
+    boolean trustsAllCertificates()
+        {
+        return trustAllInstalled;
+        }
+
     static boolean isSecureTransport(String endpoint)
         {
         return endpoint != null && endpoint.trim().toLowerCase(java.util.Locale.ROOT).startsWith("https://");
         }
 
-    private void addPathsToSearchList(List<String> paths, ConfigStorageInterface fileStorage)
-        {
-        for (String pathStr : paths)
-            {
-            File configDir = new File(pathStr);
-            if (configDir.exists() && configDir.isDirectory())
-                {
-                logger.info("Kubernetes: Adding "+LogSafe.text(pathStr)+" to search list");
-                context.getSearchList().insertAtScopeEnd(new ConfigLocationImpl(ConfigScope.CLUSTER, fileStorage, null, Paths.get(pathStr)), ConfigScope.CLUSTER);
-                }
-            }
-        }
-
-    private void addStandardPaths()
-        {
-        ConfigStorageInterface fileStorage = context.getConfigStorages().get("files");
-        if (fileStorage == null) return;
-
-        addPathsToSearchList(configDirPaths, fileStorage);
-        addPathsToSearchList(secretsDirPaths, fileStorage);
-        }
 
     @Override
-    public void updateConfigurationLayers(String sanitizedConfigName, ConfigLocation possibleSource, LayeredConfigurationInterface layeredCfg)
+    public void updateConfigurationLayers(String sanitizedConfigName, ConfigStorageLocation possibleSource, LayeredConfigurationInterface layeredCfg)
         {
-        if (httpClient == null || !STORAGE_ID.equals(possibleSource.getStorage().getStorageID()))
+        if (httpClient == null || possibleSource.getStorage() != this)
             {
             return;
             }
 
-        Object handle = possibleSource.getStorageInstanceHandle();
+        Object handle = possibleSource.getHandle();
         if (handle == null) return;
 
         K8sResourceSpec spec = K8sResourceSpec.parse(handle.toString(), this.namespace);
@@ -400,19 +431,25 @@ public class KubernetesConfigStorage implements ConfigStorageInterface
 
             addAuthorization(reqBuilder);
 
-            HttpResponse<String> response = httpClient.send(reqBuilder.build(), HttpResponse.BodyHandlers.ofString());
+            HttpResponse<InputStream> response = httpClient.send(reqBuilder.build(), HttpResponse.BodyHandlers.ofInputStream());
+            String body = readBoundedBody(response);
 
             if (response.statusCode() == 200)
                 {
-                K8sResourceData resourceData = parseK8sResponse(response.body(), isSecretResource);
+                K8sResourceData resourceData = parseK8sResponse(body, isSecretResource);
                 processResourceData(resourceData, possibleSource, layeredCfg, isSecretResource);
                 ensureWatch(spec.namespace, spec.kind, spec.name);
                 }
             else if (response.statusCode() != 404)
                 {
                 EventRecorder.recordSourceUnavailable(context, possibleSource, "KUBERNETES_READ_FAILED",
-                        "Kubernetes: Failed to fetch "+LogSafe.text(spec)+" (HTTP "+response.statusCode()+"): "+LogSafe.text(response.body()));
+                        "Kubernetes: Failed to fetch "+LogSafe.text(spec)+" (HTTP "+response.statusCode()+"): "+LogSafe.text(body));
                 }
+            }
+        catch (ResponseTooLargeException e)
+            {
+            EventRecorder.recordSourceUnavailable(context, possibleSource, "KUBERNETES_RESPONSE_TOO_LARGE",
+                    "Kubernetes: response for "+LogSafe.text(spec)+" larger than "+MAX_RESPONSE_SIZE+" bytes; refused");
             }
         catch (Exception e)
             {
@@ -452,8 +489,26 @@ public class KubernetesConfigStorage implements ConfigStorageInterface
         return null;
         }
 
-    void processResourceData(K8sResourceData resourceData, ConfigLocation location, LayeredConfigurationInterface layeredCfg, boolean isSecret)
+    void processResourceData(K8sResourceData resourceData, ConfigStorageLocation location, LayeredConfigurationInterface layeredCfg, boolean isSecret)
         {
+        // a ConfigMap's binaryData: one binary entry per key, never parsed (before 0.9.0 it was dropped, MLIB-160)
+        Map<String, byte[]> binary = resourceData.getBinaryData();
+        if (!isSecret && binary != null)
+            {
+            for (Map.Entry<String, byte[]> entry : binary.entrySet())
+                {
+                byte[] content = entry.getValue();
+                if (content == null)
+                    { continue; }
+                if (content.length > maxValueSize)
+                    {
+                    EventRecorder.recordSourceUnavailable(context, location, "KUBERNETES_VALUE_TOO_LARGE",
+                            "Kubernetes: skipping key "+LogSafe.text(entry.getKey())+": larger than "+KubernetesFeatures.MAX_VALUE_SIZE.name()+" ("+maxValueSize+" bytes)");
+                    continue;
+                    }
+                layeredCfg.add(KubernetesConfigLayer.ofBytes(context, location, entry.getKey(), content), location);
+                }
+            }
         Map<String, byte[]> data = resourceData.getData();
         if (data == null || data.isEmpty()) return;
 
@@ -464,6 +519,15 @@ public class KubernetesConfigStorage implements ConfigStorageInterface
             {
             String key = entry.getKey();
             byte[] content = entry.getValue();
+            if ((content != null) && (content.length > maxValueSize))
+                {
+                // before 0.9.0 the main read path took any size; only the blob path checked
+                EventRecorder.recordSourceUnavailable(context, location, "KUBERNETES_VALUE_TOO_LARGE",
+                        "Kubernetes: skipping key "+LogSafe.text(key)+": larger than "+KubernetesFeatures.MAX_VALUE_SIZE.name()+" ("+maxValueSize+" bytes)");
+                if (isSecret)
+                    { java.util.Arrays.fill(content, (byte) 0); }
+                continue;
+                }
 
             // ConfigMaps only: a format layer would hold a Secret's values as plain entries, without SecretValue,
             // redaction or wiping. A Secret key stays one secret entry, whatever its extension.
@@ -473,7 +537,7 @@ public class KubernetesConfigStorage implements ConfigStorageInterface
                 {
                 try (InputStream is = new ByteArrayInputStream(content))
                     {
-                    layeredCfg.add(((ConfigFileFormatInterface) detectedFormat).readStream(is, location), location);
+                    layeredCfg.add(((ConfigFileFormatInterface) detectedFormat).readStream(is, location.child(detectedFormat, null)), location);
                     }
                 catch (ConfigParseException e)
                     {
@@ -505,7 +569,10 @@ public class KubernetesConfigStorage implements ConfigStorageInterface
         String watchKey = ns+"/"+kind+"/"+name;
         if (watches.containsKey(watchKey)) return;
 
-        String path = API_V1_NAMESPACES+ns+"/"+kind+"s"+WATCH_PARAMS+name;
+        // the same resource path as the read; before 0.9.0 "kind+s" gave /secretss for a "secrets/..." handle
+        // and /ConfigMaps for mixed case, so such watches never worked (MLIB-160)
+        String plural = "configmap".equalsIgnoreCase(kind) ? "configmaps" : "secrets";
+        String path = API_V1_NAMESPACES+ns+"/"+plural+WATCH_PARAMS+name;
 
         HttpRequest.Builder reqBuilder = HttpRequest.newBuilder()
                 .uri(URI.create(apiEndpoint+path))
@@ -678,32 +745,21 @@ public class KubernetesConfigStorage implements ConfigStorageInterface
         }
 
     @Override
-    public ConfigLayerInterface createConfigurationLayer(String configName, ConfigLocation location, org.metabit.platform.support.config.schema.ConfigSchema configSchema, LayeredConfiguration layeredConfiguration)
+    public ConfigLayerInterface createConfigurationLayer(String configName, ConfigStorageLocation location, org.metabit.platform.support.config.schema.ConfigSchema configSchema, LayeredConfigurationInterface layeredConfiguration)
         {
-        if (location == null || !STORAGE_ID.equals(location.getStorage().getStorageID()))
-            {
-            return null;
-            }
         // Kubernetes sources are read-only in this implementation.
         return null;
         }
 
     @Override
-    public void provideAdditionalLayers(String sanitizedConfigName, LayeredConfigurationInterface layeredCfg)
+    public void updateBlobConfigurations(String sanitizedConfigName, ConfigStorageLocation location, BlobSink blobConfig)
         {
-        // For Kubernetes, we don't need to add global additional layers here
-        // as we use explicit ConfigLocations in the search list.
-        }
-
-    @Override
-    public void updateBlobConfigurations(String sanitizedConfigName, ConfigLocation location, BlobConfiguration blobConfig)
-        {
-        if (httpClient == null || !STORAGE_ID.equals(location.getStorage().getStorageID()))
+        if (httpClient == null || location.getStorage() != this)
             {
             return;
             }
 
-        K8sResourceSpec spec = K8sResourceSpec.parse(location.getStorageInstanceHandle().toString(), this.namespace);
+        K8sResourceSpec spec = K8sResourceSpec.parse(location.getHandle().toString(), this.namespace);
         if (spec == null) return;
 
         String path;
@@ -725,29 +781,30 @@ public class KubernetesConfigStorage implements ConfigStorageInterface
 
             addAuthorization(reqBuilder);
 
-            HttpResponse<String> response = httpClient.send(reqBuilder.build(), HttpResponse.BodyHandlers.ofString());
+            HttpResponse<InputStream> response = httpClient.send(reqBuilder.build(), HttpResponse.BodyHandlers.ofInputStream());
+            String body = readBoundedBody(response);
 
             if (response.statusCode() == 200)
                 {
-                K8sResourceData resourceData = parseK8sResponse(response.body(), "secret".equalsIgnoreCase(spec.kind));
+                K8sResourceData resourceData = parseK8sResponse(body, "secret".equalsIgnoreCase(spec.kind));
                 for (Map.Entry<String, byte[]> entry : resourceData.getData().entrySet())
                     {
                     byte[] bytes = entry.getValue();
-                    if (bytes.length > maxKeySize)
+                    if (bytes.length > maxValueSize)
                         {
-                        logger.warn("Kubernetes: Skipping key "+LogSafe.text(entry.getKey())+" in "+LogSafe.text(spec)+" because it exceeds maxKeySize");
+                        logger.warn("Kubernetes: Skipping key "+LogSafe.text(entry.getKey())+" in "+LogSafe.text(spec)+" because it exceeds "+KubernetesFeatures.MAX_VALUE_SIZE.name()+" ("+maxValueSize+")");
                         continue;
                         }
-                    blobConfig.putBlob(bytes, location.getScope());
+                    blobConfig.addBytes(location, bytes);
                     }
                 for (Map.Entry<String, byte[]> entry : resourceData.getBinaryData().entrySet())
                     {
-                    if (entry.getValue().length > maxKeySize)
+                    if (entry.getValue().length > maxValueSize)
                         {
-                        logger.warn("Kubernetes: Skipping binary key "+LogSafe.text(entry.getKey())+" in "+LogSafe.text(spec)+" because it exceeds maxKeySize");
+                        logger.warn("Kubernetes: Skipping binary key "+LogSafe.text(entry.getKey())+" in "+LogSafe.text(spec)+" because it exceeds "+KubernetesFeatures.MAX_VALUE_SIZE.name()+" ("+maxValueSize+")");
                         continue;
                         }
-                    blobConfig.putBlob(entry.getValue(), location.getScope());
+                    blobConfig.addBytes(location, entry.getValue());
                     }
                 }
             }
@@ -758,7 +815,7 @@ public class KubernetesConfigStorage implements ConfigStorageInterface
         }
 
     @Override
-    public Set<ConfigDiscoveryInfo> listAvailableConfigurations(ConfigLocation location)
+    public Set<ConfigDiscoveryInfo> listAvailableConfigurations(ConfigStorageLocation location)
         {
         // Not implemented for Kubernetes API sources yet.
         return Collections.emptySet();
@@ -779,7 +836,7 @@ public class KubernetesConfigStorage implements ConfigStorageInterface
         }
 
     @Override
-    public void exit()
+    public void close()
         {
         stopTokenWatcher();
         for (WatchHandle handle : watches.values())
@@ -788,6 +845,12 @@ public class KubernetesConfigStorage implements ConfigStorageInterface
             }
         watches.clear();
         httpClient = null;
+        byte[] oldToken = this.token;
+        this.token = null;
+        if (oldToken != null)
+            {
+            Arrays.fill(oldToken, (byte) 0);
+            }
         }
 
     /**
@@ -968,14 +1031,14 @@ public class KubernetesConfigStorage implements ConfigStorageInterface
         }
 
     @Override
-    public URI getURIforConfigLocation(ConfigLocation configLocation, String key, String optionalFragment)
+    public URI getURIforConfigLocation(ConfigStorageLocation configLocation, String key, String optionalFragment)
         {
-        Object handle = configLocation.getStorageInstanceHandle();
+        Object handle = configLocation.getHandle();
         return URI.create("kubernetes://"+(handle != null ? handle.toString() : "unknown")+(key != null ? "/"+key : ""));
         }
 
     @Override
-    public boolean isPreferredTestLocation(ConfigLocation location)
+    public boolean isPreferredTestLocation(ConfigStorageLocation location)
         {
         return false;
         }
@@ -1012,18 +1075,31 @@ public class KubernetesConfigStorage implements ConfigStorageInterface
             this.name = name;
             }
 
+        /**
+         * parses "[namespace/]kind/name". Namespace and name go into the API request path, so both must follow
+         * the Kubernetes naming rules; anything else yields null.
+         */
         static K8sResourceSpec parse(String resourceSpec, String defaultNamespace)
             {
             String[] parts = resourceSpec.split("/");
+            K8sResourceSpec spec;
             if (parts.length == 3)
                 {
-                return new K8sResourceSpec(parts[0], parts[1], parts[2]);
+                spec = new K8sResourceSpec(parts[0], parts[1], parts[2]);
                 }
             else if (parts.length == 2)
                 {
-                return new K8sResourceSpec(defaultNamespace, parts[0], parts[1]);
+                spec = new K8sResourceSpec(defaultNamespace, parts[0], parts[1]);
                 }
-            return null;
+            else
+                {
+                return null;
+                }
+            if (!isValidNamespace(spec.namespace) || !isValidResourceName(spec.name))
+                {
+                return null;
+                }
+            return spec;
             }
 
         @Override
@@ -1051,26 +1127,34 @@ public class KubernetesConfigStorage implements ConfigStorageInterface
 
     private static class KubernetesConfigLayer extends InMemoryLayer
     {
-        public KubernetesConfigLayer(ConfigFactoryInstanceContext ctx, ConfigLocation location, Map<String, String> data)
+        public KubernetesConfigLayer(ConfigFactoryContext ctx, ConfigStorageLocation location, Map<String, String> data)
             {
             super(ctx, location, location.getScope());
             if (data != null)
                 {
                 for (Map.Entry<String, String> entry : data.entrySet())
                     {
-                    putEntry(entry.getKey(), new GenericConfigEntryLeaf(entry.getKey(), entry.getValue(), ConfigEntryType.STRING, new ConfigEntryMetadata((ConfigSource) location)));
+                    putEntry(entry.getKey(), new GenericConfigEntryLeaf(entry.getKey(), entry.getValue(), ConfigEntryType.STRING, ConfigEntryMetadata.ofLayer(this)));
                     }
                 }
+            }
+
+        /** one binary entry, from a ConfigMap's {@code binaryData}. */
+        static KubernetesConfigLayer ofBytes(ConfigFactoryContext ctx, ConfigStorageLocation location, String key, byte[] value)
+            {
+            KubernetesConfigLayer layer = new KubernetesConfigLayer(ctx, location, null);
+            layer.putEntry(key, new GenericConfigEntryLeaf(key, value, ConfigEntryType.BYTES, ConfigEntryMetadata.ofLayer(layer)));
+            return layer;
             }
     }
 
     static class KubernetesSecretLayer implements ConfigLayerInterface
     {
-        private final ConfigFactoryInstanceContext context;
-        private final ConfigLocation               location;
+        private final ConfigFactoryContext                context;
+        private final ConfigStorageLocation               location;
         private final Map<String, byte[]>          data;
 
-        public KubernetesSecretLayer(ConfigFactoryInstanceContext context, ConfigLocation location, Map<String, byte[]> data)
+        public KubernetesSecretLayer(ConfigFactoryContext context, ConfigStorageLocation location, Map<String, byte[]> data)
             {
             this.context = context;
             this.location = location;
@@ -1085,7 +1169,7 @@ public class KubernetesConfigStorage implements ConfigStorageInterface
 
             SecretValue secretValue = new BasicSecretValue(value, SecretType.PLAIN_TEXT);
 
-            return new SecretConfigEntryLeaf(hierarchicalKey, secretValue, new ConfigEntryMetadata((ConfigSource) location));
+            return new SecretConfigEntryLeaf(hierarchicalKey, secretValue, ConfigEntryMetadata.ofLayer(this));
             }
 
         @Override
@@ -1118,7 +1202,7 @@ public class KubernetesConfigStorage implements ConfigStorageInterface
         public int flush() { return 0; }
 
         @Override
-        public ConfigSource getSource() { return (location instanceof ConfigSource) ? (ConfigSource) location : null; }
+        public ConfigStorageLocation getLocation() { return location; }
 
         @Override
         public int compareTo(ConfigLayerInterface o)

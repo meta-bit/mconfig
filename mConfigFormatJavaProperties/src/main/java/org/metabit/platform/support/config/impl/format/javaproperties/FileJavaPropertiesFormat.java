@@ -2,9 +2,9 @@ package org.metabit.platform.support.config.impl.format.javaproperties;
 
 import org.metabit.platform.support.config.ConfigCheckedException;
 import org.metabit.platform.support.config.ConfigEvent;
-import org.metabit.platform.support.config.ConfigLocation;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
 import org.metabit.platform.support.config.ConfigParseException;
-import org.metabit.platform.support.config.impl.ConfigFactorySettings;
+import org.metabit.platform.support.config.interfaces.FactorySettings;
 import org.metabit.platform.support.config.interfaces.ConfigFileFormatInterface;
 import org.metabit.platform.support.config.interfaces.ConfigLayerInterface;
 import org.metabit.platform.support.config.interfaces.ConfigLoggingInterface;
@@ -17,7 +17,7 @@ import java.util.List;
 public class FileJavaPropertiesFormat implements ConfigFileFormatInterface
 {
     private ConfigLoggingInterface logger;
-    private ConfigFactorySettings  settings;
+    private FactorySettings  settings;
 
     @Override
     public String getFormatID()
@@ -26,7 +26,7 @@ public class FileJavaPropertiesFormat implements ConfigFileFormatInterface
         }
 
     @Override
-    public boolean testComponent(ConfigFactorySettings configFactorySettings, ConfigLoggingInterface logger)
+    public boolean testComponent(FactorySettings configFactorySettings, ConfigLoggingInterface logger)
         {
         this.logger = logger;
         this.settings = configFactorySettings;
@@ -39,32 +39,16 @@ public class FileJavaPropertiesFormat implements ConfigFileFormatInterface
         return List.of(".properties");
         }
 
-    @Override
-    public ConfigLayerInterface readFile(File file, ConfigLocation location)
-            throws ConfigParseException
-        {
-        JavaPropertiesConfigLayer instance = new JavaPropertiesConfigLayer(settings, location, this, file.toPath());
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(new FileInputStream(file), java.nio.charset.StandardCharsets.UTF_8)))
-            {
-            instance.load(reader);
-            }
-        catch (IOException|RuntimeException ex)
-            {
-            throw readFailure(ex);
-            }
-        return instance;
-        }
-
     /**
      * @param inputStream the input stream to read Java properties from
-     * @param location the location of the configuration
+     * @param location the layer's own location, made by the storage
      * @return the configuration layer instance
      */
     @Override
-    public ConfigLayerInterface readStream(InputStream inputStream, ConfigLocation location)
+    public ConfigLayerInterface readStream(InputStream inputStream, ConfigStorageLocation location)
             throws ConfigParseException
         {
-        JavaPropertiesConfigLayer instance = new JavaPropertiesConfigLayer(settings, location, this, null);
+        JavaPropertiesConfigLayer instance = new JavaPropertiesConfigLayer(settings, location, this);
         try
             {
             instance.load(new BufferedReader(new InputStreamReader(inputStream, java.nio.charset.StandardCharsets.UTF_8)));
@@ -94,7 +78,7 @@ public class FileJavaPropertiesFormat implements ConfigFileFormatInterface
      * @return the configuration layer instance
      */
     @Override
-    public ConfigLayerInterface createFile(Path fileWithPath, ConfigLocation location)
+    public ConfigLayerInterface createFile(Path fileWithPath, ConfigStorageLocation location)
         {
         try
             {
@@ -104,7 +88,7 @@ public class FileJavaPropertiesFormat implements ConfigFileFormatInterface
                 logger.error("freshly created file not writeable?!");
                 return null;
                 }
-            JavaPropertiesConfigLayer instance = new JavaPropertiesConfigLayer(settings, location, this, fileInstance);
+            JavaPropertiesConfigLayer instance = new JavaPropertiesConfigLayer(settings, location.child(this, fileInstance), this);
             // nothing to load() / read from freshly created file.
             return instance;
             }
@@ -133,7 +117,7 @@ public class FileJavaPropertiesFormat implements ConfigFileFormatInterface
         {
         try
             {
-            Path path = (Path) layer.getSource().getStorageInstanceHandle();
+            Path path = (Path) layer.getLocation().getHandle();
             try (BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(path.toFile()), java.nio.charset.StandardCharsets.UTF_8)))
                 {
                 for (String comment : layer.internalGetGlobalHeaderComments())

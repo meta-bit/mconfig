@@ -8,13 +8,13 @@ import org.junit.jupiter.api.io.TempDir;
 import org.metabit.platform.support.config.ConfigFeature;
 import org.metabit.platform.support.config.ConfigLocation;
 import org.metabit.platform.support.config.ConfigScope;
-import org.metabit.platform.support.config.impl.ConfigFactoryInstanceContext;
-import org.metabit.platform.support.config.impl.ConfigFactorySettings;
-import org.metabit.platform.support.config.impl.ConfigLocationImpl;
+import org.metabit.platform.support.config.interfaces.ConfigFactoryContext;
+import org.metabit.platform.support.config.interfaces.FactorySettings;
+import org.metabit.platform.support.config.spi.ConfigStorageLocations;
+import org.metabit.platform.support.config.spi.ConfigLoggers;
 import org.metabit.platform.support.config.interfaces.ConfigLayerInterface;
 import org.metabit.platform.support.config.interfaces.ConfigLoggingInterface;
-import org.metabit.platform.support.config.interfaces.ConfigStorageInterface;
-import org.metabit.platform.support.config.impl.logging.ConsoleLogging;
+import org.metabit.platform.support.config.interfaces.ConfigStorageInstance;
 import org.mockito.Mockito;
 
 import java.io.File;
@@ -27,6 +27,7 @@ import java.nio.file.StandardWatchEventKinds;
 import java.nio.file.WatchService;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -38,8 +39,8 @@ class FileChangeWatcherTest
 {
     @TempDir(cleanup = CleanupMode.ALWAYS)
     static  Path                         testInstanceTempDir;
-    private ConfigFactoryInstanceContext ctx;
-    private ConfigStorageInterface       mockStorage;
+    private ConfigFactoryContext ctx;
+    private ConfigStorageInstance       mockStorage;
 
     @Test
     void testTempDir()
@@ -64,10 +65,10 @@ class FileChangeWatcherTest
     @BeforeAll
     void init()
         {
-        ctx = Mockito.mock(ConfigFactoryInstanceContext.class);
-        mockStorage = Mockito.mock(ConfigStorageInterface.class);
-        ConfigFactorySettings settings = new ConfigFactorySettings();
-        ConfigLoggingInterface logger = new ConsoleLogging("FileChangeWatcherTest");
+        ctx = Mockito.mock(ConfigFactoryContext.class);
+        mockStorage = Mockito.mock(ConfigStorageInstance.class);
+        FactorySettings settings = FactorySettings.of(Map.of());
+        ConfigLoggingInterface logger = ConfigLoggers.console();
         Mockito.when(ctx.getSettings()).thenReturn(settings);
         Mockito.when(ctx.getLogger()).thenReturn(logger);
         }
@@ -90,7 +91,7 @@ class FileChangeWatcherTest
         FileChangeWatcher fcw = new FileChangeWatcher(ctx);
 
         Path testFile1 = testInstanceTempDir.resolve("testFile1.txt");
-        ConfigLocation loc1 = new ConfigLocationImpl(ConfigScope.APPLICATION, mockStorage, null, testFile1);
+        ConfigLocation loc1 = ConfigStorageLocations.of(ConfigScope.APPLICATION, mockStorage, null, testFile1);
 
         ConfigLayerInterface dummy = null;
         fcw.addFile(testFile1, loc1);
@@ -106,13 +107,13 @@ class FileChangeWatcherTest
     void testWithTwoFiles()
             throws IOException, InterruptedException
         {
-        ctx.getSettings().setInteger(ConfigFeature.UPDATE_CHECK_FREQUENCY_MS, 100);
+        Mockito.when(ctx.getSettings()).thenReturn(FactorySettings.of(Map.of(ConfigFeature.UPDATE_CHECK_FREQUENCY_MS, 100)));
         FileChangeWatcher fcw = new FileChangeWatcher(ctx);
 
         Path testFile1 = testInstanceTempDir.resolve("testFile1.txt");
         Path testFile2 = testInstanceTempDir.resolve("testFile2.txt");
-        ConfigLocation loc1 = new ConfigLocationImpl(ConfigScope.APPLICATION, mockStorage, null, testFile1);
-        ConfigLocation loc2 = new ConfigLocationImpl(ConfigScope.APPLICATION, mockStorage, null, testFile2);
+        ConfigLocation loc1 = ConfigStorageLocations.of(ConfigScope.APPLICATION, mockStorage, null, testFile1);
+        ConfigLocation loc2 = ConfigStorageLocations.of(ConfigScope.APPLICATION, mockStorage, null, testFile2);
 
         ConfigLayerInterface dummy = null;
         fcw.addFile(testFile1,loc1);
@@ -165,12 +166,12 @@ class FileChangeWatcherTest
         assertFalse(testFile2Dir1.toFile().exists());
         assertFalse(testFile1Dir2.toFile().exists());
 
-        ctx.getSettings().setInteger(ConfigFeature.UPDATE_CHECK_FREQUENCY_MS, 100);
+        Mockito.when(ctx.getSettings()).thenReturn(FactorySettings.of(Map.of(ConfigFeature.UPDATE_CHECK_FREQUENCY_MS, 100)));
         FileChangeWatcher fcw = new FileChangeWatcher(ctx);
 
-        fcw.addFile(testFile1Dir1, new ConfigLocationImpl(ConfigScope.APPLICATION, mockStorage, null, testFile1Dir1));
-        fcw.addFile(testFile2Dir1, new ConfigLocationImpl(ConfigScope.APPLICATION, mockStorage, null, testFile2Dir1));
-        fcw.addFile(testFile1Dir2, new ConfigLocationImpl(ConfigScope.APPLICATION, mockStorage, null, testFile1Dir2));
+        fcw.addFile(testFile1Dir1, ConfigStorageLocations.of(ConfigScope.APPLICATION, mockStorage, null, testFile1Dir1));
+        fcw.addFile(testFile2Dir1, ConfigStorageLocations.of(ConfigScope.APPLICATION, mockStorage, null, testFile2Dir1));
+        fcw.addFile(testFile1Dir2, ConfigStorageLocations.of(ConfigScope.APPLICATION, mockStorage, null, testFile1Dir2));
 
         // the FCW should be checking for two directories to come into existence now.
         assertEquals(0, fcw.howManyDirectoriesAreWatched());
@@ -228,12 +229,12 @@ scenarios for directory detection
         assertFalse(testFile2Dir1.toFile().exists());
         assertFalse(testFile1Dir2.toFile().exists());
 
-        ctx.getSettings().setInteger(ConfigFeature.UPDATE_CHECK_FREQUENCY_MS, 100);
+        Mockito.when(ctx.getSettings()).thenReturn(FactorySettings.of(Map.of(ConfigFeature.UPDATE_CHECK_FREQUENCY_MS, 100)));
         FileChangeWatcher fcw = new FileChangeWatcher(ctx);
 
-        fcw.addFile(testFile1Dir1, new ConfigLocationImpl(ConfigScope.APPLICATION, mockStorage, null, testFile1Dir1));
-        fcw.addFile(testFile2Dir1, new ConfigLocationImpl(ConfigScope.APPLICATION, mockStorage, null, testFile2Dir1));
-        fcw.addFile(testFile1Dir2, new ConfigLocationImpl(ConfigScope.APPLICATION, mockStorage, null, testFile1Dir2));
+        fcw.addFile(testFile1Dir1, ConfigStorageLocations.of(ConfigScope.APPLICATION, mockStorage, null, testFile1Dir1));
+        fcw.addFile(testFile2Dir1, ConfigStorageLocations.of(ConfigScope.APPLICATION, mockStorage, null, testFile2Dir1));
+        fcw.addFile(testFile1Dir2, ConfigStorageLocations.of(ConfigScope.APPLICATION, mockStorage, null, testFile1Dir2));
 
         // the FCW should be checking for two directories to come into existence now.
         assertEquals(0, fcw.howManyDirectoriesAreWatched());
@@ -318,13 +319,13 @@ scenarios for directory detection
     void testWatchServiceClosedAfterCleanup()
             throws IOException, InterruptedException, NoSuchFieldException, IllegalAccessException
         {
-        ctx.getSettings().setInteger(ConfigFeature.UPDATE_CHECK_FREQUENCY_MS, 100);
+        Mockito.when(ctx.getSettings()).thenReturn(FactorySettings.of(Map.of(ConfigFeature.UPDATE_CHECK_FREQUENCY_MS, 100)));
 
         final FileChangeWatcher fcw = new FileChangeWatcher(ctx);
 
         final Path dummyFile = testInstanceTempDir.resolve("dummy.txt");
 
-        final ConfigLocation dummyLoc = new ConfigLocationImpl(ConfigScope.APPLICATION, mockStorage, null, dummyFile);
+        final ConfigLocation dummyLoc = ConfigStorageLocations.of(ConfigScope.APPLICATION, mockStorage, null, dummyFile);
 
         fcw.addFile(dummyFile, dummyLoc);
 

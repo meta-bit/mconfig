@@ -2,7 +2,7 @@ package org.metabit.platform.support.config.impl;
 
 import org.junit.jupiter.api.Test;
 import org.metabit.platform.support.config.*;
-import org.metabit.platform.support.config.impl.entry.GenericConfigEntryLeaf;
+import org.metabit.platform.support.config.spi.GenericConfigEntryLeaf;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;

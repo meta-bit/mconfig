@@ -5,15 +5,18 @@ import com.networknt.schema.Schema;
 import com.networknt.schema.SchemaRegistry;
 import com.networknt.schema.SpecificationVersion;
 import org.metabit.platform.support.config.*;
-import org.metabit.platform.support.config.impl.ConfigFactoryInstanceContext;
-import org.metabit.platform.support.config.impl.entry.ConfigEntryMetadata;
-import org.metabit.platform.support.config.impl.entry.GenericConfigEntryLeaf;
-import org.metabit.platform.support.config.impl.logging.LogSafe;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
+import org.metabit.platform.support.config.interfaces.ConfigFactoryContext;
+import org.metabit.platform.support.config.spi.ConfigEntryMetadata;
+import org.metabit.platform.support.config.spi.GenericConfigEntryLeaf;
+import org.metabit.platform.support.config.spi.LogSafe;
 import org.metabit.platform.support.config.interfaces.ConfigEntrySpecification;
 import org.metabit.platform.support.config.schema.ConfigSchema;
 import org.metabit.platform.support.config.schema.ConfigSchemaEntry;
+import org.metabit.platform.support.config.schema.InvalidValueHandling;
+import org.metabit.platform.support.config.schema.ValidationResult;
 import org.metabit.platform.support.config.schema.NullConfigEntrySpecification;
-import org.metabit.platform.support.config.source.core.DefaultLayer;
+import org.metabit.platform.support.config.interfaces.DefaultsSink;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -134,6 +137,14 @@ public class JsonSchemaConfigSchema implements ConfigSchema
             {
             try { entry.setWriteScope(ConfigScope.valueOf(node.get("x-mconfig-write-scope").asString().toUpperCase())); } catch (Exception ignored) { }
             }
+        // an unknown value fails loudly: a typo must not turn the FAIL the author meant into a silent FALLBACK.
+        if (node.has("x-mconfig-on-invalid"))
+            {
+            String text = node.get("x-mconfig-on-invalid").asString();
+            try { entry.setOnInvalid(InvalidValueHandling.valueOf(text.trim().toUpperCase(Locale.ROOT))); }
+            catch (IllegalArgumentException e)
+                { throw new IllegalArgumentException("schema entry '"+key+"': x-mconfig-on-invalid must be FALLBACK or FAIL, not \""+text+"\"", e); }
+            }
 
         // Pattern/Constraints. JSON Schema applies "pattern" to every string value, also one with a "format":
         // a string with format "uri" must then be a URI *and* match the pattern (ConfigSchemaEntry checks the
@@ -236,6 +247,18 @@ public class JsonSchemaConfigSchema implements ConfigSchema
     @Override
     public boolean checkConfigEntryValidity(String fullKey, ConfigEntry entry)
         {
+        return validateConfigEntry(fullKey, entry).isValid();
+        }
+
+    /**
+     * {@inheritDoc}
+     * The reason comes from the JSON Schema keyword that failed; the rule is that keyword. The validator's
+     * messages are not used: they may quote the value, which may be a secret.
+     */
+    @Override
+    public ValidationResult validateConfigEntry(String fullKey, ConfigEntry entry)
+        {
+        List<Error> errors;
         try
             {
             ObjectNode root = mapper.createObjectNode();
@@ -246,12 +269,39 @@ public class JsonSchemaConfigSchema implements ConfigSchema
                 current = current.putObject(parts[i]);
                 }
             current.set(parts[parts.length-1], convertToNode(entry));
-            List<Error> errors = jsonSchema.validate(root);
-            return errors.isEmpty();
+            errors = jsonSchema.validate(root);
             }
         catch (Exception e)
             {
-            return false;
+            return ValidationResult.invalid(ValidationResult.Reason.TYPE, null); // not convertible to its JSON type
+            }
+        if (errors.isEmpty())
+            { return ValidationResult.VALID; }
+        String keyword = errors.get(0).getKeyword();
+        return ValidationResult.invalid(reasonForKeyword(keyword), keyword);
+        }
+
+    private static ValidationResult.Reason reasonForKeyword(String keyword)
+        {
+        if (keyword == null) return ValidationResult.Reason.UNSPECIFIED;
+        switch (keyword)
+            {
+            case "type":             return ValidationResult.Reason.TYPE;
+            case "pattern":          return ValidationResult.Reason.PATTERN;
+            case "enum":
+            case "const":            return ValidationResult.Reason.ENUM;
+            case "minimum":
+            case "maximum":
+            case "exclusiveMinimum":
+            case "exclusiveMaximum":
+            case "multipleOf":       return ValidationResult.Reason.RANGE;
+            case "minItems":
+            case "maxItems":         return ValidationResult.Reason.ARITY;
+            case "format":
+            case "minLength":
+            case "maxLength":        return ValidationResult.Reason.FORMAT;
+            case "additionalProperties": return ValidationResult.Reason.UNDEFINED_KEY;
+            default:                 return ValidationResult.Reason.UNSPECIFIED;
             }
         }
 
@@ -286,13 +336,13 @@ public class JsonSchemaConfigSchema implements ConfigSchema
     public void addSchemaEntry(ConfigSchemaEntry entry) { throw new UnsupportedOperationException(); }
 
     @Override
-    public void init(ConfigFactoryInstanceContext ctx) { }
+    public void init(ConfigFactoryContext ctx) { }
 
     @Override
-    public void transferDefaults(DefaultLayer defaultLayer)
+    public void transferDefaults(DefaultsSink defaultLayer)
         {
         // Create a dummy source for defaults
-        ConfigSource source = defaultLayer.getSource();
+        ConfigStorageLocation source = defaultLayer.getLocation();
         for (Map.Entry<String, ConfigSchemaEntry> entry : inferredEntries.entrySet())
             {
             if (entry.getValue().getDefault() != null)

@@ -1,0 +1,56 @@
+[
+  {
+    "KEY": "address",
+    "TYPE": "URI",
+    "DESCRIPTION": "The URL of the HashiCorp Vault server, e.g. https://vault.example.com:8200. No default: without an address the Vault storage stays inactive."
+  },
+  {
+    "KEY": "engine",
+    "TYPE": "STRING",
+    "DESCRIPTION": "The path to the KV secret engine.",
+    "DEFAULT": "secret"
+  },
+  {
+    "KEY": "kvVersion",
+    "TYPE": "NUMBER",
+    "DESCRIPTION": "The version of the KV secret engine (e.g., 1 or 2).",
+    "DEFAULT": "2",
+    "PATTERN": "[1,2]"
+  },
+  {
+    "KEY": "auth/kubernetes/role",
+    "TYPE": "STRING",
+    "DESCRIPTION": "The Vault role to use for Kubernetes authentication. If not set, the application name is used."
+  },
+  {
+    "KEY": "auth/kubernetes/mount",
+    "TYPE": "STRING",
+    "DESCRIPTION": "The mount path for the Kubernetes auth method in Vault.",
+    "DEFAULT": "kubernetes"
+  },
+  {
+    "KEY": "auth/kubernetes/tokenPath",
+    "TYPE": "STRING",
+    "DESCRIPTION": "Path of the ServiceAccount token file sent to Vault. Recommended: a projected token with a Vault audience, mounted at a path of its own.",
+    "DEFAULT": "/var/run/secrets/kubernetes.io/serviceaccount/token"
+  },
+  {
+    "KEY": "auth/allowInsecureTransport",
+    "TYPE": "BOOLEAN",
+    "DESCRIPTION": "Allow Kubernetes login over plain http, and let VAULT_SSL_VERIFY disable TLS verification. For development and tests only.",
+    "DEFAULT": "false"
+  },
+  {
+    "KEY": "token",
+    "TYPE": "STRING",
+    "DESCRIPTION": "Static Vault token to use if Kubernetes auth is not available. If not set, the VAULT_TOKEN environment variable is used.",
+    "SECRET": true
+  },
+  {
+    "KEY": "pollIntervalMs",
+    "TYPE": "NUMBER",
+    "DESCRIPTION": "Polling interval in milliseconds to check for secret updates. Set to 0 to disable polling.",
+    "DEFAULT": "60000",
+    "PATTERN": "uint32"
+  }
+]

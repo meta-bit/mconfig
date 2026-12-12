@@ -1,10 +1,10 @@
 package org.metabit.platform.support.config.impl.format.raw;
 
 import org.metabit.platform.support.config.*;
-import org.metabit.platform.support.config.impl.ConfigLocationImpl;
 import org.metabit.platform.support.config.interfaces.ConfigLayerInterface;
-import org.metabit.platform.support.config.impl.entry.ConfigEntryMetadata;
-import org.metabit.platform.support.config.impl.entry.GenericConfigEntryLeaf;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
+import org.metabit.platform.support.config.spi.ConfigEntryMetadata;
+import org.metabit.platform.support.config.spi.GenericConfigEntryLeaf;
 import org.metabit.platform.support.config.interfaces.ConfigFileFormatInterface;
 
 import java.nio.file.Files;
@@ -15,13 +15,13 @@ public class FileRawConfigLayer implements ConfigLayerInterface
 {
     private       String                    contents;
     private       byte[]                    binaryContents;
-    private final ConfigSource              source;
+    private final ConfigStorageLocation     source;
     private final ConfigFileFormatInterface format;
 
-    public FileRawConfigLayer(ConfigLocation location, ConfigFileFormatInterface format, Path path)
+    /** @param location the layer's own location, made by the storage; reported as is */
+    public FileRawConfigLayer(ConfigStorageLocation location, ConfigFileFormatInterface format)
         {
-        // location, layer interface, format interface, storage object reference
-        this.source = new ConfigLocationImpl(location, this, format, path);
+        this.source = location;
         this.format = format;
         }
 
@@ -30,7 +30,7 @@ public class FileRawConfigLayer implements ConfigLayerInterface
         {
         if (!hierarchicalKey.isEmpty()) // hierarchicalKey.equals("")
             return null;
-        ConfigEntryMetadata meta = new ConfigEntryMetadata(source);
+        ConfigEntryMetadata meta = ConfigEntryMetadata.ofLayer(this);
         if (binaryContents != null || (format != null && format.getFormatID().equals("binary_file")))
             {
             return new GenericConfigEntryLeaf("", binaryContents, ConfigEntryType.BYTES, meta);
@@ -83,7 +83,7 @@ public class FileRawConfigLayer implements ConfigLayerInterface
             format.writeFile(this);
             }
         // notify storage of change
-        source.getStorage().triggerChangeCheck(source.getStorageInstanceHandle());
+        source.getStorage().triggerChangeCheck(source.getHandle());
         }
 
     /**
@@ -102,7 +102,7 @@ public class FileRawConfigLayer implements ConfigLayerInterface
      * @return get source of this ConfigLayer
      */
     @Override
-    public ConfigSource getSource()
+    public ConfigStorageLocation getLocation()
         {
         return source;
         }
@@ -120,7 +120,7 @@ public class FileRawConfigLayer implements ConfigLayerInterface
     @Override
     public boolean isWriteable()
         {
-        Path path = (Path) source.getStorageInstanceHandle();
+        Path path = (Path) source.getHandle();
         if (path == null) return false;
         if (Files.exists(path))
             return Files.isWritable(path);

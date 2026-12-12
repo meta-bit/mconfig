@@ -1,9 +1,9 @@
 package org.metabit.platform.support.config.impl;
 
-import org.metabit.platform.support.config.impl.entry.BooleanLiterals;
+import org.metabit.platform.support.config.spi.BooleanLiterals;
 import org.metabit.platform.support.config.ConfigFeature;
 import org.metabit.platform.support.config.ConfigFeatureInterface;
-import org.metabit.platform.support.config.ConfigFeatureRegistry;
+import org.metabit.platform.support.config.spi.LogSafe;
 import org.metabit.platform.support.config.interfaces.ConfigLoggingInterface;
 
 import java.io.IOException;
@@ -17,17 +17,14 @@ import java.util.Properties;
 /**
  * self-configuration of a ConfigFactory from {@code mconfig.properties} files on the classpath.
  * <p>
- * Two files are read, in this order:
- * <ol>
- * <li>the component file {@code .config/<company>/<application>/mconfig.properties}
- *     (without a company: {@code .config/<application>/mconfig.properties}). It applies only to factories
- *     created for that company and application, so each component that uses mConfig configures only itself.</li>
- * <li>the deprecated global file {@code .config/metabit/mConfig/mconfig.properties}. It applies to every
- *     factory in the process; it is still read in 0.8.x, with a warning, and will be removed before 0.9.0.</li>
- * </ol>
- * Files only fill in features that are not set yet: code (and runtime settings delegated by code) always win,
- * the component file wins over the global file. Each file may only set features its channel allows
- * (see {@link ConfigFeature.SettingLevel}).
+ * The component file {@code .config/<company>/<application>/mconfig.properties} is read
+ * (without a company: {@code .config/<application>/mconfig.properties}). It applies only to factories
+ * created for that company and application, so each component that uses mConfig configures only itself.
+ * Files only fill in features that are not set yet: code (and runtime settings delegated by code) always win.
+ * A file may only set features its channel allows (see {@link ConfigFeature.SettingLevel}).
+ * <p>
+ * The former global file {@code .config/metabit/mConfig/mconfig.properties} is not read since 0.9.0; each copy
+ * found on the classpath gets a WARNING, its content stays unread.
  * <p>
  * Runs during {@code ConfigFactoryBuilder.build()}, before the test-mode gates are evaluated.
  * Internal implementation class.
@@ -36,9 +33,8 @@ public final class SelfConfigurator
 {
     static final String CONFIG_RESOURCE_PATH_PREFIX = ".config/";
     static final String SELF_CONFIG_FILE_NAME       = "mconfig.properties";
-    static final String GLOBAL_SELF_CONFIG_FILE     = ".config/metabit/mConfig/mconfig.properties";
-
-    private enum Channel { COMPONENT, GLOBAL }
+    /** no longer read since 0.9.0; only looked up to warn about it. Remove the lookup and the WARNING in 0.9.10 (MLIB-147). */
+    static final String FORMER_GLOBAL_SELF_CONFIG_FILE = ".config/metabit/mConfig/mconfig.properties";
 
     private SelfConfigurator() { }
 
@@ -57,10 +53,27 @@ public final class SelfConfigurator
             return;
             }
         String componentFile = componentFilePath(settings.getString(ConfigFeature.COMPANY_NAME), settings.getString(ConfigFeature.APPLICATION_NAME));
-        applyFiles(settings, classLoader, logger, componentFile, Channel.COMPONENT);
-        if (!GLOBAL_SELF_CONFIG_FILE.equals(componentFile)) // a factory for metabit/mConfig itself reads it as its component file
+        applyFiles(settings, classLoader, logger, componentFile);
+        if (!FORMER_GLOBAL_SELF_CONFIG_FILE.equals(componentFile)) // a factory for metabit/mConfig itself reads it as its component file
             {
-            applyFiles(settings, classLoader, logger, GLOBAL_SELF_CONFIG_FILE, Channel.GLOBAL);
+            warnAboutFormerGlobalFile(classLoader, logger);
+            }
+        }
+
+    private static void warnAboutFormerGlobalFile(ClassLoader classLoader, ConfigLoggingInterface logger)
+        {
+        try
+            {
+            Enumeration<URL> resources = classLoader.getResources(FORMER_GLOBAL_SELF_CONFIG_FILE);
+            while (resources.hasMoreElements())
+                {
+                logger.warn("Self-configuration: "+LogSafe.text(resources.nextElement())+" is ignored since 0.9.0 (it applied to every component in the process). "
+                        +"Move the settings to .config/<company>/<application>/"+SELF_CONFIG_FILE_NAME+".");
+                }
+            }
+        catch (IOException e)
+            {
+            logger.debug("Could not look for the former global self-configuration file: "+LogSafe.text(e.getMessage()));
             }
         }
 
@@ -73,7 +86,7 @@ public final class SelfConfigurator
         return CONFIG_RESOURCE_PATH_PREFIX+companyName+"/"+applicationName+"/"+SELF_CONFIG_FILE_NAME;
         }
 
-    private static void applyFiles(ConfigFactorySettings settings, ClassLoader classLoader, ConfigLoggingInterface logger, String resourcePath, Channel channel)
+    private static void applyFiles(ConfigFactorySettings settings, ClassLoader classLoader, ConfigLoggingInterface logger, String resourcePath)
         {
         Enumeration<URL> resources;
         try
@@ -82,91 +95,90 @@ public final class SelfConfigurator
             }
         catch (IOException e)
             {
-            logger.warn("Error during self-configuration discovery of "+resourcePath+": "+e.getMessage());
+            logger.warn("Error during self-configuration discovery of "+LogSafe.text(resourcePath)+": "+LogSafe.text(e.getMessage()));
             return;
             }
         while (resources.hasMoreElements())
             {
             URL url = resources.nextElement();
-            if (channel == Channel.GLOBAL)
-                {
-                logger.warn("Self-configuration: "+url+" is deprecated and will be ignored from 0.9.0 on; it applies to every component in the process. "
-                        +"Move the settings to .config/<company>/<application>/"+SELF_CONFIG_FILE_NAME+".");
-                }
-            else
-                {
-                logger.debug("Found self-configuration file: "+url);
-                }
+            logger.debug("Found self-configuration file: "+LogSafe.text(url));
             try (InputStream is = url.openStream())
                 {
                 Properties props = new Properties();
                 props.load(is);
-                applyProperties(settings, props, logger, url, channel);
+                applyProperties(settings, props, logger, url);
                 }
             catch (IOException e)
                 {
-                logger.error("Failed to read self-configuration from "+url, e);
+                logger.error("Failed to read self-configuration from "+LogSafe.text(url), e);
                 }
             }
         }
 
-    private static void applyProperties(ConfigFactorySettings settings, Properties props, ConfigLoggingInterface logger, URL url, Channel channel)
+    private static void applyProperties(ConfigFactorySettings settings, Properties props, ConfigLoggingInterface logger, URL url)
         {
         for (String key : props.stringPropertyNames())
             {
             String value = props.getProperty(key);
-            ConfigFeatureInterface feature = ConfigFeatureRegistry.get(key);
-            if (feature != null && !isAllowed(feature.getSettingLevel(), channel))
+            ConfigFeatureInterface feature = settings.lookupFeature(key);
+            if (feature != null && !feature.getSettingLevel().allowsComponentFile())
                 {
-                logger.warn("Self-configuration: ignoring "+key+" from "+url+"; "+describeAllowed(feature.getSettingLevel())+" may set this feature.");
+                logger.warn("Self-configuration: ignoring "+LogSafe.text(key)+" from "+LogSafe.text(url)+"; "+describeAllowed(feature.getSettingLevel())+" may set this feature.");
                 continue;
                 }
-            if (settings.isExplicitlySet(key))
+            // a feature with a setting override takes the minimum or maximum over all levels, so the file may still
+            // move it the allowed way after code or runtime settings set it; the check below keeps it from the other way
+            boolean constrained = (feature != null) && (feature.getSettingOverride() != null)
+                    && (feature.getSettingOverride() != ConfigFeature.SettingOverride.REPLACE);
+            // by the feature's own name: the file may use another spelling or a deprecated alias
+            if (!constrained && settings.isExplicitlySet((feature != null) ? feature.name() : key))
                 {
-                logger.debug("Self-configuration: "+key+" from "+url+" not applied; already set (code and runtime settings win, the component file wins over the global file).");
+                logger.debug("Self-configuration: "+LogSafe.text(key)+" from "+LogSafe.text(url)+" not applied; already set (code and runtime settings win).");
+                continue;
+                }
+            if (constrained && violatesOverride(settings, feature, value))
+                {
+                logger.warn("Self-configuration: ignoring "+LogSafe.text(key)+" = "+LogSafe.text(value)+" from "+LogSafe.text(url)
+                        +"; "+describeOverride(settings, feature)+".");
                 continue;
                 }
             try
                 {
                 if (feature != null)
                     {
+                    if (settings.isDeprecatedFeatureName(key))
+                        {
+                        logger.warn("Self-configuration: "+LogSafe.text(key)+" in "+LogSafe.text(url)+" is a deprecated name; use "
+                                +feature.name()+" instead.");
+                        }
                     applyValue(settings, feature, value);
-                    logger.debug("Applied self-configuration: "+key+" = "+value);
+                    logger.debug("Applied self-configuration: "+LogSafe.text(key)+" = "+LogSafe.text(value));
                     if (feature == ConfigFeature.TEST_MODE && Boolean.TRUE.equals(BooleanLiterals.parse(value)))
                         {
                         // make an accidentally shipped file visible at once
-                        logger.warn("Self-configuration: test mode requested by "+url+" (still subject to PERMIT_TEST_MODE and forbidTestMode()).");
+                        logger.warn("Self-configuration: test mode requested by "+LogSafe.text(url)+" (still subject to PERMIT_TEST_MODE and forbidTestMode()).");
                         }
                     }
                 else
                     {
                     settings.setFeature(key, value);
-                    logger.debug("Applied custom self-configuration: "+key+" = "+value);
+                    // no core feature and no module descriptor declares it: most likely a typing error, or a module
+                    // that is missing or has no descriptor. Kept as a raw setting, which nothing reads.
+                    logger.warn("Self-configuration: unknown feature "+LogSafe.text(key)+" in "+LogSafe.text(url)
+                            +"; no core feature or installed module defines it, so it has no effect.");
                     }
                 }
             catch (Exception e)
                 {
-                logger.error("Failed to apply self-configuration for "+key+" from "+url, e);
+                logger.error("Failed to apply self-configuration for "+LogSafe.text(key)+" from "+LogSafe.text(url), e);
                 }
             }
         }
 
-    private static boolean isAllowed(ConfigFeature.SettingLevel level, Channel channel)
-        {
-        return (channel == Channel.COMPONENT) ? level.allowsComponentFile() : level.allowsGlobalFile();
-        }
-
     private static String describeAllowed(ConfigFeature.SettingLevel level)
         {
-        switch (level)
-            {
-            case CODE_ONLY:
-                return "only code";
-            case COMPONENT:
-                return "only code, runtime settings or the component's own .config/<company>/<application>/"+SELF_CONFIG_FILE_NAME;
-            default:
-                return "any channel";
-            }
+        return (level == ConfigFeature.SettingLevel.CODE_ONLY) ? "only code"
+                : "only code, runtime settings or the component's own .config/<company>/<application>/"+SELF_CONFIG_FILE_NAME;
         }
 
     /** strict, as for configuration values: a typing error must not silently switch a feature off. */
@@ -178,7 +190,61 @@ public final class SelfConfigurator
         return result;
         }
 
-    private static void applyValue(ConfigFactorySettings settings, ConfigFeatureInterface feature, String value)
+    /**
+     * whether a value from outside code moves a feature the way its {@link ConfigFeature.SettingOverride} forbids.
+     * Compared with the current value: the one code set, or the default. Numbers compare by value, Booleans as
+     * {@code false < true}. A value that cannot be parsed is not judged here; applying it reports it.
+     *
+     * @param settings the settings, holding at most the values set by code
+     * @param feature  the feature
+     * @param value    the value from outside code
+     * @return true if the value must be ignored
+     */
+    static boolean violatesOverride(ConfigFactorySettings settings, ConfigFeatureInterface feature, String value)
+        {
+        ConfigFeature.SettingOverride rule = feature.getSettingOverride();
+        if (rule == null || rule == ConfigFeature.SettingOverride.REPLACE || value == null)
+            { return false; }
+        int comparison; // requested compared with current
+        switch (feature.getValueType())
+            {
+            case NUMBER:
+                {
+                long requested;
+                try
+                    { requested = Long.parseLong(value.trim()); }
+                catch (NumberFormatException e)
+                    { return false; }
+                Integer current = settings.getInteger(feature);
+                if (current == null)
+                    { return false; }
+                comparison = Long.compare(requested, current);
+                break;
+                }
+            case BOOLEAN:
+                {
+                Boolean requested = BooleanLiterals.parse(value);
+                Boolean current = settings.getBoolean(feature);
+                if (requested == null || current == null)
+                    { return false; }
+                comparison = Boolean.compare(requested, current);
+                break;
+                }
+            default:
+                return false;
+            }
+        return (rule == ConfigFeature.SettingOverride.USE_MINIMUM) ? (comparison > 0) : (comparison < 0);
+        }
+
+    /** @return how a value ignored by {@link #violatesOverride} would have moved the feature, for the WARNING */
+    static String describeOverride(ConfigFactorySettings settings, ConfigFeatureInterface feature)
+        {
+        Object current = (feature.getValueType() == ConfigFeature.ValueType.BOOLEAN) ? settings.getBoolean(feature) : settings.getInteger(feature);
+        boolean minimum = feature.getSettingOverride() == ConfigFeature.SettingOverride.USE_MINIMUM;
+        return "it may only "+(minimum ? "lower" : "raise")+" "+feature.name()+" ("+current+"); only code may "+(minimum ? "raise" : "lower")+" it";
+        }
+
+    static void applyValue(ConfigFactorySettings settings, ConfigFeatureInterface feature, String value)
         {
         switch (feature.getValueType())
             {

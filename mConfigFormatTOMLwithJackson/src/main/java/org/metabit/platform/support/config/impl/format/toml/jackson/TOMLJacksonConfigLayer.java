@@ -3,10 +3,10 @@ package org.metabit.platform.support.config.impl.format.toml.jackson;
 import tools.jackson.databind.JsonNode;
 import org.metabit.platform.support.config.ConfigEntry;
 import org.metabit.platform.support.config.ConfigCheckedException;
-import org.metabit.platform.support.config.impl.ConfigFactorySettings;
+import org.metabit.platform.support.config.interfaces.FactorySettings;
 import org.metabit.platform.support.config.impl.format.json.jackson.JSONJacksonConfigLayer;
 import org.metabit.platform.support.config.interfaces.ConfigLoggingInterface;
-import org.metabit.platform.support.config.ConfigLocation;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
 import org.metabit.platform.support.config.impl.format.json.jackson.JSONwithJacksonFormat;
 
 import java.util.Stack;
@@ -19,9 +19,10 @@ public class TOMLJacksonConfigLayer extends JSONJacksonConfigLayer
 {
     private final Stack<String> pathStack = new Stack<>();
 
-    public TOMLJacksonConfigLayer(ConfigFactorySettings settings, ConfigLoggingInterface logger, ConfigLocation configLocation, JSONwithJacksonFormat format, JsonNode rootNode, Object storageInstanceHandle)
+    /** @param configLocation the layer's own location, made by the storage; reported as is */
+    public TOMLJacksonConfigLayer(FactorySettings settings, ConfigLoggingInterface logger, ConfigStorageLocation configLocation, JsonNode rootNode)
         {
-        super(settings, logger, configLocation, format, rootNode, storageInstanceHandle);
+        super(settings, logger, configLocation, rootNode);
         }
 
     @Override

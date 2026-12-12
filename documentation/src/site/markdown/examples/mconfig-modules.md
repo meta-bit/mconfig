@@ -112,11 +112,15 @@ Additional modules that are not included in `mConfigBasic` or `mConfigStandard`:
 | SLF4J Logging        | mconfigloggingslf4j            | Logging integration with SLF4J                      |
 
 ### Packages
-| Module             | Artifact ID        | Description                                      |
-|--------------------|--------------------|--------------------------------------------------|
-| Basic (POM)        | mconfigbasic       | Standard set of mConfig modules (POM aggregator) |
-| Standard (POM)     | mconfigstandard    | Extended set of mConfig modules (POM aggregator) |
-| Basic Binary (JAR) | mconfigbasicbinary | Single JAR with all Basic modules (shaded)       |
+| Module             | Artifact ID        | Description                                                                                     |
+|--------------------|--------------------|-------------------------------------------------------------------------------------------------|
+| Basic (POM)        | mconfigbasic       | Standard set of mConfig modules (POM aggregator)                                                |
+| Standard (POM)     | mconfigstandard    | Extended set of mConfig modules (POM aggregator)                                                |
+| Basic Binary (JAR) | mconfigbasicbinary | Single JAR with all Basic modules (shaded), for the class path only; not a Java (JPMS) module   |
+
+`mconfigbasicbinary` already has its service files merged. On the module path, use `mconfigbasic` instead. If you
+add further mConfig modules (or other libraries) and pack everything into one JAR, their service files must be merged
+again; see [Packaging as a single JAR](../13_getting_started.md#138-packaging-as-a-single-jar).
 
 ## planned Modules
 | Module            | Artifact ID                   | Description                                |

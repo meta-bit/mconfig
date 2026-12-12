@@ -1,12 +1,12 @@
 package org.metabit.platform.support.config.source.hardcoded;
 import org.metabit.platform.support.config.ConfigDiscoveryInfo;
-import org.metabit.platform.support.config.ConfigLocation;
 import org.metabit.platform.support.config.ConfigScope;
 import org.metabit.platform.support.config.ConfigFeature;
 import org.metabit.platform.support.config.ConfigException;
 import org.metabit.platform.support.config.ConfigParseException;
-import org.metabit.platform.support.config.impl.*;
-import org.metabit.platform.support.config.impl.logging.LogSafe;
+import org.metabit.platform.support.config.spi.ConfigStorageLocations;
+import org.metabit.platform.support.config.spi.ParseProblemReporter;
+import org.metabit.platform.support.config.spi.LogSafe;
 import org.metabit.platform.support.config.interfaces.*;
 import org.metabit.platform.support.config.schema.ConfigSchema;
 
@@ -35,47 +35,32 @@ import java.util.jar.JarFile;
  * 3. src/main/resources/ .config/CONFIGNAME.EXTENSION
  * which is usually good enough.
  */
-public class JARConfigSource implements ConfigStorageInterface
+public class JARConfigSource implements ConfigStorageInstance
 {
     public static final String                 CONFIG_RESOURCE_PATH_PREFIX = ".config/";
+    /** the storage ID. */
+    public static final String                 STORAGE_ID = "JAR";
     private             ConfigLoggingInterface logger;
     private ArrayList<ConfigFormatInterface>   fileFormats;
     private             ClassLoader            classLoader;
     private             String[]               searchPaths;
+    private             List<ConfigStorageLocation> defaultLocations = new ArrayList<>();
 
-    /**
-     * get the name.
-     * this should be static, but Java doesn't allow static members on interfacing.
-     *
-     * @return the storage name (human use)
-     */
     @Override
-    public String getStorageName()
-        {
-        return "JARConfigSource";
-        }
+    public String getProviderID() { return STORAGE_ID; }
 
-    /**
-     * get the ID.
-     * this should be static, but Java doesn't allow static members on interfacing.
-     *
-     * @return the storage ID (programmatic use; only regular identifier characters allowed.
-     */
     @Override
-    public String getStorageID()
-        {
-        return "JAR";
-        }
+    public String getInstanceID() { return STORAGE_ID; }
 
     /**
-     * test whether initializing a config source for use would work.
+     * may the storage run here: inside a JAR (or an application server's archive), or in test mode. The provider's
+     * test() (JarModule).
      *
      * @param settings settings to use
      * @param logger   logger to use
-     * @return true if successful and the config source is usable, false if there was a problem and it should not be used.
+     * @return true if the storage is usable, false if it should not be used.
      */
-    @Override
-    public boolean test(ConfigFactorySettings settings, ConfigLoggingInterface logger)
+    public static boolean runsHere(FactorySettings settings, ConfigLoggingInterface logger)
         {
         URL myself = JARConfigSource.class.getResource("JARConfigSource.class");
         if (myself == null)
@@ -96,7 +81,7 @@ public class JARConfigSource implements ConfigStorageInterface
             return true;
             }
         // only in test mode, we allow this
-        if (settings.getBoolean(ConfigFeature.TEST_MODE))
+        if (Boolean.TRUE.equals(settings.getBoolean(ConfigFeature.TEST_MODE)))
             {
             return true;
             }
@@ -107,14 +92,13 @@ public class JARConfigSource implements ConfigStorageInterface
         }
 
     /**
-     * initialize the config source. It may *write* its own additions to the ctx.
-     * So we need to explicitly pass a reference.
+     * initialize the config source: formats, resource search paths, and its default locations.
      *
-     * @param ctx reference to the ConfigFactoryInstanceContext object in use
-     * @return true if OK, false if there was an issue, and the config source should be removed from future use.
+     * @param ctx the factory's context
+     * @return true
      */
     @Override
-    public boolean init(ConfigFactoryInstanceContext ctx)
+    public boolean init(ConfigFactoryContext ctx)
         {
         this.logger = ctx.getLogger();
         this.classLoader = ctx.getClassLoader();
@@ -132,35 +116,8 @@ public class JARConfigSource implements ConfigStorageInterface
             });
 
 
-        String companyName = ctx.getSettings().getString(ConfigFeature.COMPANY_NAME);
-        String applicationName = ctx.getSettings().getString(ConfigFeature.APPLICATION_NAME);
-        String subDir = ctx.getSettings().getString(ConfigFeature.SUB_PATH);
-        if (subDir == null)
-            subDir = "";
-
-        String companyAppPath;
-        if (companyName == null || companyName.trim().isEmpty())
-            {
-            companyAppPath = null;
-            }
-        else
-            {
-            companyAppPath = CONFIG_RESOURCE_PATH_PREFIX + companyName + "/" + applicationName + "/";
-            }
-        String appPath = CONFIG_RESOURCE_PATH_PREFIX + applicationName + "/";
-        String genericPath = CONFIG_RESOURCE_PATH_PREFIX;
-        if (!subDir.isEmpty())
-            {
-            if (companyAppPath != null)
-                companyAppPath += subDir + "/";
-            appPath += subDir + "/";
-            }
-        List<String> sp = new ArrayList<>();
-        if (companyAppPath != null)
-            sp.add(companyAppPath);
-        sp.add(appPath);
-        sp.add(genericPath);
-        this.searchPaths = sp.toArray(new String[0]);
+        // the same levels the schema provider uses, so a schema is found where its configuration file is (MLIB-184)
+        this.searchPaths = org.metabit.platform.support.config.source.hardcoded.provider.ClasspathConfigSchemaProvider.searchPaths(ctx.getSettings());
 
         for (int i = 0; i < searchPaths.length; i++)
             {
@@ -169,9 +126,9 @@ public class JARConfigSource implements ConfigStorageInterface
 
 
         //@TODO format really null?
-        ConfigLocation ourLocation = new ConfigLocationImpl(ConfigScope.PRODUCT,this, null, this); // or the JAR handle instead of null
-        ctx.getSearchList().insertAtScopeEnd(ourLocation, ConfigScope.PRODUCT);
-        
+        List<ConfigStorageLocation> locations = new ArrayList<>();
+        locations.add(ConfigStorageLocations.of(ConfigScope.PRODUCT, this, null, this)); // or the JAR handle instead of null
+
         // Also add locations for the specific search paths so discovery can find them if it iterates locations
         for (String path : searchPaths)
             {
@@ -180,17 +137,17 @@ public class JARConfigSource implements ConfigStorageInterface
                 {
                 displayPath = displayPath.substring(1);
                 }
-            ctx.getSearchList().insertAtScopeEnd(new ConfigLocationImpl(ConfigScope.PRODUCT, this, null, displayPath), ConfigScope.PRODUCT);
+            locations.add(ConfigStorageLocations.of(ConfigScope.PRODUCT, this, null, displayPath));
             }
-
+        this.defaultLocations = locations;
         return true;
         }
 
+    /** {@inheritDoc} The JAR root, then one location per resource search path; all PRODUCT scope. */
     @Override
-    public ConfigStorageInterface clone() throws CloneNotSupportedException
+    public List<ConfigStorageLocation> getDefaultLocations()
         {
-        // holds per-factory state; a shallow copy would share it silently.
-        throw new CloneNotSupportedException("JARConfigSource is not cloneable");
+        return defaultLocations;
         }
 
     @Override
@@ -200,7 +157,7 @@ public class JARConfigSource implements ConfigStorageInterface
         }
 
     @Override
-    public ConfigLayerInterface createConfigurationLayer(String configName, ConfigLocation location, ConfigSchema configScheme, LayeredConfiguration layeredConfiguration)
+    public ConfigLayerInterface createConfigurationLayer(String configName, ConfigStorageLocation location, ConfigSchema configScheme, LayeredConfigurationInterface layeredConfiguration)
         { throw new ConfigException(ConfigException.ConfigExceptionReason.CODE_LOGIC_ERROR); }
 
 
@@ -299,10 +256,10 @@ public class JARConfigSource implements ConfigStorageInterface
         }
 
     @Override
-    public java.util.Set<ConfigDiscoveryInfo> listAvailableConfigurations(ConfigLocation location)
+    public java.util.Set<ConfigDiscoveryInfo> listAvailableConfigurations(ConfigStorageLocation location)
         {
         java.util.Set<ConfigDiscoveryInfo> foundConfigs = new java.util.HashSet<>();
-        Object handle = location.getStorageInstanceHandle();
+        Object handle = location.getHandle();
         
         List<String> pathsToScan = new ArrayList<>();
         if (handle instanceof String)
@@ -349,7 +306,7 @@ public class JARConfigSource implements ConfigStorageInterface
                                     }
                                 String configName = configPath + fileName.substring(0, fileName.length() - dotExt.length());
                                 URI currentPathURI = URI.create(currentScanPath);
-                                ConfigLocation specificLocation = new ConfigLocationImpl(location.getScope(), this, null, currentPathURI);
+                                ConfigStorageLocation specificLocation = ConfigStorageLocations.of(location.getScope(), this, null, currentPathURI);
                                 URI uri = getURIforConfigLocation(specificLocation, configName, null);
                                 foundConfigs.add(new ConfigDiscoveryInfo(configName, location.getScope(), uri, fileFormat.getFormatID(), false));
                                 break;
@@ -375,24 +332,24 @@ public class JARConfigSource implements ConfigStorageInterface
         }
 
     @Override
-    public URI getURIforConfigLocation(ConfigLocation configLocation, String key, String optionalFragment)
+    public URI getURIforConfigLocation(ConfigStorageLocation configLocation, String key, String optionalFragment)
         {
         if (configLocation.getStorage() != this)
             throw new ConfigException(ConfigException.ConfigExceptionReason.CODE_LOGIC_ERROR);
         
         String keyString = (key == null) ? "" : URLEncoder.encode(key, StandardCharsets.UTF_8);
         
-        Object handle = configLocation.getStorageInstanceHandle();
+        Object handle = configLocation.getHandle();
         
         String locationString = URLEncoder.encode(configLocation.toLocationString(), StandardCharsets.UTF_8);
         String uristring = String.format("mconfig:staticdefaults/JAR/%s/%s", locationString, keyString);
         if (optionalFragment != null)
-            uristring += "#"+URLEncoder.encode(optionalFragment, StandardCharsets.UTF_8);
+            uristring += "#"+org.metabit.platform.support.config.spi.UriFragments.encode(optionalFragment);
         return URI.create(uristring);
         }
 
     @Override
-    public void exit()
+    public void close()
         {
         }
 
@@ -402,7 +359,7 @@ public class JARConfigSource implements ConfigStorageInterface
      * @param blobConfig          the blob config we're working on
      */
     @Override
-    public void updateBlobConfigurations(String sanitizedConfigName, ConfigLocation location, BlobConfiguration blobConfig)
+    public void updateBlobConfigurations(String sanitizedConfigName, ConfigStorageLocation location, BlobSink blobConfig)
         {
         // for reading resources from within JARs, using the thread-own class loader by default.
         ClassLoader cl = this.classLoader;
@@ -448,7 +405,7 @@ public class JARConfigSource implements ConfigStorageInterface
      * @param cfgCollector        configuration object to store the results in
      */
     @Override
-    public void updateConfigurationLayers(final String sanitizedConfigName, final ConfigLocation location, LayeredConfigurationInterface cfgCollector)
+    public void updateConfigurationLayers(final String sanitizedConfigName, final ConfigStorageLocation location, LayeredConfigurationInterface cfgCollector)
         {
         // for reading resources from within JARs, using the thread-own class loader by default.
         ClassLoader cl = this.classLoader;
@@ -469,7 +426,7 @@ public class JARConfigSource implements ConfigStorageInterface
         return;
         }
 
-    private ConfigLayerInterface attemptToReadConfigOrReturnNull(ClassLoader cl, final ConfigLocation location, ConfigFileFormatInterface fileFormat, final String combinedConfigName, LayeredConfigurationInterface cfgCollector)
+    private ConfigLayerInterface attemptToReadConfigOrReturnNull(ClassLoader cl, final ConfigStorageLocation location, ConfigFileFormatInterface fileFormat, final String combinedConfigName, LayeredConfigurationInterface cfgCollector)
         {
         for (String path : searchPaths)
             {
@@ -482,7 +439,7 @@ public class JARConfigSource implements ConfigStorageInterface
         return null;
         }
 
-    private ConfigLayerInterface getConfigLayerInterfaceInner(ClassLoader cl, ConfigLocation location, ConfigFileFormatInterface fileFormat, String pathname, LayeredConfigurationInterface cfgCollector)
+    private ConfigLayerInterface getConfigLayerInterfaceInner(ClassLoader cl, ConfigStorageLocation location, ConfigFileFormatInterface fileFormat, String pathname, LayeredConfigurationInterface cfgCollector)
         {
         //@TODO change to a list of patterns?
         URL url = cl.getResource(pathname);
@@ -508,7 +465,8 @@ public class JARConfigSource implements ConfigStorageInterface
             // writeable is false for streams. We don't plan to write JARs from within.
             try (InputStream in = conn.getInputStream())
                 {
-                return fileFormat.readStream(in, location);
+                // the layer's own location; no handle, a resource is never written back
+                return fileFormat.readStream(in, location.child(fileFormat, null));
                 }
             }
         catch (ConfigParseException ex)
@@ -527,7 +485,7 @@ public class JARConfigSource implements ConfigStorageInterface
     @Override
     public String toString()
         {
-        return getStorageName();
+        return "JARConfigSource";
         }
     private boolean isGhostFile(String fileName)
         {

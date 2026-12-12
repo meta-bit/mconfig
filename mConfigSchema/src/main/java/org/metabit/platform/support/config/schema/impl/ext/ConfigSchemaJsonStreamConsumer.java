@@ -1,7 +1,7 @@
 package org.metabit.platform.support.config.schema.impl.ext;
 
 /*
-  perform reading from JSON into one or more config Schemes.
+  perform reading from JSON into one or more config Schemas.
 
   If top-level is object, then we have a single ConfigSchema instance;
   if top-level is array, then it's multiple ConfigSchema instances.

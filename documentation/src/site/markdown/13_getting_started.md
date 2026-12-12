@@ -73,13 +73,16 @@ use the `.config/` resource folder in your classpath (e.g., `src/main/resources/
 *   **Schemas**: `.config/<company>/<application>/<configName>.mconfig-schema.json`
 *   **Library Self-Configuration**: `.config/<company>/<application>/mconfig.properties`
     (applies only to this application's factories; the old global `.config/metabit/mConfig/mconfig.properties`
-    is deprecated, see [Self-configuration per component](25_config_features.md#self-configuration-per-component))
+    is not read since 0.9.0, see [Self-configuration per component](25_config_features.md#self-configuration-per-component))
 
 For testing, as a starting point, 
 you can create a `.config/myCompany/myApplication/network.properties` in subdirectories
 of your home directory, and see its contents turn up in your code.
 
-Regular paths would be in `/etc/myCompany/myApplication/network.properties` for Linux, `%AppData%\myCompany\myApplication\network.properties` for Windows, and so on -
+Regular paths would be `/etc/opt/myCompany/myApplication/network.properties` (host-wide) or
+`~/.config/myCompany/myApplication/network.properties` (per user) on Linux, `%ProgramData%\myCompany\myApplication\network.properties`
+(host-wide) or `%AppData%\myCompany\myApplication\network.properties` (per user) on Windows, and so on
+([all locations](21_how_it_works.md#filesystem-search-paths-fileconfigstorage)) -
 and taking care of all these different locations is part of the library. Also, parsing different formats like JSON, YAML, and so on.
 And much more.
 
@@ -167,7 +170,6 @@ try (ConfigFactory factory = ConfigFactoryBuilder.create("myCompany", "myApp").b
 
 mConfig uses the Java Module System. The architecture is:
 
-- `mconfigbasicbinary`: Shaded binary distribution (batteries-included)
 - `mconfigbasic`: Recommended POM aggregator for most projects
 - `mconfigstandard`: Extended POM aggregator for advanced usage
 - `metabit.mconfig.core`: Core functionality
@@ -175,7 +177,7 @@ mConfig uses the Java Module System. The architecture is:
 - Additional modules (e.g. Formats and configuration sources)
 
 When using Java modules, you must:
-1. Include `mconfigbasicbinary` (or `mconfigbasic`) as a Maven/Gradle dependency
+1. Include `mconfigbasic` (type `pom`), `mconfigstandard`, or the single modules as a Maven/Gradle dependency
 2. Explicitly require the core modules in your `module-info.java`
 3. Require any additional modules you may need
 
@@ -185,11 +187,10 @@ so you don't need to "require" them in your `module-info.java`.
 
 ## 1.3.8 Packaging as a single JAR
 
-mConfig finds its storages, formats, loggers and components with Java's `ServiceLoader`. Each module
-registers them in files under `META-INF/services/`, named after the interface. Several mConfig modules
-register implementations of the same interface, so several JARs contain a file of the same name, e.g.
-`META-INF/services/org.metabit.platform.support.config.interfaces.ConfigStorageInterface` in
-`mconfigcore`, `mconfigsourcejar` and `mconfigsourcefilesystem`.
+mConfig finds its modules with Java's `ServiceLoader`. Since 0.9.0 each mConfig module registers itself in
+one file, `META-INF/services/org.metabit.platform.support.config.interfaces.ConfigModuleInterface`, and
+announces its storages, formats, loggers and other parts there. So every mConfig JAR (`mconfigcore`,
+`mconfigsourcejar`, `mconfigsourcefilesystem`, …) contains a file of that same name.
 
 This happens with every modular library that uses `ServiceLoader`, e.g. SLF4J 2 (its providers),
 Log4j 2, JDBC (drivers) and Jackson (modules). On a regular classpath, with one JAR per library, it
@@ -276,9 +277,6 @@ silently keeps the first file.
 **Spring Boot.** The executable JAR built by the Spring Boot plugins keeps the dependency JARs nested,
 so nothing needs merging.
 
-**`mconfigbasicbinary`** is shaded with merged service files. If you add further mConfig modules (or other
-libraries) and then pack everything into one JAR, the same applies again.
-
 ### What mConfig detects
 
 At `build()`, mConfig checks whether its core module's own registrations are present. If another module's
@@ -287,14 +285,14 @@ file has replaced core's, `build()` fails with a `ConfigException` (reason `JAVA
 ```
 mConfig did not find all of its components, likely due to faulty JAR packaging, which also affects
 other modular libraries. See "Packaging as a single JAR" in .../13_getting_started.md
-  META-INF/services/...ConfigStorageInterface lacks ...DefaultLayerStorage, ...; present: [jar:file:/.../app.jar!/META-INF/services/...]
+  META-INF/services/...ConfigModuleInterface lacks ...CoreModule, ...; present: [jar:file:/.../app.jar!/META-INF/services/...]
 ```
 
-It names each service file that lacks core's registrations, and where the file that survived comes from.
+It names the registrations that are missing, and where the file that survived comes from. Besides core, it lists
+mConfig's own modules whose classes are in the JAR but whose registration is not.
 
-The check is deliberately limited to what it can tell for certain, so it gives no false alarms. When core's
-file is the one that survived, the other modules' registrations are lost without the check noticing; the same
-holds for third-party modules. Which file survives depends on dependency order and can change with a version
+The check is deliberately limited to what it can tell for certain, so it gives no false alarms. Third-party
+modules whose registration was lost go unnoticed. Which file survives depends on dependency order and can change with a version
 update. So fix the packaging, rather than relying on the check, and **test the packaged artifact**: an integration
 test that starts the single JAR and reads a value from your bundled defaults catches all of these cases, for
 other libraries as well.

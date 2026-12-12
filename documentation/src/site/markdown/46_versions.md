@@ -1,5 +1,89 @@
 # 4.5 Versions
 
+## Release plan (as of 2026-12-06)
+
+This is a plan, not a promise; the CHANGELOG lists what each release actually contains.
+
+**Compatibility.** Before 1.0, incompatible changes come with a new minor version. The incompatible changes of the
+0.9 line are collected in **0.9.0**. Releases 0.9.1 to 0.9.9 add features and fix bugs; code that works with 0.9.0
+keeps working. One exception is announced here in advance: **0.9.10** turns the stricter behaviour that 0.9.x
+introduces as an option into the default, and removes what 0.9.x deprecated.
+
+**API stability** (since 0.9.0). The Javadoc of each package says how far you can rely on it not to change; a type or method that
+differs says so itself:
+
+| Stability        | Promise                                                       | Examples                                                                                                   |
+|------------------|---------------------------------------------------------------|------------------------------------------------------------------------------------------------------------|
+| **stable**       | kept compatible within 0.9.x; frozen at 1.0                   | `org.metabit.platform.support.config` (builder, factory, `Configuration`, `ConfigEntry`)                   |
+| **evolving**     | may change within 0.9.x, with a deprecation first             | the SPI (`config.interfaces`, `config.spi`), schemas (including `impl.format.jsonschema`), the modules' settings and builders, `mconfigmapper`, `mconfigutil` |
+| **experimental** | may change or be removed at any time                          | ZooKeeper storage, `ConfigCursor`                                                                          |
+| **internal**     | exported for mConfig's own modules only; not for applications | every `impl` package except `impl.format.jsonschema`, `config.source.core`                                 |
+
+Since 0.9.0, `mconfigcore` no longer exports its internal packages to other JPMS modules; two modules
+(`mconfigformatjsonwithjackson`, `mconfigsourcefilesystem`) still export one `impl` package each. On the class path
+that can't be enforced; there the Javadoc marker is the warning. A `@Stability` annotation is planned for a later 0.9.x.
+
+0.9.1
+change detection fixed where several `Configuration` instances watch one source (known issue since 0.8.17);
+module settings handled the same way in every module; internal consolidation.
+
+0.9.2
+context facts: what mConfig finds out about its environment (host, zone, role).
+diagnostics: all entries for a key in priority order, where a write would go, fragments in location URIs; a
+warning when a secret from a secret store is overridden by another storage in the same scope.
+
+0.9.3
+multi-step bootstrap: a storage may take its own settings from another remote storage (for example a Vault token from
+a credential store, a ZooKeeper address from Vault), in a checked order.
+
+0.9.4
+run time: credential renewal and re-authentication, changes passed along the bootstrap chain, background retry of
+unavailable sources.
+
+0.9.5
+secrets, entry flags and POLICY: `READ_ONLY` / `WRITE_ONLY` enforced, secret sources failing closed, checks on POLICY
+locations, as options (default in 0.9.10). Secret values wiped on close in all layers.
+
+0.9.6
+schema format: specified, with an `EDITION` marker, aligned with JSON Schema; allowlist for schema sources;
+the CLI commands `validate` and `propose-schema` complete.
+
+0.9.7
+new sources: command-line arguments (picocli), `.env` files; framework bridges; PKCS#11;
+Kubernetes RBAC role generator.
+
+0.9.8, 0.9.9
+reserved for additions as they become ready, such as the first secrets providers (OS credential stores) and
+encrypted values.
+
+0.9.10
+the stricter options from 0.9.x become the default; items deprecated in 0.9.x are removed. Then: preparation for the
+1.0 API freeze.
+
+## Released versions
+
+0.9.0
+collects the incompatible changes of the 0.9 line, once, with a [migration guide](48_migrating_to_0_9.md).
+fixes since 0.8.17: environment-variable overrides take effect (a factory built the normal way ignored them); INI and
+YAML read and written as UTF-8; a malformed INI line rejects the file; Linux reads `/etc/<app>/` again.
+values that fail schema validation are reported (WARNING and event) instead of being dropped silently, and no longer
+show up as "missing"; optional fail-fast, per schema entry or globally; validation of all entries at start-up.
+a schema using entry flags that mConfig does not enforce is refused; schema files carry an `EDITION`.
+configuration and schema files are read with a size limit (16 MiB, lower it anywhere, raise it in code only).
+incompatible: `ConfigLocation` becomes read-only and `ConfigSource` is removed; core's internal packages no longer
+exported (module authors use the public `config.spi` package); new module SPI (one module descriptor per module,
+storage providers and instances, secrets SPI), per-kind service files no longer read; deprecated settings removed;
+`mconfigloggingslf4j` under the common groupId `org.metabit.platform.support.config`.
+Secrets providers get their own small interface (`ConfigSecretsProvider` / `ConfigSecretsInstance`), replacing
+`ConfigSecretsProviderInterface` and `addSecretsProvider()`. Within a scope, storages rank by storage category: secret
+stores above deployment sources (environment variables, Kubernetes ConfigMaps), these above local files;
+`mconfig modules` shows modules and the order in effect. A format or storage that can't be loaded (e.g. on too old a
+Java) is left out with a WARNING instead of stopping the factory.
+new module `mconfigsourcemountedsecrets`: secret directories, one file per key, values secret by source; Kubernetes
+Secret volumes read this way. Kubernetes volume mounts rank at SESSION scope, with the environment variables.
+Code that only uses `ConfigFactoryBuilder`, `ConfigFactory`, `Configuration` and `ConfigEntry` needs no changes beyond
+renamed settings. API stability marked in the Javadoc. Known issue: change detection (fixed in 0.9.1).
+
 0.8.17
 first public release since 0.8.13; includes the internal steps 0.8.14 to 0.8.16, which were not published on their own.
 new on Maven Central: Kubernetes storage modules (API and Fabric8).

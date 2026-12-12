@@ -6,7 +6,7 @@
     <parent>
         <groupId>org.metabit.platform.support.config</groupId>
         <artifactId>mconfig</artifactId>
-        <version>0.8.17</version>
+        <version>0.9.0</version>
     </parent>
 
     <artifactId>mconfigformatini</artifactId>
@@ -32,4 +32,23 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     </properties>
 
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <executions>
+                    <!-- the charset tests again, with a platform charset other than UTF-8 (MLIB-138, CodeQL) -->
+                    <execution>
+                        <id>non-utf8-default-charset</id>
+                        <goals><goal>test</goal></goals>
+                        <configuration>
+                            <includes><include>**/*CharsetTest.java</include></includes>
+                            <argLine>-Dnet.bytebuddy.experimental=true -Dfile.encoding=ISO-8859-1</argLine>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
 </project>

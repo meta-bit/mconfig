@@ -4,7 +4,7 @@
     <parent>
         <groupId>org.metabit.testing.platform.support.config.test</groupId>
         <artifactId>integrationtests</artifactId>
-        <version>0.8.17</version>
+        <version>0.9.0</version>
     </parent>
     <artifactId>integrationtestkubernetes</artifactId>
     <name>integrationtestKubernetes</name>
@@ -85,7 +85,6 @@
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
-            <version>5.8.1</version>
             <scope>test</scope>
         </dependency>
     </dependencies>
@@ -94,7 +93,6 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
-                <version>3.2.5</version>
             </plugin>
         </plugins>
     </build>

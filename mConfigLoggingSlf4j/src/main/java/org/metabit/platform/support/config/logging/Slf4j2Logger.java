@@ -1,6 +1,6 @@
 package org.metabit.platform.support.config.logging;
 
-import org.metabit.platform.support.config.impl.ConfigFactorySettings;
+import org.metabit.platform.support.config.interfaces.FactorySettings;
 import org.metabit.platform.support.config.interfaces.ConfigLoggingInterface;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,7 +34,7 @@ public class Slf4j2Logger implements ConfigLoggingInterface
         }
 
     @Override
-    public boolean init(final ConfigFactorySettings settings)
+    public boolean init(final FactorySettings settings)
         {
         logger = LoggerFactory.getLogger("mConfig");
         // marker = MarkerFactory.getMarker("CONFIG"); // or CONFIGURATION -- keep marker NULL until we figure out the best use for it.

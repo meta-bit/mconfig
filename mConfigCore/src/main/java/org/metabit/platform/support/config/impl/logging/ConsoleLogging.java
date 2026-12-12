@@ -1,6 +1,6 @@
 package org.metabit.platform.support.config.impl.logging;
 
-import org.metabit.platform.support.config.impl.ConfigFactorySettings;
+import org.metabit.platform.support.config.interfaces.FactorySettings;
 import org.metabit.platform.support.config.interfaces.ConfigLoggingInterface;
 
 import java.io.PrintStream;
@@ -51,7 +51,7 @@ public class ConsoleLogging implements ConfigLoggingInterface
         }
 
     @Override
-    public boolean init(ConfigFactorySettings settings)
+    public boolean init(FactorySettings settings)
         {
         return true;
         }

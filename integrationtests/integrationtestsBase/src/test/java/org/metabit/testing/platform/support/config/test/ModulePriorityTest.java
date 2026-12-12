@@ -2,6 +2,7 @@ package org.metabit.testing.platform.support.config.test;
 
 import org.junit.jupiter.api.Test;
 import org.metabit.platform.support.config.*;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -38,7 +39,7 @@ public class ModulePriorityTest
     {
         List<String> actualOrder = searchList.stream()
                 .filter(loc -> loc.getScope() == scope)
-                .map(loc -> loc.getStorage().getStorageID())
+                .map(loc -> ((ConfigStorageLocation) loc).getStorage().getProviderID())
                 .filter(expectedOrder::contains)
                 .collect(Collectors.toList());
 

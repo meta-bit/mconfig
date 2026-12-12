@@ -1,5 +1,6 @@
 package org.metabit.platform.support.config.schema.impl.ext;
 
+import org.metabit.platform.support.config.interfaces.ConfigFactoryContext;
 import org.metabit.platform.support.config.schema.ConfigSchema;
 import org.metabit.platform.support.config.schema.ConfigSchemaEntry;
 
@@ -22,7 +23,7 @@ public class DefaultConfigSchemaFactory implements ConfigSchemaFactory
         }
 
     @Override
-    public Map<String, ConfigSchema> createSchemasFromJSON(String json, org.metabit.platform.support.config.impl.ConfigFactoryInstanceContext ctx) throws ConfigCheckedException
+    public Map<String, ConfigSchema> createSchemasFromJSON(String json, ConfigFactoryContext ctx) throws ConfigCheckedException
         {
         return ConfigSchemaImpl.fromJSON(json, ctx);
         }

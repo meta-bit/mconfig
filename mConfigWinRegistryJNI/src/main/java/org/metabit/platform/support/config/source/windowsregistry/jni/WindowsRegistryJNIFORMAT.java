@@ -1,7 +1,7 @@
 package org.metabit.platform.support.config.source.windowsregistry.jni;
 
 import org.metabit.platform.support.config.ConfigEntryType;
-import org.metabit.platform.support.config.impl.ConfigFactorySettings;
+import org.metabit.platform.support.config.interfaces.FactorySettings;
 import org.metabit.platform.support.config.interfaces.ConfigFormatInterface;
 import org.metabit.platform.support.config.interfaces.ConfigLoggingInterface;
 
@@ -23,7 +23,7 @@ public class WindowsRegistryJNIFORMAT implements ConfigFormatInterface
         }
 
     @Override
-    public boolean testComponent(ConfigFactorySettings configFactorySettings, ConfigLoggingInterface logger)
+    public boolean testComponent(FactorySettings configFactorySettings, ConfigLoggingInterface logger)
         {
         return true;
         }

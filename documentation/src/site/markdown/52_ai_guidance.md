@@ -82,8 +82,8 @@ Related docs:
   Do not parse values manually.
 - Schema defaults apply automatically: a missing key with a `DEFAULT` in the schema returns it.
   Set `EXCEPTION_ON_MISSING_ENTRY=false` only if keys with neither value nor default should return
-  `null` instead of throwing. Do not generate `DEFAULT_ON_MISSING_ENTRY`: it is deprecated and has
-  no effect.
+  `null` instead of throwing. Do not generate `DEFAULT_ON_MISSING_ENTRY`: it never had an effect
+  and is removed since 0.9.0.
 
 Related docs:
 - [2.5 config features](25_config_features.md)
@@ -115,8 +115,8 @@ Related docs:
   `MCONFIG_RUNTIME_TEST_MODE=true` when `ALLOW_MCONFIG_RUNTIME_SETTINGS` is on.
   A component may also set its own test mode in its self-configuration file
   `src/test/resources/.config/<company>/<app>/mconfig.properties` (`TEST_MODE=true`);
-  never put that into `src/main/resources`. The global `.config/metabit/mConfig/mconfig.properties`
-  is deprecated and cannot set it (see [who may set a feature](25_config_features.md#who-may-set-a-feature)).
+  never put that into `src/main/resources`. The former global `.config/metabit/mConfig/mconfig.properties`
+  is not read since 0.9.0 (see [who may set a feature](25_config_features.md#who-may-set-a-feature)).
 - Do not generate POLICY-scope locations (`POLICY:` directory prefixes, POLICY sources):
   outside test mode they fail unless the application sets `ALLOW_APPLICATION_POLICY_LOCATIONS`.
 - Test Mode bypasses OS paths and prefers test resources such as
@@ -142,16 +142,22 @@ Related docs:
 
 mConfig has storage modules for cloud-native and secret configuration. They are opt-in: neither
 `mConfigBasic` nor `mConfigStandard` includes them. They are storage modules, not secrets providers
-(`addSecretsProvider()`); mConfig ships no secrets provider in this version yet. Check for 0.9.x versions regarding secrets providers.
+(`ConfigSecretsProvider` / `ConfigSecretsInstance`, added with `addSource(SourceSpec…)`; needs `mconfigsecrets`); mConfig ships no secrets provider. Do not generate `addSecretsProvider()` or `SECRETS_PROVIDER_*` settings: they are removed in 0.9.0.
 
-- **Vault (`mConfigSourceVault`)**: sources default to the `CLOUD` scope; `withScope(...)` on the builder places them elsewhere.
-- **AWS Secrets Manager (`mConfigSourceAwsSecretsManager`)**: same; `CLOUD` by default.
-- **Kubernetes (`mConfigSourceKubernetes`, `mConfigSourceKubernetesFabric8`)**: ConfigMaps and Secrets; the mounted directories go into the `CLUSTER` scope.
+- **Vault (`mConfigSourceVault`)**: sources default to the `CLOUD` scope; `scope(...)` on the builder (`VaultSource.at(…).scope(…)`) places them elsewhere.
+- **AWS Secrets Manager (`mConfigSourceAwsSecretsManager`)**: same; `CLOUD` by default, `AwsSource.scope(...)` to change it.
+- **Kubernetes (`mConfigSourceKubernetes`, `mConfigSourceKubernetesFabric8`)**: ConfigMaps and Secrets through the API; since 0.9.0 the mounted volumes (`/etc/config`, `/etc/secrets` by default) go into the `SESSION` scope, like environment variables (storages from `mConfigSourceMountedSecrets`, which the Kubernetes modules bring along).
 
 An additional source registered at `POLICY` scope fails in productive mode unless `ALLOW_APPLICATION_POLICY_LOCATIONS` is set in code.
 
 Before concluding that a source is missing or unsupported, check for these `mConfigSource*` modules.
 
+Their connection settings (Vault `address`, AWS `region`, Kubernetes `apiEndpoint`) go into the module's
+**bootstrap configuration**, an ordinary configuration of the application (`vault.properties`, `aws.properties`,
+`kubernetes.properties` in the application's `.config/<company>/<app>/` or host/user directories). Do not generate
+them into `mconfig.properties`: that file holds mConfig settings (upper-case feature names) only.
+
 Related docs:
+- [1.6 Configuring mConfig and its modules](16_configuring_mconfig.md)
 - [3.5 Handling Secrets](35_handling_secrets.md)
 - [26 Security Model (Secrets Concept)](26_secrets_concept.md)

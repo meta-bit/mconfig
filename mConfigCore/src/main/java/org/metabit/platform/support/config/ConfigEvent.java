@@ -14,6 +14,9 @@ import java.util.Map;
  * but not debug output for programmers either (which would go to logging).
  * These events are something in between which you may want to evaluate
  * from caller code under some circumstances and communicate accordingly.
+ * <p>
+ * API stability: <b>evolving</b>. May change within 0.9.x, with a deprecation first (new kinds and fields are
+ * added as events are extended).
  *
  * @version $Id: $Id
  */
@@ -140,6 +143,14 @@ public interface ConfigEvent
         SCHEMA_ERROR,
         DEFAULT_APPLIED,
         DEPRECATED_FIELD,
+        /**
+         * a configured value failed its schema check and was not used. Attributes: {@code reason}, {@code rule},
+         * {@code usedInstead} ({@code LOWER_LAYER}, {@code DEFAULT}, {@code NONE}), {@code usedInsteadLocation},
+         * {@code onInvalid}, and {@code value} ({@code [REDACTED]} for confidential entries).
+         * Recorded at every {@code EVENTS_DETAIL_LEVEL} except OFF.
+         * @since 0.9.0
+         */
+        VALUE_REJECTED,
 
         // MERGE
         OVERRIDE_APPLIED,
@@ -174,6 +185,11 @@ public interface ConfigEvent
         ADJUST_SCOPE,
         RENAME_EXTENSION,
         RETRY_LATER,
+        /**
+         * correct a configured value so that it meets its schema.
+         * @since 0.9.0
+         */
+        FIX_VALUE,
         REPORT_BUG
     }
 }

@@ -76,7 +76,7 @@ public interface ConfigEntry
     /**
      * <p>getValueAsBytes.</p>
      *
-     * @return an array of {@link byte} objects
+     * @return the value as a {@code byte[]}
      * @throws org.metabit.platform.support.config.ConfigCheckedException if any.
      */
     byte[]          getValueAsBytes()       throws ConfigCheckedException;
@@ -84,7 +84,7 @@ public interface ConfigEntry
      * <p>getValueAsChars.</p>
      * The value's bytes are decoded as UTF-8; malformed sequences become U+FFFD.
      *
-     * @return an array of {@link char} objects
+     * @return the value as a {@code char[]}, decoded as UTF-8
      * @throws org.metabit.platform.support.config.ConfigCheckedException if any.
      */
     default char[]  getValueAsChars()       throws ConfigCheckedException
@@ -213,6 +213,20 @@ public interface ConfigEntry
      * @return true if it is a secret, false otherwise.
      */
     default boolean isSecret() { return false; }
+
+    /**
+     * outcome of the schema check of this entry.
+     * <p>
+     * Entries returned by the normal getters have passed the check (or have no schema) and answer
+     * {@link org.metabit.platform.support.config.schema.ValidationResult#VALID}. Entries in
+     * {@link Configuration#getEntryTrace(String)} may also be rejected ones; they answer the failing result
+     * (reason and rule).
+     *
+     * @return the validation result; never null
+     * @since 0.9.0
+     */
+    default org.metabit.platform.support.config.schema.ValidationResult getValidationResult()
+        { return org.metabit.platform.support.config.schema.ValidationResult.VALID; }
 
     /**
      * the

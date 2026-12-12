@@ -74,9 +74,11 @@ public enum ConfigFeature implements ConfigFeatureInterface
     TESTMODE_DIRECTORIES,
 
     /**
-     * a string-to-string map for additional test parameters.
+     * environment variables for test mode: a map from variable name to value, set with
+     * {@link ConfigFactoryBuilder#setTestEnvironment(Map)}. In test mode, the environment-variable source reads
+     * these on top of the real environment; outside test mode they are ignored. Code only.
      */
-    TESTMODE_PARAMETERS,
+    TEST_ENVIRONMENT,
 
 
     /**
@@ -155,6 +157,10 @@ public enum ConfigFeature implements ConfigFeatureInterface
      * when reading config *files*, this list is the order in which formats are tested for availability.
      * The entries are expected to match the value returned from ConfigFileFormatInterface.getFormatID().
      * <p>
+     * Known issue (0.9.0, MLIB-182, to be resolved before 1.0): every listed format whose extension matches reads the
+     * file and adds a layer of its own, and within one directory a format later in the list ranks higher. The intention
+     * is that earlier entries take precedence, and that only one format reads a file.
+     * <p>
      * Planned: instead of names, it's also possible to give the fully qualified class names.
      */
     FILE_FORMAT_READING_PRIORITIES,
@@ -182,6 +188,12 @@ public enum ConfigFeature implements ConfigFeatureInterface
     /**
      * Defines the order in which config storages (FILE, JAR, registry, etc.) are initialized.
      * This re-orders the ConfigLocation entries in the ConfigSearchList within each scope.
+     * An earlier entry wins within a scope; an entry covers the storage ID itself and IDs it prefixes up to
+     * a "-" or "." ("RAM" covers "RAM-SESSION").
+     * <p>
+     * Since 0.9.0, if not set, storages rank by their storage category, then storage ID; the default value is that
+     * order for mConfig's own storages. If set, it wins: it may name only some storages, the others follow in
+     * category order.
      * Value type: List of Strings.
      */
     STORAGE_TYPE_PRIORITIES,
@@ -259,8 +271,8 @@ public enum ConfigFeature implements ConfigFeatureInterface
      * If false, local filesystem schemas are ignored, locking the application to its bundled schema.
      * default: true
      *
-     * @deprecated to be replaced in 0.9.0 by an allowlist of schema sources. It still works in 0.8.x;
-     * keep using it until the replacement is available.
+     * @deprecated to be replaced in 0.9.6 by an allowlist of schema sources, and removed in 0.9.10.
+     * It still works; keep using it until the replacement is available.
      */
     @Deprecated
     ALLOW_LOCAL_SCHEMA_OVERRIDE,
@@ -333,17 +345,19 @@ public enum ConfigFeature implements ConfigFeatureInterface
      */
     EXCEPTION_ON_MISSING_ENTRY,  // Boolean, default: true. instead of returning NULL, throw an exception.
     /**
-     * if a missing entry is encountered and no exception is thrown (see EXCEPTION_ON_MISSING_ENTRY), this
-     * flag tells us whether to return a null handle, or the hard-coded default fallback values.
-     * true: use hard-coded defaults, false: return null
-     * default: false
-     *
-     * @deprecated never evaluated; setting it has no effect. Schema {@code DEFAULT} values apply anyway: a missing
-     * entry with a schema default returns the default, one without a default throws (or returns null with
-     * {@link #EXCEPTION_ON_MISSING_ENTRY} set to false). To be removed in 0.9.0.
+     * what happens when a configured value fails its schema check, for schema entries that do not set
+     * {@code ON_INVALID} themselves.
+     * <ul>
+     * <li>false: the value is ignored as if not set (FALLBACK); a lower-precedence location or the schema
+     *     {@code DEFAULT} applies.</li>
+     * <li>true: reading the key throws {@code ConfigException} with reason {@code INVALID_VALUE} at once (FAIL);
+     *     neither lower locations nor the {@code DEFAULT} are used.</li>
+     * </ul>
+     * Either way the rejected value is reported once, as a WARNING and a {@link ConfigEvent.Kind#VALUE_REJECTED} event.
+     * default: false.
+     * @since 0.9.0
      */
-    @Deprecated
-    DEFAULT_ON_MISSING_ENTRY,
+    EXCEPTION_ON_INVALID_ENTRY,
     /**
      * When for a given configuration name/path no configuration can be found at all,
      * the default behaviour is to return an empty Configuration.
@@ -432,19 +446,6 @@ public enum ConfigFeature implements ConfigFeatureInterface
      */
     LENIENT_BOOLEAN_CONVERSION,
     /**
-     * ID of the secrets provider to be used for secret configuration entries.
-     */
-    SECRETS_PROVIDER_ID,
-    /**
-     * Configuration map for the secrets provider.
-     */
-    SECRETS_PROVIDER_CONFIG,
-    /**
-     * List of additional secrets providers to be activated.
-     * Each entry is a map containing "id", "provider", "config" (optional), and "scope" (optional).
-     */
-    ADDITIONAL_SECRETS_PROVIDERS,
-    /**
      * whether to read comments from configuration files.
      * default: false.
      * Note: mConfig does not guarantee that all comments will be read.
@@ -501,6 +502,18 @@ public enum ConfigFeature implements ConfigFeatureInterface
     DEFAULT_TEXTFILE_CHARSET,
 
     /**
+     * the largest configuration or schema file read from the filesystem, in bytes. Default 16 MiB.
+     * <p>
+     * A larger file is refused as a whole, with a WARNING and an event; no partial layer. The bound is enforced while
+     * reading, so a file that grows, or a link to an endless device, cannot exceed it. Runtime settings and the
+     * component file may lower it; only code may raise it ({@link SettingOverride#USE_MINIMUM}). JAR resources are
+     * not limited (they ship with the program).
+     *
+     * @since 0.9.0
+     */
+    FILE_MAX_SIZE,
+
+    /**
      * Operating System we're running on. Detected automatically.
      */
     CURRENT_PLATFORM_OS,
@@ -508,11 +521,7 @@ public enum ConfigFeature implements ConfigFeatureInterface
      * the hostname of the context the program runs in (hardware, container, ...).
      * Detected automatically when first read; null if it cannot be determined. Never fails the factory start.
      */
-    HOSTNAME,
-    /**
-     * list of module IDs or file paths to add to the module loading.
-     */
-    ADDITIONAL_MODULE_PATHS;
+    HOSTNAME;
 
 
     // -------------------------------------------------------------------------
@@ -529,9 +538,9 @@ public enum ConfigFeature implements ConfigFeatureInterface
         TEST_MODE.valueType = ValueType.BOOLEAN;
         TEST_MODE.defaultValue = Boolean.FALSE;
 
-        TESTMODE_PARAMETERS.valueType = ValueType.SPECIAL_CLASS; // Map <String, String>
-        TESTMODE_PARAMETERS.classType = Map.class;
-        TESTMODE_PARAMETERS.defaultValue = null;
+        TEST_ENVIRONMENT.valueType = ValueType.SPECIAL_CLASS; // Map <String, String>
+        TEST_ENVIRONMENT.classType = Map.class;
+        TEST_ENVIRONMENT.defaultValue = null;
 
         TESTMODE_DIRECTORIES.valueType = ValueType.STRINGLIST; // EnumMap<Scope,List<String>>
         TESTMODE_DIRECTORIES.defaultValue = List.of(); // List.of(); in JDK9+
@@ -569,6 +578,9 @@ public enum ConfigFeature implements ConfigFeatureInterface
 
         EXCEPTION_ON_MISSING_ENTRY.valueType = ValueType.BOOLEAN;
         EXCEPTION_ON_MISSING_ENTRY.defaultValue = Boolean.TRUE;
+
+        EXCEPTION_ON_INVALID_ENTRY.valueType = ValueType.BOOLEAN;
+        EXCEPTION_ON_INVALID_ENTRY.defaultValue = Boolean.FALSE;
 
         EXCEPTION_WHEN_CONFIGURATION_NOT_FOUND.valueType = ValueType.BOOLEAN;
         EXCEPTION_WHEN_CONFIGURATION_NOT_FOUND.defaultValue = Boolean.FALSE;
@@ -608,9 +620,6 @@ public enum ConfigFeature implements ConfigFeatureInterface
         ALLOW_LOCAL_SCHEMA_OVERRIDE.valueType = ValueType.BOOLEAN;
         ALLOW_LOCAL_SCHEMA_OVERRIDE.defaultValue = Boolean.TRUE;
 
-        DEFAULT_ON_MISSING_ENTRY.valueType = ValueType.BOOLEAN;
-        DEFAULT_ON_MISSING_ENTRY.defaultValue = Boolean.FALSE;
-
         UPDATE_CHECK_FREQUENCY_MS.valueType = ValueType.NUMBER;
         UPDATE_CHECK_FREQUENCY_MS.defaultValue = 2000;
 
@@ -635,7 +644,21 @@ public enum ConfigFeature implements ConfigFeatureInterface
         FILE_FORMAT_WRITING_ALLOW_ALL_FORMATS.defaultValue = Boolean.TRUE;
 
         STORAGE_TYPE_PRIORITIES.valueType = ValueType.STRINGLIST;
-        STORAGE_TYPE_PRIORITIES.defaultValue = new ArrayList<String>(Arrays.asList("RAM", "secrets", "vault", "aws-secrets", "files", "registry", "registryjni", "zookeeper", "JAR"));
+        // the category order of mConfig's own storages (MLIB-169), by category, then storage ID; checked by
+        // StorageOrderTest. IN_MEMORY: RAM; SECRET_STORE_LOCAL: kubernetes-secret-mounts; SECRET_STORE_SHARED:
+        // aws-secrets, vault; DEPLOYMENT: envvar, kubernetes...; LOCAL: files, registry, registryjni; SHARED: zookeeper;
+        // BUNDLED: JAR. (Secrets providers rank by the category their module declares, like storages.)
+        // Within SESSION, envvar ranks above kubernetes-mounts on purpose (MLIB-180 decision 4): ConfigMap volumes are
+        // the pod's structured baseline, single env entries are how operators override one key (Deployment patch,
+        // `kubectl set env`, CI/CD), as in other systems. Both are DEPLOYMENT, so the storage-ID tie-break decides;
+        // MountedVolumesRankTest pins the result. Secret volumes rank above both (their own category).
+        STORAGE_TYPE_PRIORITIES.defaultValue = new ArrayList<String>(Arrays.asList("RAM",
+                "kubernetes-secret-mounts",
+                "aws-secrets", "vault",
+                "envvar", "kubernetes", "kubernetes-fabric8", "kubernetes-mounts",
+                "files", "registry", "registryjni",
+                "zookeeper",
+                "JAR"));
         STORAGE_TYPE_ALLOW_ALL_STORAGES.valueType = ValueType.BOOLEAN;
         STORAGE_TYPE_ALLOW_ALL_STORAGES.defaultValue = Boolean.TRUE;
 
@@ -664,13 +687,6 @@ public enum ConfigFeature implements ConfigFeatureInterface
 
         LOGGING_REDIRECT_TARGET.valueType = ValueType.STRING;
         DISABLED_MODULE_IDS.valueType = ValueType.STRINGLIST;
-        ADDITIONAL_MODULE_PATHS.valueType = ValueType.STRINGLIST;
-
-        SECRETS_PROVIDER_ID.valueType = ValueType.STRING;
-        SECRETS_PROVIDER_CONFIG.valueType = ValueType.SPECIAL_CLASS;
-        SECRETS_PROVIDER_CONFIG.classType = Map.class;
-        ADDITIONAL_SECRETS_PROVIDERS.valueType = ValueType.SPECIAL_CLASS;
-        ADDITIONAL_SECRETS_PROVIDERS.classType = List.class;
 
         COMMENTS_READING.valueType = ValueType.BOOLEAN;
         COMMENTS_READING.defaultValue = Boolean.FALSE;
@@ -696,11 +712,16 @@ public enum ConfigFeature implements ConfigFeatureInterface
         LENIENT_BOOLEAN_CONVERSION.valueType = ValueType.BOOLEAN;
         LENIENT_BOOLEAN_CONVERSION.defaultValue = Boolean.FALSE;
 
+        FILE_MAX_SIZE.valueType = ValueType.NUMBER;
+        FILE_MAX_SIZE.defaultValue = 16*1024*1024;
+        // a limit against outside data: files and environment may tighten it, only code may loosen it (MLIB-181)
+        FILE_MAX_SIZE.settingOverride = SettingOverride.USE_MINIMUM;
+
         // security-relevant features: who may set them (see SettingLevel)
         ALLOW_MCONFIG_RUNTIME_SETTINGS.settingLevel = SettingLevel.CODE_ONLY;     // the delegation itself
         ENABLE_SELF_CONFIGURATION.settingLevel = SettingLevel.CODE_ONLY;          // would be circular
         ALLOW_APPLICATION_POLICY_LOCATIONS.settingLevel = SettingLevel.CODE_ONLY;
-        ADDITIONAL_MODULE_PATHS.settingLevel = SettingLevel.CODE_ONLY;            // loads code
+        TEST_ENVIRONMENT.settingLevel = SettingLevel.CODE_ONLY;                   // a map; set by setTestEnvironment()
         // each component is responsible for its own test mode; the main application can lock all down with forbidTestMode().
         // Code wins over files, so a file cannot undo a lockdown set in code.
         TEST_MODE.settingLevel = SettingLevel.COMPONENT;
@@ -712,6 +733,8 @@ public enum ConfigFeature implements ConfigFeatureInterface
         LOG_PARSE_ERROR_DETAILS.settingLevel = SettingLevel.CODE_ONLY;
         // how a component reads its own files; not the global file, which would change it for every component.
         LENIENT_BOOLEAN_CONVERSION.settingLevel = SettingLevel.COMPONENT;
+        // how strictly a component treats its own invalid values; not the global file (MLIB-172 D6).
+        EXCEPTION_ON_INVALID_ENTRY.settingLevel = SettingLevel.COMPONENT;
 
         for (ConfigFeature f : values())
             {
@@ -723,7 +746,8 @@ public enum ConfigFeature implements ConfigFeatureInterface
     @SuppressWarnings("rawtypes")
     private Class     classType; // outside valueType; specific to SPECIAL_CLASS
     private Object    defaultValue; // if set, must be of correct type.
-    private SettingLevel settingLevel = SettingLevel.ANY;
+    private SettingLevel settingLevel = SettingLevel.COMPONENT;
+    private SettingOverride settingOverride = SettingOverride.REPLACE;
 
     /**
      * {@inheritDoc}
@@ -732,6 +756,15 @@ public enum ConfigFeature implements ConfigFeatureInterface
     public SettingLevel getSettingLevel()
     {
         return settingLevel;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public SettingOverride getSettingOverride()
+    {
+        return settingOverride;
     }
 
     /**
@@ -850,19 +883,18 @@ public enum ConfigFeature implements ConfigFeatureInterface
      * <li>Component file: {@code .config/<company>/<application>/mconfig.properties} on the classpath.
      *     It applies only to factories created for that company and application, so each component
      *     configures only itself (see {@link #ENABLE_SELF_CONFIGURATION}).</li>
-     * <li>Global file (deprecated): {@code .config/metabit/mConfig/mconfig.properties}. It applies to every
-     *     factory in the process and cannot be attributed to a component; it will be removed before 0.9.0.</li>
      * </ul>
      * A channel that is not allowed to set a feature ignores the value and logs a warning.
+     * <p>
+     * Since 0.9.0 the former global file {@code .config/metabit/mConfig/mconfig.properties} is no longer read (it
+     * applied to every factory in the process); the level {@code ANY}, which allowed it, is removed.
      */
     public enum SettingLevel
         {
         /** only code may set the feature. */
         CODE_ONLY,
-        /** code, runtime settings (delegated), or the component's own file; not the global file. */
-        COMPONENT,
-        /** any channel, including the deprecated global file. */
-        ANY;
+        /** code, runtime settings (delegated), or the component's own file. The default. */
+        COMPONENT;
 
         /**
          * @return true if runtime settings (delegated by the application) may set the feature.
@@ -873,11 +905,35 @@ public enum ConfigFeature implements ConfigFeatureInterface
          * @return true if the component's own {@code mconfig.properties} may set the feature.
          */
         public boolean allowsComponentFile() { return this != CODE_ONLY; }
+        }
 
-        /**
-         * @return true if the deprecated global {@code mconfig.properties} may set the feature.
-         */
-        public boolean allowsGlobalFile() { return this == ANY; }
+    /**
+     * how a value from outside code (runtime settings, component file) counts against the value set in code, or
+     * the default if code set none.
+     * <p>
+     * {@link SettingLevel} says <em>who</em> may set a feature; the override says <em>which way</em> a value from
+     * outside code may move it. Settings that protect against outside data use it so that someone who controls only
+     * environment variables or files can make them stricter, but only code can loosen them. A value moving the
+     * other way is ignored with a WARNING. Numbers compare by value, Booleans as {@code false < true}.
+     *
+     * @since 0.9.0
+     */
+    public enum SettingOverride
+        {
+        /** no constraint: the channel's usual rules apply (runtime settings override code, files fill gaps). */
+        REPLACE,
+        /** a value from outside code is taken only if it is not above the current one; e.g. a size limit, or a
+         *  Boolean that loosens security when true. */
+        USE_MINIMUM,
+        /** a value from outside code is taken only if it is not below the current one; e.g. a Boolean that makes
+         *  behaviour stricter when true. */
+        USE_MAXIMUM;
+
+        /** @return true if the rule can be used with features of the given value type */
+        boolean appliesTo(ValueType valueType)
+            {
+            return (this == REPLACE) || (valueType == ValueType.NUMBER) || (valueType == ValueType.BOOLEAN);
+            }
         }
 
 }

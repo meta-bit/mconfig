@@ -1,6 +1,6 @@
 package org.metabit.platform.support.config.source.windowsregistry.jni;
 
-import org.metabit.platform.support.config.impl.logging.LogSafe;
+import org.metabit.platform.support.config.spi.LogSafe;
 
 /**
  * Native interface for Windows Registry using JNI.

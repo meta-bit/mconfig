@@ -1,88 +1,59 @@
 package org.metabit.platform.support.config;
 
-import org.metabit.platform.support.config.interfaces.ConfigStorageInterface;
-
 import java.net.URI;
-import java.nio.file.Path;
 
 /**
- * <p>ConfigLocation interface</p>
- * Where is a configuration located? What do we know about that location?
- * NB: ConfigLocation is supposed to be a leaf, not a branch.
- * related class: ConfigSource is a ConfigLocation that has been instantiated,
- * so there is a layer to it.
+ * Where a configuration is located: read-only view for applications.
+ * <p>
+ * Handed to update listeners, returned by {@link ConfigEntry#getLocation()} and the search-list and source-location
+ * queries. It tells where data comes from (scope, location string, URI), deliberately also for secret entries, so
+ * data stays traceable; it does not give access to the storage.
+ * <p>
+ * Storages and formats work with the SPI subtype
+ * {@link org.metabit.platform.support.config.interfaces.ConfigStorageLocation}.
+ * <p>
+ * Two locations compare equal only if they come from the same implementation and have the same storage and handle;
+ * scope is not part of equality.
  *
  * @version $Id: $Id
  */
 public interface ConfigLocation
 {
     /**
-     * <p>toString.</p>
+     * Human-readable form of the location; same as {@link #toLocationString()}.
      *
-     * @return a {@link java.lang.String} object
+     * @return the location as a string
      */
     String toString();
+
     /**
-     * <p>toLocationString.</p>
+     * Location as a string, of the form {@code config:[SCOPE]:storage-name:/handle}.
      *
-     * @return a {@link java.lang.String} object
+     * @return the location as a string
      */
     String toLocationString();
+
     /**
-     * <p>getURI.</p>
+     * URI of a key at this location.
      *
-     * @param key a {@link java.lang.String} object
-     * @param optionalFragment a {@link java.lang.String} object
-     * @return a {@link java.net.URI} object
+     * @param key              the key to get the URI for
+     * @param optionalFragment fragment to append; null for none
+     * @return the URI
      */
     URI getURI(final String key, final String optionalFragment);
 
     /**
-     * <p>getScope.</p>
+     * Scope this location belongs to.
      *
-     * @return a {@link org.metabit.platform.support.config.ConfigScope} object
+     * @return the scope
      */
     ConfigScope getScope();
+
     /**
-     * <p>isWriteable.</p>
+     * Whether writing to this location may work.
      *
-     * @return a boolean
+     * @return false if the location is known to be read-only; true otherwise ("not known to be read-only").
      */
     boolean isWriteable();
-
-    //---- "private" internal interface ----
-    // @TODO we may want to split this later back into two classes,
-    // making the "internal" interface a ConfigSource again.
-    // (internal extends external one, is not exported, different package.
-    /**
-     * get Storage this location is associated with (accessed through which)
-     *
-     * @return a {@link org.metabit.platform.support.config.interfaces.ConfigStorageInterface} object
-     */
-    ConfigStorageInterface getStorage();
-    /**
-     * internal handle for use within the specific ConfigStorage.
-     * <em>private</em> method
-     * @return a {@link java.lang.Object} object; each ConfigStorage knows its own type for this.
-     */
-    Object getStorageInstanceHandle(); // specific to the storage
-
-    /* tried to put the ConfigLayerInterface instance handle here; as of now, it is part of the ConfigEntry itself.
-    //
-       the issue is this:
-       the *location*, as in ConfigLocation, is where we will go looking.
-       some bits of it are uncertain.
-       once we actually go looking and instantiate things, *then* we get the actual layer instance, and know
-       which format is used.
-     */
-
-    /**
-     * derive a new ConfigLocation given to the current one.
-     *
-     * @param file file Path to apply relative to
-     * @return derived ConfigLocation, or null if not applicable/possible
-     */
-    ConfigLocation derive(final Path file);
-
 }
 //___EOF___

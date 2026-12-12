@@ -22,15 +22,11 @@ import com.bettercloud.vault.VaultException;
 import com.bettercloud.vault.response.AuthResponse;
 import com.bettercloud.vault.response.LogicalResponse;
 import org.metabit.platform.support.config.*;
-import org.metabit.platform.support.config.impl.BlobConfiguration;
-import org.metabit.platform.support.config.impl.ConfigFactoryInstanceContext;
-import org.metabit.platform.support.config.impl.ConfigFactorySettings;
-import org.metabit.platform.support.config.impl.EventRecorder;
-import org.metabit.platform.support.config.impl.LayeredConfiguration;
-import org.metabit.platform.support.config.impl.entry.BasicSecretValue;
-import org.metabit.platform.support.config.impl.entry.ConfigEntryMetadata;
-import org.metabit.platform.support.config.impl.logging.LogSafe;
-import org.metabit.platform.support.config.impl.secrets.SecretConfigEntryLeaf;
+import org.metabit.platform.support.config.spi.EventRecorder;
+import org.metabit.platform.support.config.spi.BasicSecretValue;
+import org.metabit.platform.support.config.spi.ConfigEntryMetadata;
+import org.metabit.platform.support.config.spi.LogSafe;
+import org.metabit.platform.support.config.spi.SecretConfigEntryLeaf;
 import org.metabit.platform.support.config.interfaces.*;
 import org.metabit.platform.support.config.schema.ConfigSchema;
 
@@ -42,16 +38,23 @@ import java.nio.file.Paths;
 import java.util.*;
 
 /**
- * Implementation of Vault storage for mConfig.
+ * one HashiCorp Vault server, as a storage instance. The default instance is configured by the bootstrap
+ * configuration ({@code vault.properties}); one created for a {@link VaultSource} takes its parameters from there,
+ * key by key, and the rest from the bootstrap configuration.
  */
-public final class VaultConfigStorage implements ConfigStorageInterface
+public final class VaultConfigStorage implements ConfigStorageInstance
 {
+    /** the storage ID */
+    public static final String STORAGE_ID = "vault";
+    // instance parameters: the bootstrap-configuration keys a VaultSource may set
+    static final String     P_ADDRESS    = "address";
+    static final String     P_TOKEN      = "token";
+    static final String     P_ENGINE     = "engine";
+    static final String     P_KV_VERSION = "kvVersion";
     public static final int HTTP_OK        = 200;
     static final int        HTTP_FORBIDDEN = 403;
     static final int        HTTP_NOT_FOUND = 404;
-    static final String DEFAULT_SA_TOKEN_PATH            = "/var/run/secrets/kubernetes.io/serviceaccount/token";
     static final String DEFAULT_KUBERNETES_MOUNT         = "kubernetes";
-    static final String KUBERNETES_SA_TOKEN_PATH_FEATURE = "KUBERNETES_SA_TOKEN_PATH";
     // login and the swap of client and config are guarded by authLock; reads use the current client without locking.
     // Change checks run on another thread than the application's reads, so both may hit an expired token at once.
     private final    Object                 authLock = new Object();
@@ -60,44 +63,65 @@ public final class VaultConfigStorage implements ConfigStorageInterface
     private EnvironmentLoader      environmentLoader;
     private boolean                allowInsecureTransport = false;
     private ConfigLoggingInterface         logger;
-    private ConfigFactoryInstanceContext   ctx;
+    private ConfigFactoryContext           ctx;
     private String                 enginePath;
     private int                    kvVersion;
     private long                   lastCheck    = 0;
     private long                   pollInterval;
     private volatile boolean       initialized  = false;
-    private String                 addressOverride;
-    private String                 tokenOverride;
+    private final String              instanceID;
+    private final Map<String, Object> parameters; // from the spec; the factory erases its credentials at close
+    // a token read from the bootstrap configuration; this instance's own copy, erased at close()
+    private SecretValue            bootstrapToken;
     // Kubernetes login settings, kept for the re-login; resolved once in postInit()
     private Path                   kubernetesTokenPath;
     private String                 kubernetesRole;
     private String                 kubernetesMount;
     private boolean                kubernetesAuth = false;
 
-    @Override
-    public String getStorageName()
+    /** the default instance: everything from the bootstrap configuration. */
+    VaultConfigStorage()
         {
-        return "HashiCorp Vault";
+        this(STORAGE_ID, Collections.emptyMap());
+        }
+
+    /**
+     * @param instanceID an ID for diagnostics
+     * @param parameters instance parameters (checked by {@link VaultStorageProvider}); they win over the bootstrap
+     *                   configuration key by key
+     */
+    VaultConfigStorage(String instanceID, Map<String, Object> parameters)
+        {
+        this.instanceID = instanceID;
+        this.parameters = parameters;
         }
 
     @Override
-    public String getStorageID()
+    public String getProviderID()
         {
-        return "vault";
+        return STORAGE_ID;
         }
 
     @Override
-    public boolean test(ConfigFactorySettings settings, ConfigLoggingInterface logger)
+    public String getInstanceID()
         {
-        if (settings.getBoolean(ConfigFeature.TEST_MODE) && !settings.getBoolean(VaultFeatures.BYPASS_TEST))
-            {
-            return false;
-            }
-        return true;
+        return instanceID;
+        }
+
+    /**
+     * the provider's test(): not in test mode, unless {@code VAULT_BYPASS_TEST} is set.
+     *
+     * @param settings the factory's settings
+     * @param logger   unused
+     * @return true if Vault may be used
+     */
+    public static boolean runsHere(FactorySettings settings, ConfigLoggingInterface logger)
+        {
+        return !Boolean.TRUE.equals(settings.getBoolean(ConfigFeature.TEST_MODE)) || Boolean.TRUE.equals(settings.getBoolean(VaultFeatures.BYPASS_TEST));
         }
 
     @Override
-    public boolean init(ConfigFactoryInstanceContext ctx)
+    public boolean init(ConfigFactoryContext ctx)
         {
         this.logger = ctx.getLogger();
         this.ctx = ctx;
@@ -116,7 +140,7 @@ public final class VaultConfigStorage implements ConfigStorageInterface
             {
             // The module stays inactive unless a Vault address was configured explicitly.
             // There is no default address: credentials must only go to an endpoint the operator chose.
-            address = (addressOverride != null) ? addressOverride : optString(cfg, "address");
+            address = (parameters.get(P_ADDRESS) != null) ? (String) parameters.get(P_ADDRESS) : optString(cfg, P_ADDRESS);
             if (address == null || address.trim().isEmpty())
                 {
                 if (logger != null)
@@ -125,20 +149,21 @@ public final class VaultConfigStorage implements ConfigStorageInterface
                     }
                 return;
                 }
-            this.allowInsecureTransport = Boolean.TRUE.equals(optBoolean(cfg, "auth.allowInsecureTransport"));
+            this.allowInsecureTransport = Boolean.TRUE.equals(optBoolean(cfg, "auth/allowInsecureTransport"));
             this.environmentLoader = new AllowlistEnvironmentLoader(allowInsecureTransport);
 
-            this.enginePath = cfg.getString("engine");
-            this.kvVersion = cfg.getInteger("kvVersion");
-            this.pollInterval = cfg.getLong("pollInterval");
+            this.enginePath = (parameters.get(P_ENGINE) != null) ? (String) parameters.get(P_ENGINE) : cfg.getString(P_ENGINE);
+            this.kvVersion = (parameters.get(P_KV_VERSION) != null) ? ((Number) parameters.get(P_KV_VERSION)).intValue() : cfg.getInteger(P_KV_VERSION);
+            this.pollInterval = cfg.getLong("pollIntervalMs");
 
-            this.kubernetesTokenPath = Paths.get(resolveTokenPath(cfg));
-            this.kubernetesRole = optString(cfg, "auth.kubernetes.role");
+            String tokenPath = resolveTokenPath(cfg);
+            this.kubernetesTokenPath = (tokenPath != null) ? Paths.get(tokenPath) : null; // null: no Kubernetes login
+            this.kubernetesRole = optString(cfg, "auth/kubernetes/role");
             if (kubernetesRole == null || kubernetesRole.trim().isEmpty())
                 {
                 kubernetesRole = ctx.getSettings().getString(ConfigFeature.APPLICATION_NAME);
                 }
-            this.kubernetesMount = optString(cfg, "auth.kubernetes.mount");
+            this.kubernetesMount = optString(cfg, "auth/kubernetes/mount");
             if (kubernetesMount == null || kubernetesMount.trim().isEmpty())
                 {
                 kubernetesMount = DEFAULT_KUBERNETES_MOUNT;
@@ -154,43 +179,56 @@ public final class VaultConfigStorage implements ConfigStorageInterface
         catch (Exception e)
             {
             EventRecorder.recordSourceUnavailable(ctx, null, "VAULT_INIT_FAILED",
-                    "Vault storage failed to initialize ("+LogSafe.text(address)+"): "+LogSafe.text(e.getMessage()));
+                    "Vault storage failed to initialize ("+LogSafe.text(address)+"): "
+                    +((e instanceof ConfigException) ? LogSafe.text(e.getMessage()) : describeReadFailure(e))); // mConfig's own message names the setting; the driver's may quote a response
             }
         }
 
     /**
-     * an explicitly configured token (builder {@code withToken}, or {@code token} in the bootstrap configuration)
+     * an explicitly configured token ({@link VaultSource#token}, or {@code token} in the bootstrap configuration)
      * is used as given; the Kubernetes login is only the automatic choice when no token is configured.
      */
     private void authenticate(Configuration cfg) throws VaultException
         {
-        // 1. Explicit token
-        // Security note (low):
-        // The token should ideally be a secret, not an immutable String.
-        // But the Vault Java client (bettercloud.vault.VaultConfig) only accepts a plain String for .token().
-        // Even if we retrieved a SecretValue, we would have to call .asString() for passing.
-        // So getString() is used here to avoid unnecessary wrapping.
-        String token = (tokenOverride != null) ? tokenOverride : optString(cfg, "token");
+        // 1. Explicit token. Held as a SecretValue; the driver takes a String, made only at the call (newVaultConfig).
+        SecretValue token = (SecretValue) parameters.get(P_TOKEN);
+        if (token == null)
+            {
+            this.bootstrapToken = optSecret(cfg, P_TOKEN);
+            token = bootstrapToken;
+            }
         if (token != null)
             {
             if (!isSecureTransport(vaultConfig.getAddress()) && logger != null)
                 {
                 logger.warn("Vault: the configured token is sent over an unencrypted connection to "+LogSafe.text(vaultConfig.getAddress()));
                 }
-            setClient(newVaultConfig(vaultConfig.getAddress(), token));
+            try
+                {
+                setClient(newVaultConfigWithToken(vaultConfig.getAddress(), token));
+                }
+            finally
+                {
+                // a static token is used once (no re-login with it); the own copy goes right away
+                if (bootstrapToken != null)
+                    {
+                    bootstrapToken.erase();
+                    bootstrapToken = null;
+                    }
+                }
             return;
             }
 
         // 2. Kubernetes Auth (auto-detected by the ServiceAccount token file)
         // Without either, the driver falls back to the VAULT_TOKEN environment variable (see AllowlistEnvironmentLoader).
-        if (Files.isRegularFile(kubernetesTokenPath))
+        if ((kubernetesTokenPath != null) && Files.isRegularFile(kubernetesTokenPath))
             {
             if (!isSecureTransport(vaultConfig.getAddress()) && !allowInsecureTransport)
                 {
                 if (logger != null)
                     {
                     logger.info("Vault: Kubernetes login skipped, the address is not https ("+LogSafe.text(vaultConfig.getAddress())+"). "
-                            +"Expected when using a local Vault Agent; otherwise set auth.allowInsecureTransport=true (development only).");
+                            +"Expected when using a local Vault Agent; otherwise set auth/allowInsecureTransport=true (development only).");
                     }
                 }
             else
@@ -228,7 +266,7 @@ public final class VaultConfigStorage implements ConfigStorageInterface
             {
             if (logger != null)
                 {
-                logger.warn("Vault: Kubernetes login failed (mount: "+LogSafe.text(kubernetesMount)+", role: "+LogSafe.text(kubernetesRole)+"): "+LogSafe.text(e.getMessage()));
+                logger.warn("Vault: Kubernetes login failed (mount: "+LogSafe.text(kubernetesMount)+", role: "+LogSafe.text(kubernetesRole)+"): "+describeReadFailure(e));
                 }
             return false;
             }
@@ -287,27 +325,22 @@ public final class VaultConfigStorage implements ConfigStorageInterface
         }
 
     /**
-     * token path: {@code auth.kubernetes.tokenPath}, else an explicitly set {@code KUBERNETES_SA_TOKEN_PATH}
-     * (shared with the Kubernetes modules), else the standard ServiceAccount token path.
+     * token path: {@code auth/kubernetes/tokenPath}; its default, the standard ServiceAccount token path, comes from the
+     * module's schema; without it there is no Kubernetes login. Like Vault Agent and Spring Cloud Vault, the Vault login has its own setting and does not take
+     * the Kubernetes modules' token path: the recommended token for Vault is a projected one with a Vault audience.
      */
     private String resolveTokenPath(Configuration cfg)
         {
-        String path = optString(cfg, "auth.kubernetes.tokenPath");
-        if (path != null && !path.trim().isEmpty())
+        String path = optString(cfg, "auth/kubernetes/tokenPath");
+        if (path == null || path.trim().isEmpty())
             {
-            return path.trim();
+            // only without the module's schema (SCHEMA_ERROR), or with an application schema lacking the key: a static
+            // token still works, only the Kubernetes login is not possible
+            if (logger != null)
+                { logger.warn("Vault: auth/kubernetes/tokenPath is not set (is the module's schema missing or replaced?); no Kubernetes login."); }
+            return null;
             }
-        ConfigFeatureInterface k8sTokenPath = ConfigFeatureRegistry.get(KUBERNETES_SA_TOKEN_PATH_FEATURE);
-        ConfigFactorySettings settings = ctx.getSettings();
-        if (k8sTokenPath != null && settings.isSet(k8sTokenPath))
-            {
-            String fromFeature = settings.getString(k8sTokenPath);
-            if (fromFeature != null && !fromFeature.trim().isEmpty())
-                {
-                return fromFeature.trim();
-                }
-            }
-        return DEFAULT_SA_TOKEN_PATH;
+        return path.trim();
         }
 
     private VaultConfig newVaultConfig(String address, String token) throws VaultException
@@ -326,6 +359,20 @@ public final class VaultConfigStorage implements ConfigStorageInterface
         return config.build();
         }
 
+    /* the driver takes the token as a String only; it is made here, at the call, and nowhere else */
+    private VaultConfig newVaultConfigWithToken(String address, SecretValue token) throws VaultException
+        {
+        char[] chars = token.getChars();
+        try
+            {
+            return newVaultConfig(address, new String(chars));
+            }
+        finally
+            {
+            Arrays.fill(chars, '\0');
+            }
+        }
+
     static boolean isSecureTransport(String address)
         {
         return address != null && address.trim().toLowerCase(Locale.ROOT).startsWith("https://");
@@ -336,6 +383,40 @@ public final class VaultConfigStorage implements ConfigStorageInterface
         try
             {
             return cfg.getString(key);
+            }
+        catch (ConfigException e) // missing entry, with EXCEPTION_ON_MISSING_ENTRY
+            {
+            return null;
+            }
+        }
+
+    /**
+     * a secret from the bootstrap configuration, as this instance's own copy (the caller erases it).
+     * The module's schema marks {@code token} SECRET; should that schema not apply, the plain entry is taken.
+     */
+    private static SecretValue optSecret(Configuration cfg, String key)
+        {
+        try
+            {
+            SecretValue found = cfg.getSecret(key);
+            if (found != null)
+                {
+                return new BasicSecretValue(found.getValue(), found.getType()); // a copy: the original may belong to a layer
+                }
+            String plain = cfg.getString(key);
+            if (plain == null)
+                {
+                return null;
+                }
+            byte[] bytes = plain.getBytes(StandardCharsets.UTF_8);
+            try
+                {
+                return new BasicSecretValue(bytes, SecretType.PLAIN_TEXT);
+                }
+            finally
+                {
+                Arrays.fill(bytes, (byte) 0); // the constructor copied it
+                }
             }
         catch (ConfigException e) // missing entry, with EXCEPTION_ON_MISSING_ENTRY
             {
@@ -361,7 +442,7 @@ public final class VaultConfigStorage implements ConfigStorageInterface
      * The driver consults the environment in {@code VaultConfig.build()} and {@code SslConfig.build()}.
      * Allowed: {@code VAULT_TOKEN} (environment only; the driver's fallback to the file {@code ~/.vault-token} is not used),
      * {@code VAULT_SSL_CERT}, {@code VAULT_OPEN_TIMEOUT}, {@code VAULT_READ_TIMEOUT}.
-     * {@code VAULT_SSL_VERIFY} only with {@code auth.allowInsecureTransport}, since {@code false} disables TLS verification.
+     * {@code VAULT_SSL_VERIFY} only with {@code auth/allowInsecureTransport}, since {@code false} disables TLS verification.
      * {@code VAULT_ADDR} is not taken from here: the address is configured through mConfig.
      */
     static final class AllowlistEnvironmentLoader extends EnvironmentLoader
@@ -401,13 +482,13 @@ public final class VaultConfigStorage implements ConfigStorageInterface
     }
 
     @Override
-    public void updateConfigurationLayers(String name, ConfigLocation location, LayeredConfigurationInterface layered)
+    public void updateConfigurationLayers(String name, ConfigStorageLocation location, LayeredConfigurationInterface layered)
         {
-        if (!initialized)
+        if (!initialized || (location.getStorage() != this))
             {
             return;
             }
-        Object handle = location.getStorageInstanceHandle();
+        Object handle = location.getHandle();
         if (!(handle instanceof String))
             {
             EventRecorder.recordSourceUnavailable(ctx, location, "VAULT_READ_FAILED",
@@ -420,6 +501,10 @@ public final class VaultConfigStorage implements ConfigStorageInterface
         try
             {
             Vault client = this.vault;
+            if (client == null) // closed meanwhile
+                {
+                return;
+                }
             LogicalResponse response = client.logical().read(fullPath);
             int status = response.getRestResponse().getStatus();
             if (status == HTTP_FORBIDDEN && kubernetesAuth)
@@ -432,7 +517,12 @@ public final class VaultConfigStorage implements ConfigStorageInterface
                 else if (reLogin(client))
                     {
                     // token expired or revoked: one fresh login, one retry
-                    response = this.vault.logical().read(fullPath);
+                    Vault renewed = this.vault;
+                    if (renewed == null) // closed meanwhile
+                        {
+                        return;
+                        }
+                    response = renewed.logical().read(fullPath);
                     status = response.getRestResponse().getStatus();
                     }
                 }
@@ -515,18 +605,13 @@ public final class VaultConfigStorage implements ConfigStorageInterface
         }
 
     @Override
-    public ConfigLayerInterface createConfigurationLayer(String configName, ConfigLocation location, ConfigSchema configSchema, LayeredConfiguration layeredConfiguration)
+    public ConfigLayerInterface createConfigurationLayer(String configName, ConfigStorageLocation location, ConfigSchema configSchema, LayeredConfigurationInterface layeredConfiguration)
         {
         return null;
         }
 
     @Override
-    public void updateBlobConfigurations(String sanitizedConfigName, ConfigLocation location, BlobConfiguration blobConfig)
-        {
-        }
-
-    @Override
-    public Set<ConfigDiscoveryInfo> listAvailableConfigurations(ConfigLocation location)
+    public Set<ConfigDiscoveryInfo> listAvailableConfigurations(ConfigStorageLocation location)
         {
         return Collections.emptySet();
         }
@@ -538,32 +623,29 @@ public final class VaultConfigStorage implements ConfigStorageInterface
         }
 
     @Override
-    public URI getURIforConfigLocation(ConfigLocation loc, String k, String f)
+    public URI getURIforConfigLocation(ConfigStorageLocation loc, String k, String f)
         {
         return URI.create("vault://" + loc.toLocationString() + "/" + k);
         }
 
+    /**
+     * stops reading and erases the token this instance read from its bootstrap configuration. A token from the
+     * spec is erased by the factory, with the spec. The driver's copy (a String) can't be wiped; it is dropped.
+     */
     @Override
-    public void exit()
+    public void close()
         {
-        }
-
-    /* a source built with VaultConfigSource.builder() brings its own instance (own address, token) */
-    @Override
-    @SuppressWarnings("removal") // stopgap until MLIB-155
-    public boolean isInitializedWhenAddedAsSource()
-        {
-        return true;
-        }
-
-    public void setAddressOverride(String addressOverride)
-        {
-        this.addressOverride = addressOverride;
-        }
-
-    public void setTokenOverride(String tokenOverride)
-        {
-        this.tokenOverride = tokenOverride;
+        synchronized (authLock)
+            {
+            initialized = false;
+            vault = null;
+            vaultConfig = null;
+            if (bootstrapToken != null)
+                {
+                bootstrapToken.erase();
+                bootstrapToken = null;
+                }
+            }
         }
 
     // for tests
@@ -580,10 +662,10 @@ public final class VaultConfigStorage implements ConfigStorageInterface
 
     private static class VaultConfigLayer implements ConfigLayerInterface
     {
-        private final ConfigLocation                location;
+        private final ConfigStorageLocation                location;
         private final Map<String, byte[]>           data;
 
-        public VaultConfigLayer(ConfigLocation location, Map<String, byte[]> data)
+        public VaultConfigLayer(ConfigStorageLocation location, Map<String, byte[]> data)
             {
             this.location = location;
             this.data = data != null ? new HashMap<>(data) : Collections.emptyMap();
@@ -599,7 +681,7 @@ public final class VaultConfigStorage implements ConfigStorageInterface
                 }
 
             SecretValue secretValue = new BasicSecretValue(value, SecretType.PLAIN_TEXT);
-            return new SecretConfigEntryLeaf(hierarchicalKey, secretValue, new ConfigEntryMetadata(getSource()));
+            return new SecretConfigEntryLeaf(hierarchicalKey, secretValue, ConfigEntryMetadata.ofLayer(this));
             }
 
         @Override
@@ -646,13 +728,9 @@ public final class VaultConfigStorage implements ConfigStorageInterface
             }
 
         @Override
-        public ConfigSource getSource()
+        public ConfigStorageLocation getLocation()
             {
-            if (location instanceof ConfigSource)
-                {
-                return (ConfigSource) location;
-                }
-            return null;
+            return location;
             }
 
         @Override

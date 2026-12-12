@@ -1,7 +1,6 @@
-module metabit.mconfig.winregistry.jni
+module metabit.mconfig.source.winregistry.jni
     {
     requires metabit.mconfig.core;
     exports org.metabit.platform.support.config.source.windowsregistry.jni;
-    uses org.metabit.platform.support.config.interfaces.ConfigStorageInterface;
-    provides org.metabit.platform.support.config.interfaces.ConfigStorageInterface with org.metabit.platform.support.config.source.windowsregistry.jni.WindowsRegistryJNISource;
+    provides org.metabit.platform.support.config.interfaces.ConfigModuleInterface with org.metabit.platform.support.config.source.windowsregistry.jni.WinRegistryJNIModule;
     }

@@ -22,15 +22,11 @@ import software.amazon.awssdk.services.secretsmanager.model.GetSecretValueReques
 import software.amazon.awssdk.services.secretsmanager.model.GetSecretValueResponse;
 import software.amazon.awssdk.services.secretsmanager.model.ResourceNotFoundException;
 import org.metabit.platform.support.config.*;
-import org.metabit.platform.support.config.impl.BlobConfiguration;
-import org.metabit.platform.support.config.impl.ConfigFactoryInstanceContext;
-import org.metabit.platform.support.config.impl.ConfigFactorySettings;
-import org.metabit.platform.support.config.impl.EventRecorder;
-import org.metabit.platform.support.config.impl.LayeredConfiguration;
-import org.metabit.platform.support.config.impl.entry.BasicSecretValue;
-import org.metabit.platform.support.config.impl.entry.ConfigEntryMetadata;
-import org.metabit.platform.support.config.impl.logging.LogSafe;
-import org.metabit.platform.support.config.impl.secrets.SecretConfigEntryLeaf;
+import org.metabit.platform.support.config.spi.EventRecorder;
+import org.metabit.platform.support.config.spi.BasicSecretValue;
+import org.metabit.platform.support.config.spi.ConfigEntryMetadata;
+import org.metabit.platform.support.config.spi.LogSafe;
+import org.metabit.platform.support.config.spi.SecretConfigEntryLeaf;
 import org.metabit.platform.support.config.interfaces.*;
 import org.metabit.platform.support.config.schema.ConfigSchema;
 
@@ -39,42 +35,67 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 /**
- * AWS Secrets Manager implementation for mConfig.
+ * one AWS Secrets Manager client, as a storage instance. The default instance takes its region from the bootstrap
+ * configuration ({@code aws.properties}) or the SDK's default chain; one created for an {@link AwsSource} with a
+ * region uses that. Credentials always come from the SDK's default chain; mConfig handles none.
  */
-public final class AwsSecretsManagerConfigStorage implements ConfigStorageInterface
+public final class AwsSecretsManagerConfigStorage implements ConfigStorageInstance
 {
-    private SecretsManagerClient           client;
+    /** the storage ID */
+    public static final String STORAGE_ID = "aws-secrets";
+    // instance parameter: the bootstrap-configuration key an AwsSource may set
+    static final String P_REGION = "region";
+    private volatile SecretsManagerClient  client;
     private ConfigLoggingInterface         logger;
-    private ConfigFactoryInstanceContext   ctx;
+    private ConfigFactoryContext           ctx;
     private long                   lastCheck    = 0;
     private long                   pollInterval;
-    private boolean                initialized  = false;
-    private String                 regionOverride;
+    private volatile boolean       initialized  = false;
+    private final String           instanceID;
+    private final String           region; // from the spec; null: from the bootstrap configuration
 
-    @Override
-    public String getStorageName()
+    /** the default instance: everything from the bootstrap configuration. */
+    AwsSecretsManagerConfigStorage()
         {
-        return "AWS Secrets Manager";
+        this(STORAGE_ID, null);
+        }
+
+    /**
+     * @param instanceID an ID for diagnostics
+     * @param region     the region from the spec; null to take it from the bootstrap configuration
+     */
+    AwsSecretsManagerConfigStorage(String instanceID, String region)
+        {
+        this.instanceID = instanceID;
+        this.region = region;
         }
 
     @Override
-    public String getStorageID()
+    public String getProviderID()
         {
-        return "aws-secrets";
+        return STORAGE_ID;
         }
 
     @Override
-    public boolean test(ConfigFactorySettings settings, ConfigLoggingInterface logger)
+    public String getInstanceID()
         {
-        if (settings.getBoolean(ConfigFeature.TEST_MODE) && !settings.getBoolean(AwsFeatures.BYPASS_TEST))
-            {
-            return false;
-            }
-        return true;
+        return instanceID;
+        }
+
+    /**
+     * the provider's test(): not in test mode, unless {@code AWS_SECRETS_BYPASS_TEST} is set.
+     *
+     * @param settings the factory's settings
+     * @param logger   unused
+     * @return true if AWS Secrets Manager may be used
+     */
+    public static boolean runsHere(FactorySettings settings, ConfigLoggingInterface logger)
+        {
+        return !Boolean.TRUE.equals(settings.getBoolean(ConfigFeature.TEST_MODE)) || Boolean.TRUE.equals(settings.getBoolean(AwsFeatures.BYPASS_TEST));
         }
 
     @Override
-    public boolean init(ConfigFactoryInstanceContext ctx)
+    public boolean init(ConfigFactoryContext ctx)
         {
         this.logger = ctx.getLogger();
         this.ctx = ctx;
@@ -89,11 +110,12 @@ public final class AwsSecretsManagerConfigStorage implements ConfigStorageInterf
         Configuration cfg = bootstrapCtx.getRestrictedConfig(bootstrapName, EnumSet.of(ConfigScope.PRODUCT, ConfigScope.HOST, ConfigScope.USER, ConfigScope.APPLICATION));
         try
             {
-            String region = (regionOverride != null) ? regionOverride : cfg.getString("region");
-            if (region != null)
+            // optional: without a region, the SDK's default region chain applies (as the schema documents)
+            String effectiveRegion = (region != null) ? region : optString(cfg, P_REGION);
+            if (effectiveRegion != null)
                 {
                 this.client = SecretsManagerClient.builder()
-                        .region(Region.of(region))
+                        .region(Region.of(effectiveRegion))
                         .build();
                 }
             else
@@ -101,7 +123,7 @@ public final class AwsSecretsManagerConfigStorage implements ConfigStorageInterf
                 this.client = SecretsManagerClient.builder().build();
                 }
             
-            this.pollInterval = cfg.getLong("pollInterval");
+            this.pollInterval = cfg.getLong("pollIntervalMs");
             this.initialized = true;
             }
         catch (Exception e)
@@ -112,14 +134,20 @@ public final class AwsSecretsManagerConfigStorage implements ConfigStorageInterf
         }
 
     @Override
-    public void updateConfigurationLayers(String name, ConfigLocation location, LayeredConfigurationInterface layered)
+    public void updateConfigurationLayers(String name, ConfigStorageLocation location, LayeredConfigurationInterface layered)
         {
-        if (!initialized || client == null)
+        SecretsManagerClient client = this.client;
+        if (!initialized || (client == null) || (location.getStorage() != this))
             {
             return;
             }
-
-        String secretId = (String) location.getStorageInstanceHandle();
+        if (!(location.getHandle() instanceof String))
+            {
+            EventRecorder.recordSourceUnavailable(ctx, location, "AWS_SECRETS_READ_FAILED",
+                    "AWS Secrets Manager location without a secret ID: '"+LogSafe.text(location.toLocationString())+"'");
+            return;
+            }
+        String secretId = (String) location.getHandle();
         try
             {
             GetSecretValueRequest request = GetSecretValueRequest.builder()
@@ -194,18 +222,13 @@ public final class AwsSecretsManagerConfigStorage implements ConfigStorageInterf
         }
 
     @Override
-    public ConfigLayerInterface createConfigurationLayer(String configName, ConfigLocation location, ConfigSchema configSchema, LayeredConfiguration layeredConfiguration)
+    public ConfigLayerInterface createConfigurationLayer(String configName, ConfigStorageLocation location, ConfigSchema configSchema, LayeredConfigurationInterface layeredConfiguration)
         {
         return null;
         }
 
     @Override
-    public void updateBlobConfigurations(String sanitizedConfigName, ConfigLocation location, BlobConfiguration blobConfig)
-        {
-        }
-
-    @Override
-    public Set<ConfigDiscoveryInfo> listAvailableConfigurations(ConfigLocation location)
+    public Set<ConfigDiscoveryInfo> listAvailableConfigurations(ConfigStorageLocation location)
         {
         return Collections.emptySet();
         }
@@ -217,31 +240,21 @@ public final class AwsSecretsManagerConfigStorage implements ConfigStorageInterf
         }
 
     @Override
-    public URI getURIforConfigLocation(ConfigLocation loc, String k, String f)
+    public URI getURIforConfigLocation(ConfigStorageLocation loc, String k, String f)
         {
         return URI.create("aws-secrets://" + loc.toLocationString() + "/" + k);
         }
 
     @Override
-    public void exit()
+    public void close()
         {
-        if (client != null)
+        initialized = false;
+        SecretsManagerClient c = this.client;
+        this.client = null;
+        if (c != null)
             {
-            client.close();
+            c.close();
             }
-        }
-
-    /* a source built with AwsSecretsManagerConfigSource.builder() brings its own instance (own region) */
-    @Override
-    @SuppressWarnings("removal") // stopgap until MLIB-155
-    public boolean isInitializedWhenAddedAsSource()
-        {
-        return true;
-        }
-
-    public void setRegionOverride(String regionOverride)
-        {
-        this.regionOverride = regionOverride;
         }
 
     // for tests
@@ -250,14 +263,30 @@ public final class AwsSecretsManagerConfigStorage implements ConfigStorageInterf
         return initialized;
         }
 
+    private static String optString(Configuration cfg, String key)
+        {
+        try
+            {
+            return cfg.getString(key);
+            }
+        catch (ConfigException e) // missing entry, with EXCEPTION_ON_MISSING_ENTRY
+            {
+            return null;
+            }
+        }
+
     private Map<String, byte[]> parseJsonToBytes(String json)
         {
         Map<String, byte[]> data = new HashMap<>();
+        // a nested object or an array makes the secret "not flat"; before 0.9.0 its leaves were flattened into one level,
+        // where same-named leaves overwrote each other (MLIB-160)
+        boolean[] notFlat = {false};
         try
             {
             JsonStreamParser.parseJson(json, new JsonStreamParser.JsonStreamConsumer()
             {
                 private String currentKey;
+                private int depth;
 
                 @Override public void consumeObjectEntryStart(int line, int column, int level, String key) { currentKey = key; }
                 @Override public void consumeObjectEntryEnd(int line, int column, int level) { currentKey = null; }
@@ -270,29 +299,35 @@ public final class AwsSecretsManagerConfigStorage implements ConfigStorageInterf
                 @Override public void consumeNull(int line, int column, int level) { if (currentKey != null) data.put(currentKey, null); }
                 @Override public void consumeNumberBigInteger(int line, int column, int level, java.math.BigInteger bigInteger) { if (currentKey != null) data.put(currentKey, bigInteger.toString().getBytes(StandardCharsets.UTF_8)); }
                 @Override public void consumeNumberBigDecimal(int line, int column, int level, java.math.BigDecimal bigDecimal) { if (currentKey != null) data.put(currentKey, bigDecimal.toString().getBytes(StandardCharsets.UTF_8)); }
-                @Override public void consumeObjectStart(int line, int column, int level) {}
-                @Override public void consumeObjectEnd(int line, int column, int level) {}
-                @Override public void consumeArrayStart(int line, int column, int level) {}
+                @Override public void consumeObjectStart(int line, int column, int level) { if (++depth > 1) notFlat[0] = true; }
+                @Override public void consumeObjectEnd(int line, int column, int level) { depth--; }
+                @Override public void consumeArrayStart(int line, int column, int level) { notFlat[0] = true; }
                 @Override public void consumeArrayEnd(int line, int column, int level) {}
             });
             }
         catch (Exception e)
             {
-            // Fallback to raw bytes if parsing fails or is not a flat object
-            if (data.isEmpty())
+            notFlat[0] = true; // not valid JSON: never keep the keys parsed before the error (before 0.9.0 it did)
+            }
+        if (notFlat[0])
+            {
+            // documented: a secret that is not a flat JSON object is taken whole, under the key "value"
+            for (byte[] buffer : data.values())
                 {
-                data.put("value", json.getBytes(StandardCharsets.UTF_8));
+                if (buffer != null) java.util.Arrays.fill(buffer, (byte) 0);
                 }
+            data.clear();
+            data.put("value", json.getBytes(StandardCharsets.UTF_8));
             }
         return data;
         }
 
     private static class AwsSecretsManagerConfigLayer implements ConfigLayerInterface
     {
-        private final ConfigLocation      location;
+        private final ConfigStorageLocation      location;
         private final Map<String, byte[]> data;
 
-        public AwsSecretsManagerConfigLayer(ConfigLocation location, Map<String, byte[]> data)
+        public AwsSecretsManagerConfigLayer(ConfigStorageLocation location, Map<String, byte[]> data)
             {
             this.location = location;
             this.data = data != null ? new HashMap<>(data) : Collections.emptyMap();
@@ -308,7 +343,7 @@ public final class AwsSecretsManagerConfigStorage implements ConfigStorageInterf
                 }
 
             SecretValue secretValue = new BasicSecretValue(value, SecretType.PLAIN_TEXT);
-            return new SecretConfigEntryLeaf(hierarchicalKey, secretValue, new ConfigEntryMetadata(getSource()));
+            return new SecretConfigEntryLeaf(hierarchicalKey, secretValue, ConfigEntryMetadata.ofLayer(this));
             }
 
         @Override
@@ -355,13 +390,9 @@ public final class AwsSecretsManagerConfigStorage implements ConfigStorageInterf
             }
 
         @Override
-        public ConfigSource getSource()
+        public ConfigStorageLocation getLocation()
             {
-            if (location instanceof ConfigSource)
-                {
-                return (ConfigSource) location;
-                }
-            return null;
+            return location;
             }
 
         @Override

@@ -3,16 +3,18 @@ package org.metabit.platform.support.config.impl.format.yaml.snakeyaml;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.metabit.platform.support.config.*;
-import org.metabit.platform.support.config.impl.ConfigLocationImpl;
 import org.metabit.platform.support.config.interfaces.ConfigLayerInterface;
-import org.metabit.platform.support.config.interfaces.ConfigStorageInterface;
-import org.metabit.platform.support.config.impl.logging.ConsoleLogging;
-import org.metabit.platform.support.config.impl.ConfigFactorySettings;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
+import org.metabit.platform.support.config.interfaces.ConfigStorageInstance;
+import org.metabit.platform.support.config.interfaces.FactorySettings;
+import org.metabit.platform.support.config.spi.ConfigLoggers;
+import org.metabit.platform.support.config.spi.ConfigStorageLocations;
 import org.mockito.Mockito;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -25,9 +27,7 @@ public class YAMLCommentPersistenceTest
     public void testCommentPersistence() throws Exception
     {
         YAMLwithSnakeYAMLFormat format = new YAMLwithSnakeYAMLFormat();
-        ConfigFactorySettings settings = new ConfigFactorySettings();
-        ConsoleLogging logger = new ConsoleLogging("YAMLCommentTest");
-        format.testComponent(settings, logger);
+        format.testComponent(FactorySettings.of(Map.of()), ConfigLoggers.console());
 
         String yaml = "# Top level comment\n" +
                       "foo: bar # Inline comment\n" +
@@ -38,11 +38,13 @@ public class YAMLCommentPersistenceTest
         Path yamlFile = tempDir.resolve("test.yaml");
         Files.write(yamlFile, yaml.getBytes(StandardCharsets.UTF_8));
         
-        ConfigStorageInterface mockStorage = Mockito.mock(ConfigStorageInterface.class);
-        ConfigLocation location = new ConfigLocationImpl(ConfigScope.SESSION, mockStorage, format, yamlFile);
+        ConfigStorageInstance mockStorage = Mockito.mock(ConfigStorageInstance.class);
+        ConfigStorageLocation location = ConfigStorageLocations.of(ConfigScope.SESSION, mockStorage, format, yamlFile);
         
         // Read file
-        ConfigLayerInterface layer = format.readFile(yamlFile.toFile(), location);
+        ConfigLayerInterface layer;
+        try (java.io.InputStream in = Files.newInputStream(yamlFile))
+            { layer = format.readStream(in, location); }
         assertNotNull(layer);
         
         if (layer instanceof YAMLSnakeYAMLConfigLayer) {
@@ -68,7 +70,7 @@ public class YAMLCommentPersistenceTest
         assertTrue(updatedYaml.contains("# Comment before block"), "Should contain comment before block");
 
         // Now modify something and see if comments persist
-        layer.writeEntry(new org.metabit.platform.support.config.impl.entry.GenericConfigEntryLeaf("foo", "updated", ConfigEntryType.STRING, null));
+        layer.writeEntry(new org.metabit.platform.support.config.spi.GenericConfigEntryLeaf("foo", "updated", ConfigEntryType.STRING, null));
         format.writeFile(layer);
 
         String finalYaml = new String(Files.readAllBytes(yamlFile), StandardCharsets.UTF_8);

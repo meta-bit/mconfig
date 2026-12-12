@@ -1,6 +1,7 @@
 package org.metabit.platform.support.config.impl.source.kubernetes.fabric8;
 
 import io.fabric8.kubernetes.api.model.ConfigMap;
+import org.metabit.platform.support.config.source.kubernetes.fabric8.KubernetesFabric8Features;
 import io.fabric8.kubernetes.api.model.Secret;
 import io.fabric8.kubernetes.client.Config;
 import io.fabric8.kubernetes.client.ConfigBuilder;
@@ -10,26 +11,31 @@ import io.fabric8.kubernetes.client.Watch;
 import io.fabric8.kubernetes.client.Watcher;
 import io.fabric8.kubernetes.client.WatcherException;
 import org.metabit.platform.support.config.*;
-import org.metabit.platform.support.config.impl.BlobConfiguration;
-import org.metabit.platform.support.config.impl.ConfigFactoryInstanceContext;
-import org.metabit.platform.support.config.impl.ConfigFactorySettings;
-import org.metabit.platform.support.config.impl.ConfigLocationImpl;
-import org.metabit.platform.support.config.impl.EventRecorder;
-import org.metabit.platform.support.config.impl.logging.LogSafe;
-import org.metabit.platform.support.config.impl.entry.GenericConfigEntryLeaf;
-import org.metabit.platform.support.config.impl.entry.ConfigEntryMetadata;
-import org.metabit.platform.support.config.impl.entry.BasicSecretValue;
-import org.metabit.platform.support.config.impl.secrets.SecretConfigEntryLeaf;
+import org.metabit.platform.support.config.spi.ConfigStorageLocations;
+import org.metabit.platform.support.config.spi.EventRecorder;
+import org.metabit.platform.support.config.spi.LogSafe;
+import org.metabit.platform.support.config.spi.GenericConfigEntryLeaf;
+import org.metabit.platform.support.config.spi.ConfigEntryMetadata;
+import org.metabit.platform.support.config.spi.BasicSecretValue;
+import org.metabit.platform.support.config.spi.SecretConfigEntryLeaf;
 import org.metabit.platform.support.config.interfaces.BootstrapConfigContext;
 import org.metabit.platform.support.config.interfaces.ConfigLayerInterface;
 import org.metabit.platform.support.config.interfaces.ConfigLoggingInterface;
-import org.metabit.platform.support.config.interfaces.ConfigStorageInterface;
+import org.metabit.platform.support.config.interfaces.FactorySettings;
+import org.metabit.platform.support.config.interfaces.ConfigStorageInstance;
+import org.metabit.platform.support.config.interfaces.ConfigFactoryContext;
+import org.metabit.platform.support.config.interfaces.BlobSink;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
 import org.metabit.platform.support.config.interfaces.LayeredConfigurationInterface;
-import org.metabit.platform.support.config.impl.LayeredConfiguration;
 import org.metabit.platform.support.config.interfaces.SecretType;
 import org.metabit.platform.support.config.interfaces.SecretValue;
 import org.metabit.platform.support.config.schema.ConfigSchema;
-import org.metabit.platform.support.config.source.core.InMemoryLayer;
+import org.metabit.platform.support.config.spi.InMemoryLayer;
+import org.metabit.platform.support.config.spi.ParseProblemReporter;
+import org.metabit.platform.support.config.interfaces.ConfigFileFormatInterface;
+import org.metabit.platform.support.config.interfaces.ConfigFormatInterface;
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 
 import java.io.File;
 import java.net.URI;
@@ -44,176 +50,143 @@ import java.util.function.Function;
  * Kubernetes-based configuration storage module for mConfig.
  * Supports both API-based (ConfigMaps/Secrets) and filesystem-based (/etc/config, /etc/secrets) lookups.
  */
-public class KubernetesFabric8ConfigStorage implements ConfigStorageInterface
+public class KubernetesFabric8ConfigStorage implements ConfigStorageInstance
 {
-    private static final String STORAGE_ID = "kubernetes-fabric8";
-    private static final String NAME       = "Kubernetes API ConfigSource (Fabric8)";
+    /** the storage ID. */
+    public static final String STORAGE_ID = "kubernetes-fabric8";
+    /** the storage of the mounted ConfigMap and Secret volumes, contributed by this module (MLIB-169). */
+    static final String MOUNTS_STORAGE_ID = "kubernetes-mounts";
+    /** the storage of the mounted Secret volumes, contributed by this module (MLIB-180). */
+    static final String SECRET_MOUNTS_STORAGE_ID = "kubernetes-secret-mounts";
 
-    private static final String DEFAULT_CONFIG_DIR = "/etc/config";
-    private static final String DEFAULT_SECRETS_DIR = "/etc/secrets";
-    private static final String DEFAULT_SA_TOKEN = "/var/run/secrets/kubernetes.io/serviceaccount/token";
-    private static final String DEFAULT_SA_NAMESPACE = "/var/run/secrets/kubernetes.io/serviceaccount/namespace";
-    private static final String DEFAULT_SA_CA_CERT = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt";
-    private static final String DEFAULT_API_ENDPOINT = "https://kubernetes.default.svc";
 
-    private          ConfigFactoryInstanceContext context;
+    private          ConfigFactoryContext         context;
     private          ConfigLoggingInterface       logger;
     private          KubernetesClient             client;
     private final    Map<String, Watch>           watches = new java.util.concurrent.ConcurrentHashMap<>();
     private volatile boolean                      changed = false;
 
-    // defaults are Standard paths; they can be overridden e.g. for testing
-    private String configDirPath  = DEFAULT_CONFIG_DIR;
-    private String secretsDirPath = DEFAULT_SECRETS_DIR;
-    private String saTokenPath    = DEFAULT_SA_TOKEN;
-    private String saNamespacePath = DEFAULT_SA_NAMESPACE;
-    private String saCaCertPath   = DEFAULT_SA_CA_CERT;
-    private String apiEndpoint    = DEFAULT_API_ENDPOINT;
+    // from the bootstrap configuration (postInit); defaults from the module's schema (MLIB-183)
+    private String saTokenPath;
+    private String saNamespacePath;
+    private String saCaCertPath;
+    private String apiEndpoint;
     private String namespace      = null;
     private boolean allowInsecureTransport = false;
+    private boolean trustAllCertificates   = false; // code only; never from the bootstrap configuration
     private long   maxKeySize     = 1024L*1024L;
 
     @Override
-    public String getStorageName()
-        {
-        return NAME;
-        }
+    public String getProviderID() { return STORAGE_ID; }
 
     @Override
-    public String getStorageID()
-        {
-        return STORAGE_ID;
-        }
+    public String getInstanceID() { return STORAGE_ID; }
 
-    @Override
-    public boolean test(ConfigFactorySettings settings, ConfigLoggingInterface logger)
+    /**
+     * in a pod (the standard ServiceAccount token is present), or with BYPASS_TEST; never in test mode without it. Also the test() of
+     * the mounts storage: mounted volumes are read where the API storage would run, as before 0.9.0.
+     *
+     * @param settings the factory's settings
+     * @param logger   the factory's logger
+     * @return true if Kubernetes storages may run here
+     */
+    public static boolean runsHere(FactorySettings settings, ConfigLoggingInterface logger)
         {
-        if (settings.getBoolean(KubernetesFabric8Features.BYPASS_TEST))
+        if (Boolean.TRUE.equals(settings.getBoolean(KubernetesFabric8Features.BYPASS_TEST)))
             {
             return true;
             }
         // in test mode, no connection to a real cluster unless bypassed (as in mConfigSourceKubernetes)
-        if (settings.getBoolean(ConfigFeature.TEST_MODE))
+        if (Boolean.TRUE.equals(settings.getBoolean(ConfigFeature.TEST_MODE)))
             {
             return false;
             }
 
-        String testSaTokenPath = settings.getString(KubernetesFabric8Features.SA_TOKEN_PATH);
-
-        // Check for common Kubernetes environment indicators
-        File saToken = new File(testSaTokenPath);
-        return saToken.exists();
+        // in a pod: the standard ServiceAccount token. Fixed, since no configuration can be read yet (MLIB-183)
+        return new File(KubernetesFabric8Bootstrap.STANDARD_SA_TOKEN_PATH).exists();
         }
 
     @Override
-    public boolean init(ConfigFactoryInstanceContext context)
+    public boolean init(ConfigFactoryContext context)
         {
         this.context = context;
         this.logger = context.getLogger();
 
         resolveSettingsFromFactorySettings(context.getSettings());
 
-        // Auto-discover Kubernetes-typical filesystem search paths
-        addStandardPaths();
+        // the mounted volumes are read by the kubernetes-fabric8-mounts storage, which finds them itself
+        // (KubernetesFabric8MountPoints)
         return true;
         }
 
-    private void resolveSettingsFromFactorySettings(ConfigFactorySettings settings)
+    /** the module-wide settings; everything else comes from the bootstrap configuration. */
+    private void resolveSettingsFromFactorySettings(FactorySettings settings)
         {
-        Object maxKeySizeObj = settings.get(KubernetesFabric8Features.MAX_KEY_SIZE);
-        if (maxKeySizeObj instanceof Number)
+        // NUMBER features are read through getInteger() (getObject() is for SPECIAL_CLASS features); a size in bytes fits an int
+        Integer maxValueSizeObj = settings.getInteger(KubernetesFabric8Features.MAX_VALUE_SIZE);
+        if (maxValueSizeObj != null)
             {
-            this.maxKeySize = ((Number) maxKeySizeObj).longValue();
+            lowerMaxKeySize(maxValueSizeObj.longValue(), "the settings");
             }
-
-        String configDirPathStr = settings.getString(KubernetesFabric8Features.CONFIG_DIR_PATHS);
-        if (configDirPathStr != null) this.configDirPath = configDirPathStr;
-
-        String secretsDirPathStr = settings.getString(KubernetesFabric8Features.SECRETS_DIR_PATHS);
-        if (secretsDirPathStr != null) this.secretsDirPath = secretsDirPathStr;
-
-        String saTokenPathStr = settings.getString(KubernetesFabric8Features.SA_TOKEN_PATH);
-        if (saTokenPathStr != null) this.saTokenPath = saTokenPathStr;
-
-        String endpoint = settings.getString(KubernetesFabric8Features.API_ENDPOINT);
-        if (endpoint != null) this.apiEndpoint = endpoint.trim(); // the https check and the client see the same value
-
-        String ns = settings.getString(KubernetesFabric8Features.NAMESPACE);
-        if (ns != null && !ns.trim().isEmpty()) this.namespace = ns.trim();
-
-        String saNamespacePathStr = settings.getString(KubernetesFabric8Features.SA_NAMESPACE_PATH);
-        if (saNamespacePathStr != null) this.saNamespacePath = saNamespacePathStr;
-
-        String saCaCertPathStr = settings.getString(KubernetesFabric8Features.SA_CA_CERT_PATH);
-        if (saCaCertPathStr != null) this.saCaCertPath = saCaCertPathStr;
-
-        this.allowInsecureTransport = settings.getBoolean(KubernetesFabric8Features.ALLOW_INSECURE_TRANSPORT);
-        }
-
-    private void resolveSettingsFromConfiguration(Configuration config)
-        {
-        Long maxKeySizeVal = readBootstrapSetting(config, KubernetesFabric8Features.MAX_KEY_SIZE.name(), config::getLong);
-        if (maxKeySizeVal != null) this.maxKeySize = maxKeySizeVal;
-
-        String configDirPathStr = readBootstrapSetting(config, KubernetesFabric8Features.CONFIG_DIR_PATHS.name(), config::getString);
-        if (configDirPathStr != null) this.configDirPath = configDirPathStr;
-
-        String secretsDirPathStr = readBootstrapSetting(config, KubernetesFabric8Features.SECRETS_DIR_PATHS.name(), config::getString);
-        if (secretsDirPathStr != null) this.secretsDirPath = secretsDirPathStr;
-
-        String saTokenPathStr = readBootstrapSetting(config, KubernetesFabric8Features.SA_TOKEN_PATH.name(), config::getString);
-        if (saTokenPathStr != null) this.saTokenPath = saTokenPathStr;
-
-        String endpoint = readBootstrapSetting(config, KubernetesFabric8Features.API_ENDPOINT.name(), config::getString);
-        if (endpoint != null) this.apiEndpoint = endpoint.trim(); // the https check and the client see the same value
-
-        String ns = readBootstrapSetting(config, KubernetesFabric8Features.NAMESPACE.name(), config::getString);
-        if (ns != null && !ns.trim().isEmpty()) this.namespace = ns.trim();
-
-        String saNamespacePathStr = readBootstrapSetting(config, KubernetesFabric8Features.SA_NAMESPACE_PATH.name(), config::getString);
-        if (saNamespacePathStr != null) this.saNamespacePath = saNamespacePathStr;
-
-        String saCaCertPathStr = readBootstrapSetting(config, KubernetesFabric8Features.SA_CA_CERT_PATH.name(), config::getString);
-        if (saCaCertPathStr != null) this.saCaCertPath = saCaCertPathStr;
-
-        Boolean allowInsecure = readBootstrapSetting(config, KubernetesFabric8Features.ALLOW_INSECURE_TRANSPORT.name(), config::getBoolean);
-        if (allowInsecure != null) this.allowInsecureTransport = allowInsecure;
+        this.trustAllCertificates = Boolean.TRUE.equals(settings.getBoolean(KubernetesFabric8Features.TRUST_ALL_CERTIFICATES));
         }
 
     /**
-     * read a single optional bootstrap setting. A missing entry yields null (also with EXCEPTION_ON_MISSING_ENTRY);
-     * an invalid value is logged and ignored, so the previously resolved setting stays in effect.
+     * KUBERNETES_MAX_VALUE_SIZE may only be lowered, from any source, code included (MLIB-180): a value above the
+     * current one (at most the 1 MiB ceiling) is ignored with a WARNING. (The field keeps its old name.)
      */
-    private <T> T readBootstrapSetting(Configuration config, String key, Function<String, T> getter)
+    void lowerMaxKeySize(long requested, String source)
         {
-        try
+        if (requested > this.maxKeySize)
             {
-            return getter.apply(key);
+            if (logger != null)
+                { logger.warn("KubernetesFabric8ConfigStorage: "+KubernetesFabric8Features.MAX_VALUE_SIZE.name()+" = "+requested+" from "+source
+                        +" ignored: it may only lower the limit ("+this.maxKeySize+" bytes)"); }
+            return;
             }
-        catch (ConfigException e)
+        this.maxKeySize = Math.max(0L, requested);
+        }
+
+    long getMaxValueSize() { return maxKeySize; }
+
+    /**
+     * the connection from the bootstrap configuration; defaults from the module's schema (MLIB-183).
+     *
+     * @return false if a needed value is missing (the schema did not load); the storage then stays inactive
+     */
+    private boolean resolveSettingsFromConfiguration(Configuration config, String configName)
+        {
+        String endpoint = KubernetesFabric8Bootstrap.string(config, KubernetesFabric8Bootstrap.API_ENDPOINT, logger);
+        Boolean allowInsecure = KubernetesFabric8Bootstrap.bool(config, KubernetesFabric8Bootstrap.ALLOW_INSECURE, logger);
+        String tokenPath = KubernetesFabric8Bootstrap.string(config, KubernetesFabric8Bootstrap.TOKEN_PATH, logger);
+        String namespacePath = KubernetesFabric8Bootstrap.string(config, KubernetesFabric8Bootstrap.NAMESPACE_PATH, logger);
+        String caCertPath = KubernetesFabric8Bootstrap.string(config, KubernetesFabric8Bootstrap.CA_CERT_PATH, logger);
+        if ((endpoint == null) || (allowInsecure == null) || (tokenPath == null) || (namespacePath == null) || (caCertPath == null))
             {
-            if (e.getReason() != ConfigException.ConfigExceptionReason.NO_MATCHING_ENTRY)
-                { logger.warn("KubernetesFabric8ConfigStorage: ignoring invalid bootstrap setting "+key+": "+LogSafe.text(e.getMessage())); }
-            return null;
+            logger.warn("KubernetesFabric8ConfigStorage inactive: settings missing in the bootstrap configuration '"+LogSafe.text(configName)
+                    +"' (is the module's schema missing? see the SCHEMA_ERROR event)");
+            return false;
             }
+        this.apiEndpoint = endpoint; // trimmed: the https check and the client see the same value
+        this.allowInsecureTransport = allowInsecure;
+        this.saTokenPath = tokenPath;
+        this.saNamespacePath = namespacePath;
+        this.saCaCertPath = caCertPath;
+        String ns = KubernetesFabric8Bootstrap.string(config, KubernetesFabric8Bootstrap.NAMESPACE, logger);
+        this.namespace = ((ns != null) && !ns.isEmpty()) ? ns : null;
+        return true;
         }
 
     @Override
     public void postInit(BootstrapConfigContext bootstrapCtx)
         {
+        // without a bootstrap context (unit tests), the values set beforehand are used
         if (bootstrapCtx != null)
             {
-            // Re-resolve in case more settings were added between init and postInit.
-            // Unlike Vault, AWS and ZooKeeper, which read only the four local scopes, Kubernetes also reads
-            // SESSION and RUNTIME, deliberately: in a pod, the environment is set by the pod spec and the kubelet
-            // (deployment configuration, not foreign input), and RUNTIME carries intentional overrides from code.
-            // Neither scope is served by a source that depends on this storage, so there is no circular read.
-            Configuration k8sConfig = bootstrapCtx.getRestrictedConfig("kubernetes", EnumSet.of(ConfigScope.PRODUCT, ConfigScope.HOST, ConfigScope.USER, ConfigScope.APPLICATION, ConfigScope.SESSION, ConfigScope.RUNTIME));
-            resolveSettingsFromConfiguration(k8sConfig);
+            String configName = context.getSettings().getString(KubernetesFabric8Features.BOOTSTRAP_CONFIG_NAME);
+            if (!resolveSettingsFromConfiguration(KubernetesFabric8Bootstrap.read(bootstrapCtx, context.getSettings()), configName))
+                { return; }
             }
-
-        // and re-add paths if they were not added in init or changed
-        addStandardPaths();
 
         try
             {
@@ -238,19 +211,31 @@ public class KubernetesFabric8ConfigStorage implements ConfigStorageInterface
     Config buildClientConfig()
         {
         ConfigBuilder builder = new ConfigBuilder(Config.empty()).withMasterUrl(apiEndpoint);
-        String ns = (namespace != null) ? namespace : readTrimmedFile(saNamespacePath);
-        if (ns != null && !ns.isEmpty())
+        String ns = namespace;
+        if ((ns != null) && !isValidNamespace(ns))
             {
-            builder.withNamespace(ns);
+            logger.warn("KubernetesFabric8ConfigStorage: ignoring invalid namespace \""+LogSafe.text(ns)+"\" from the bootstrap configuration");
+            ns = null;
             }
-        File caCert = new File(saCaCertPath);
-        if (caCert.isFile())
+        if (ns == null)
+            {
+            ns = readTrimmedFile(saNamespacePath);
+            if ((ns != null) && !ns.isEmpty() && !isValidNamespace(ns))
+                {
+                logger.warn("KubernetesFabric8ConfigStorage: ignoring invalid namespace \""+LogSafe.text(ns)+"\" from "+LogSafe.text(saNamespacePath));
+                ns = null;
+                }
+            }
+        builder.withNamespace(((ns != null) && !ns.isEmpty()) ? ns : FALLBACK_NAMESPACE);
+        File caCert = (saCaCertPath != null) ? new File(saCaCertPath) : null;
+        if ((caCert != null) && caCert.isFile())
             {
             builder.withCaCertFile(caCert.getAbsolutePath());
             }
-        else if (allowInsecureTransport)
+        else if (trustAllCertificates)
             {
-            // for local and mock testing without a CA certificate; only with the explicit opt-in
+            // for mock servers with a self-signed certificate and no CA file; only with the code-only opt-in
+            logger.warn("KubernetesFabric8ConfigStorage: certificate checks are off ("+KubernetesFabric8Features.TRUST_ALL_CERTIFICATES.name()+"); tests only.");
             builder.withTrustCerts(true);
             }
         if (isSecureTransport(apiEndpoint) || allowInsecureTransport)
@@ -261,9 +246,20 @@ public class KubernetesFabric8ConfigStorage implements ConfigStorageInterface
         else
             {
             logger.warn("KubernetesFabric8ConfigStorage: the API endpoint is not https ("+LogSafe.text(apiEndpoint)+"); the ServiceAccount token is not sent. "
-                    +"Set "+KubernetesFabric8Features.ALLOW_INSECURE_TRANSPORT.name()+"=true to allow it (development only).");
+                    +"Set "+KubernetesFabric8Bootstrap.ALLOW_INSECURE+"=true in the bootstrap configuration to allow it (development only).");
             }
         return builder.build();
+        }
+
+    /** namespace when neither the bootstrap configuration nor the ServiceAccount names one, as in the native module. */
+    private static final String FALLBACK_NAMESPACE = "default";
+
+    private static final java.util.regex.Pattern DNS1123_LABEL = java.util.regex.Pattern.compile("[a-z0-9]([-a-z0-9]*[a-z0-9])?");
+
+    /** a namespace is an RFC 1123 label, as in the native module. */
+    static boolean isValidNamespace(String namespace)
+        {
+        return (namespace != null) && (namespace.length() <= 63) && DNS1123_LABEL.matcher(namespace).matches();
         }
 
     static boolean isSecureTransport(String address)
@@ -295,55 +291,16 @@ public class KubernetesFabric8ConfigStorage implements ConfigStorageInterface
         return client;
         }
 
-    /**
-     * Adds standard configuration paths to the search list.
-     * As of now, no hot-reload if these do not exist at startup. For a K8s environment,
-     * these are expected to exist in the container before code inside of it is started.
-     */
-    private final Set<String> addedPaths = new HashSet<>();
-
-    private void addStandardPaths()
-        {
-        if (configDirPath != null && !addedPaths.contains(configDirPath))
-        {
-            File configDir = new File(configDirPath);
-            if (configDir.exists() && configDir.isDirectory())
-                {
-                logger.info("KubernetesFabric8ConfigStorage: Adding "+LogSafe.text(configDirPath)+" to search list");
-                ConfigStorageInterface fileStorage = context.getConfigStorages().get("files");
-                if (fileStorage != null)
-                    {
-                    context.getSearchList().insertAtScopeEnd(new ConfigLocationImpl(ConfigScope.CLUSTER, fileStorage, null, Paths.get(configDirPath)), ConfigScope.CLUSTER);
-                    addedPaths.add(configDirPath);
-                    }
-                }
-        }
-
-        if (secretsDirPath != null && !addedPaths.contains(secretsDirPath))
-        {
-            File secretsDir = new File(secretsDirPath);
-            if (secretsDir.exists() && secretsDir.isDirectory())
-                {
-                logger.info("KubernetesFabric8ConfigStorage: Adding "+LogSafe.text(secretsDirPath)+" to search list");
-                ConfigStorageInterface fileStorage = context.getConfigStorages().get("files");
-                if (fileStorage != null)
-                    {
-                    context.getSearchList().insertAtScopeEnd(new ConfigLocationImpl(ConfigScope.CLUSTER, fileStorage, null, Paths.get(secretsDirPath)), ConfigScope.CLUSTER);
-                    addedPaths.add(secretsDirPath);
-                    }
-                }
-        }
-    }
 
     @Override
-    public void updateConfigurationLayers(String sanitizedConfigName, ConfigLocation possibleSource, LayeredConfigurationInterface layeredCfg)
+    public void updateConfigurationLayers(String sanitizedConfigName, ConfigStorageLocation possibleSource, LayeredConfigurationInterface layeredCfg)
         {
-        if (client == null || !STORAGE_ID.equals(possibleSource.getStorage().getStorageID()))
+        if (client == null || possibleSource.getStorage() != this)
             {
             return;
             }
 
-        Object handle = possibleSource.getStorageInstanceHandle();
+        Object handle = possibleSource.getHandle();
         if (handle == null) return;
 
         K8sResourceSpec spec = K8sResourceSpec.parse(handle.toString(), client.getNamespace());
@@ -358,19 +315,9 @@ public class KubernetesFabric8ConfigStorage implements ConfigStorageInterface
             if ("configmap".equalsIgnoreCase(spec.kind))
                 {
                 ConfigMap cm = client.configMaps().inNamespace(spec.namespace).withName(spec.name).get();
-                if (cm != null && cm.getData() != null)
+                if (cm != null && (cm.getData() != null || cm.getBinaryData() != null))
                     {
-                    Map<String, String> filteredData = new HashMap<>();
-                    for (Map.Entry<String, String> entry : cm.getData().entrySet())
-                        {
-                        if (entry.getValue() != null && entry.getValue().length() > maxKeySize)
-                            {
-                            logger.warn("KubernetesFabric8ConfigStorage: Skipping key "+LogSafe.text(entry.getKey())+" in ConfigMap "+LogSafe.text(spec)+" because it exceeds maxKeySize ("+maxKeySize+")");
-                            continue;
-                            }
-                        filteredData.put(entry.getKey(), entry.getValue());
-                        }
-                    layeredCfg.add(new KubernetesConfigLayer(context, possibleSource, filteredData), possibleSource);
+                    addConfigMapLayers(cm, spec, possibleSource, layeredCfg);
                     ensureWatch(spec.namespace, spec.kind, spec.name);
                     }
                 }
@@ -379,16 +326,28 @@ public class KubernetesFabric8ConfigStorage implements ConfigStorageInterface
                 Secret secret = client.secrets().inNamespace(spec.namespace).withName(spec.name).get();
                 if (secret != null && secret.getData() != null)
                     {
-                    Map<String, String> filteredData = new HashMap<>();
+                    Map<String, byte[]> filteredData = new HashMap<>();
                     for (Map.Entry<String, String> entry : secret.getData().entrySet())
                         {
-                        // Fabric8 getData() returns decoded strings for secret data.
-                        if (entry.getValue() != null && entry.getValue().length() > maxKeySize)
+                        // Secret data comes Base64-encoded, as the API returns it (stringData is write-only).
+                        // Before 0.9.0 the encoded text was taken as the value (MLIB-160).
+                        if (entry.getValue() == null)
+                            { continue; }
+                        byte[] decoded;
+                        try
+                            { decoded = Base64.getMimeDecoder().decode(entry.getValue()); }
+                        catch (IllegalArgumentException e)
                             {
+                            logger.warn("KubernetesFabric8ConfigStorage: Skipping key "+LogSafe.text(entry.getKey())+" in Secret "+LogSafe.text(spec)+": not valid Base64");
+                            continue;
+                            }
+                        if (decoded.length > maxKeySize)
+                            {
+                            java.util.Arrays.fill(decoded, (byte) 0);
                             logger.warn("KubernetesFabric8ConfigStorage: Skipping key "+LogSafe.text(entry.getKey())+" in Secret "+LogSafe.text(spec)+" because it exceeds maxKeySize ("+maxKeySize+")");
                             continue;
                             }
-                        filteredData.put(entry.getKey(), entry.getValue());
+                        filteredData.put(entry.getKey(), decoded);
                         }
                     layeredCfg.add(new KubernetesSecretLayer(context, possibleSource, filteredData), possibleSource);
                     ensureWatch(spec.namespace, spec.kind, spec.name);
@@ -397,9 +356,105 @@ public class KubernetesFabric8ConfigStorage implements ConfigStorageInterface
             }
         catch (Exception e)
             {
+            // for a Secret, the error type only: the client's message may quote the response (as the native module)
+            String detail = "secret".equalsIgnoreCase(spec.kind) ? e.getClass().getSimpleName() : LogSafe.text(e.getMessage());
             EventRecorder.recordSourceUnavailable(context, possibleSource, "KUBERNETES_READ_FAILED",
-                    "KubernetesFabric8ConfigStorage: Failed to fetch "+LogSafe.text(spec)+": "+LogSafe.text(e.getMessage()));
+                    "KubernetesFabric8ConfigStorage: Failed to fetch "+LogSafe.text(spec)+": "+detail);
             }
+        }
+
+    /** format IDs of mConfigFormatRawFile; their layers have no keys of their own (as in the JDK-client module). */
+    static final Set<String> RAW_FORMAT_IDS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList("text_file", "binary_file")));
+
+    /**
+     * the file format for a ConfigMap key by its extension, e.g. "app.yaml" -> the YAML format; the same rule as the
+     * JDK-client module (MLIB-160: before 0.9.0 this module took such a key as one string).
+     *
+     * @return the format, or null if the key has no extension or no structured format claims it
+     */
+    static ConfigFileFormatInterface findFormatForKey(String key, Collection<ConfigFormatInterface> formats)
+        {
+        int lastDot = key.lastIndexOf('.');
+        if (lastDot <= 0 || lastDot == key.length()-1)
+            { return null; }
+        String extension = key.substring(lastDot); // with the dot
+        for (ConfigFormatInterface fmt : formats)
+            {
+            if (fmt instanceof ConfigFileFormatInterface
+                    && !RAW_FORMAT_IDS.contains(fmt.getFormatID())
+                    && ((ConfigFileFormatInterface) fmt).getFilenameExtensions().contains(extension))
+                { return (ConfigFileFormatInterface) fmt; }
+            }
+        return null;
+        }
+
+    /**
+     * a ConfigMap read as the JDK-client module reads it (MLIB-160): {@code binaryData} as binary entries, a key with
+     * a structured format's extension parsed with that format, every other key one text entry. Values over the size
+     * limit are skipped, counted in bytes.
+     */
+    private void addConfigMapLayers(ConfigMap cm, K8sResourceSpec spec, ConfigStorageLocation location, LayeredConfigurationInterface layeredCfg)
+        {
+        Map<String, String> binaryData = cm.getBinaryData();
+        if (binaryData != null)
+            {
+            for (Map.Entry<String, String> entry : binaryData.entrySet())
+                {
+                if (entry.getValue() == null)
+                    { continue; }
+                byte[] decoded;
+                try
+                    { decoded = Base64.getMimeDecoder().decode(entry.getValue()); }
+                catch (IllegalArgumentException e)
+                    {
+                    logger.warn("KubernetesFabric8ConfigStorage: Skipping binary key "+LogSafe.text(entry.getKey())+" in ConfigMap "+LogSafe.text(spec)+": not valid Base64");
+                    continue;
+                    }
+                if (decoded.length > maxKeySize)
+                    {
+                    logger.warn("KubernetesFabric8ConfigStorage: Skipping binary key "+LogSafe.text(entry.getKey())+" in ConfigMap "+LogSafe.text(spec)+" because it exceeds maxKeySize ("+maxKeySize+")");
+                    continue;
+                    }
+                layeredCfg.add(KubernetesConfigLayer.ofBytes(context, location, entry.getKey(), decoded), location);
+                }
+            }
+        Map<String, String> data = cm.getData();
+        if (data == null)
+            { return; }
+        Map<String, String> plain = new HashMap<>();
+        Collection<ConfigFormatInterface> formats = context.getConfigFormats().values();
+        for (Map.Entry<String, String> entry : data.entrySet())
+            {
+            if (entry.getValue() == null)
+                { continue; }
+            byte[] content = entry.getValue().getBytes(StandardCharsets.UTF_8);
+            // the limit counts bytes, as for Secrets and the native module, not characters
+            if (content.length > maxKeySize)
+                {
+                logger.warn("KubernetesFabric8ConfigStorage: Skipping key "+LogSafe.text(entry.getKey())+" in ConfigMap "+LogSafe.text(spec)+" because it exceeds maxKeySize ("+maxKeySize+")");
+                continue;
+                }
+            ConfigFileFormatInterface format = findFormatForKey(entry.getKey(), formats);
+            if (format == null)
+                {
+                plain.put(entry.getKey(), entry.getValue());
+                continue;
+                }
+            try (InputStream is = new ByteArrayInputStream(content))
+                {
+                layeredCfg.add(format.readStream(is, location.child(format, null)), location);
+                }
+            catch (ConfigParseException e)
+                {
+                ParseProblemReporter.report(e, location, layeredCfg, false);
+                }
+            catch (IOException e)
+                {
+                logger.warn("KubernetesFabric8ConfigStorage: Failed to parse entry "+LogSafe.text(entry.getKey())+" with format "+format.getFormatID()+": "+LogSafe.text(e.getMessage()));
+                }
+            }
+        if (!plain.isEmpty())
+            { layeredCfg.add(new KubernetesConfigLayer(context, location, plain), location); }
         }
 
     private void onWatchClose(String watchKey, WatcherException cause)
@@ -468,9 +523,9 @@ public class KubernetesFabric8ConfigStorage implements ConfigStorageInterface
         }
 
     @Override
-    public ConfigLayerInterface createConfigurationLayer(String configName, ConfigLocation location, ConfigSchema configSchema, LayeredConfiguration layeredConfiguration)
+    public ConfigLayerInterface createConfigurationLayer(String configName, ConfigStorageLocation location, ConfigSchema configSchema, LayeredConfigurationInterface layeredConfiguration)
         {
-        if (!STORAGE_ID.equals(location.getStorage().getStorageID()))
+        if (location.getStorage() != this)
             {
             return null;
             }
@@ -480,15 +535,7 @@ public class KubernetesFabric8ConfigStorage implements ConfigStorageInterface
         }
 
     @Override
-    public void provideAdditionalLayers(String sanitizedConfigName, LayeredConfigurationInterface layeredCfg)
-        {
-        // This is where Secrets would be injected into the layered configuration.
-        // In this implementation, we handle both ConfigMaps and Secrets in updateConfigurationLayers
-        // based on the ConfigLocation handle.
-        }
-
-    @Override
-    public Set<ConfigDiscoveryInfo> listAvailableConfigurations(ConfigLocation location)
+    public Set<ConfigDiscoveryInfo> listAvailableConfigurations(ConfigStorageLocation location)
         {
         return Collections.emptySet();
         }
@@ -508,7 +555,7 @@ public class KubernetesFabric8ConfigStorage implements ConfigStorageInterface
         }
 
     @Override
-    public void exit()
+    public void close()
         {
         for (Watch watch : watches.values())
             {
@@ -531,26 +578,35 @@ public class KubernetesFabric8ConfigStorage implements ConfigStorageInterface
 
     private static class KubernetesConfigLayer extends InMemoryLayer
     {
-        public KubernetesConfigLayer(ConfigFactoryInstanceContext ctx, ConfigLocation location, Map<String, String> data)
+        public KubernetesConfigLayer(ConfigFactoryContext ctx, ConfigStorageLocation location, Map<String, String> data)
             {
             super(ctx, location, location.getScope());
             if (data != null)
                 {
                 for (Map.Entry<String, String> entry : data.entrySet())
                     {
-                    putEntry(entry.getKey(), new GenericConfigEntryLeaf(entry.getKey(), entry.getValue(), ConfigEntryType.STRING, new ConfigEntryMetadata((ConfigSource) location)));
+                    putEntry(entry.getKey(), new GenericConfigEntryLeaf(entry.getKey(), entry.getValue(), ConfigEntryType.STRING, ConfigEntryMetadata.ofLayer(this)));
                     }
                 }
+            }
+
+        /** one binary entry, from a ConfigMap's {@code binaryData}. */
+        static KubernetesConfigLayer ofBytes(ConfigFactoryContext ctx, ConfigStorageLocation location, String key, byte[] value)
+            {
+            KubernetesConfigLayer layer = new KubernetesConfigLayer(ctx, location, null);
+            layer.putEntry(key, new GenericConfigEntryLeaf(key, value, ConfigEntryType.BYTES, ConfigEntryMetadata.ofLayer(layer)));
+            return layer;
             }
     }
 
     private static class KubernetesSecretLayer implements ConfigLayerInterface
     {
-        private final ConfigFactoryInstanceContext context;
-        private final ConfigLocation               location;
-        private final Map<String, String>          data;
+        private final ConfigFactoryContext context;
+        private final ConfigStorageLocation               location;
+        /** decoded values; wiped by {@link #erase()} when the factory closes. */
+        private final Map<String, byte[]>          data;
 
-        public KubernetesSecretLayer(ConfigFactoryInstanceContext context, ConfigLocation location, Map<String, String> data)
+        public KubernetesSecretLayer(ConfigFactoryContext context, ConfigStorageLocation location, Map<String, byte[]> data)
             {
             this.context = context;
             this.location = location;
@@ -560,19 +616,20 @@ public class KubernetesFabric8ConfigStorage implements ConfigStorageInterface
         @Override
         public ConfigEntry getEntry(String hierarchicalKey)
             {
-            String value = data.get(hierarchicalKey);
+            byte[] value = data.get(hierarchicalKey);
             if (value == null) return null;
+            SecretValue secretValue = new BasicSecretValue(value, SecretType.PLAIN_TEXT); // copies
+            return new SecretConfigEntryLeaf(hierarchicalKey, secretValue, ConfigEntryMetadata.ofLayer(this));
+            }
 
-            byte[] tmpBytes = value.getBytes(StandardCharsets.UTF_8);
-            SecretValue secretValue = new BasicSecretValue(tmpBytes, SecretType.PLAIN_TEXT);
-            java.util.Arrays.fill(tmpBytes, (byte) 0); // the constructor copied it
-
-            ConfigEntryMetadata meta = new ConfigEntryMetadata((ConfigSource) location);
-            
-            // Set feature flag to metadata if supported by SecretConfigEntryLeaf 
-            // (e.g. via flags in metadata or similar)
-            
-            return new SecretConfigEntryLeaf(hierarchicalKey, secretValue, meta);
+        @Override
+        public void erase()
+            {
+            for (byte[] buffer : data.values())
+                {
+                if (buffer != null)
+                    { java.util.Arrays.fill(buffer, (byte) 0); }
+                }
             }
 
         @Override
@@ -591,7 +648,7 @@ public class KubernetesFabric8ConfigStorage implements ConfigStorageInterface
         public int flush() { return 0; }
 
         @Override
-        public ConfigSource getSource() { return (location instanceof ConfigSource) ? (ConfigSource) location : null; }
+        public ConfigStorageLocation getLocation() { return location; }
 
         @Override
         public int compareTo(ConfigLayerInterface o)
@@ -611,22 +668,22 @@ public class KubernetesFabric8ConfigStorage implements ConfigStorageInterface
     }
 
     @Override
-    public URI getURIforConfigLocation(ConfigLocation configLocation, String key, String optionalFragment)
+    public URI getURIforConfigLocation(ConfigStorageLocation configLocation, String key, String optionalFragment)
         {
         // Example: kubernetes://namespace/configmap/name#key
-        Object handle = configLocation.getStorageInstanceHandle();
+        Object handle = configLocation.getHandle();
         return URI.create("kubernetes://"+(handle != null ? handle.toString() : "unknown")+(key != null ? "/"+key : ""));
         }
 
     @Override
-    public void updateBlobConfigurations(String sanitizedConfigName, ConfigLocation location, BlobConfiguration blobConfig)
+    public void updateBlobConfigurations(String sanitizedConfigName, ConfigStorageLocation location, BlobSink blobConfig)
         {
-        if (client == null || !STORAGE_ID.equals(location.getStorage().getStorageID()))
+        if (client == null || location.getStorage() != this)
             {
             return;
             }
 
-        Object handle = location.getStorageInstanceHandle();
+        Object handle = location.getHandle();
         if (handle == null) return;
 
         K8sResourceSpec spec = K8sResourceSpec.parse(handle.toString(), client.getNamespace());
@@ -651,7 +708,7 @@ public class KubernetesFabric8ConfigStorage implements ConfigStorageInterface
                                 logger.warn("KubernetesFabric8ConfigStorage: Skipping binary key "+LogSafe.text(entry.getKey())+" in ConfigMap "+LogSafe.text(spec)+" because it exceeds maxKeySize ("+maxKeySize+")");
                                 continue;
                                 }
-                            blobConfig.putBlob(decoded, location.getScope());
+                            blobConfig.addBytes(location, decoded);
                             }
                         }
                     Map<String, String> data = cm.getData();
@@ -665,7 +722,7 @@ public class KubernetesFabric8ConfigStorage implements ConfigStorageInterface
                                 logger.warn("KubernetesFabric8ConfigStorage: Skipping key "+LogSafe.text(entry.getKey())+" in ConfigMap "+LogSafe.text(spec)+" because it exceeds maxKeySize ("+maxKeySize+")");
                                 continue;
                                 }
-                            blobConfig.putBlob(bytes, location.getScope());
+                            blobConfig.addBytes(location, bytes);
                             }
                         }
                     }
@@ -684,7 +741,7 @@ public class KubernetesFabric8ConfigStorage implements ConfigStorageInterface
                             logger.warn("KubernetesFabric8ConfigStorage: Skipping secret key "+LogSafe.text(entry.getKey())+" in Secret "+LogSafe.text(spec)+" because it exceeds maxKeySize ("+maxKeySize+")");
                             continue;
                             }
-                        blobConfig.putBlob(decoded, location.getScope());
+                        blobConfig.addBytes(location, decoded);
                         }
                     }
                 }
@@ -696,7 +753,7 @@ public class KubernetesFabric8ConfigStorage implements ConfigStorageInterface
         }
 
     @Override
-    public boolean isPreferredTestLocation(ConfigLocation location)
+    public boolean isPreferredTestLocation(ConfigStorageLocation location)
         {
         return false;
         }

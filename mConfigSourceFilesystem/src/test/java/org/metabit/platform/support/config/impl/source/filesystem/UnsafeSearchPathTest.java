@@ -2,7 +2,6 @@ package org.metabit.platform.support.config.impl.source.filesystem;
 
 import org.junit.jupiter.api.Test;
 import org.metabit.platform.support.config.ConfigScope;
-import org.metabit.platform.support.config.impl.ConfigSearchList;
 
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
@@ -36,7 +35,7 @@ class UnsafeSearchPathTest
         {
         Path base = Files.createTempDirectory("mconfig_unsafe_path");
         Path forged = pathOrSkip(base.toString(), "conf\nINFO forged log line");
-        ConfigSearchList list = new ConfigSearchList();
+        SearchLocationList list = new SearchLocationList();
         assertFalse(new FileConfigStorage().addDirectoryToSearchListIfAccessible(list, forged, ConfigScope.USER, true));
         assertEquals(0, list.getEntries().size());
         }
@@ -46,7 +45,7 @@ class UnsafeSearchPathTest
         {
         Path base = Files.createTempDirectory("mconfig_unsafe_path2");
         pathOrSkip(base.toString(), "x\u001b[2J");
-        ConfigSearchList list = new ConfigSearchList();
+        SearchLocationList list = new SearchLocationList();
         new FileConfigStorage().addPathToSearchList(list, base.toString(), ConfigScope.USER, "x\u001b[2J");
         assertEquals(0, list.getEntries().size());
         }
@@ -55,7 +54,7 @@ class UnsafeSearchPathTest
     void ordinaryPathIsAccepted() throws Exception
         {
         Path base = Files.createTempDirectory("mconfig_safe path");
-        ConfigSearchList list = new ConfigSearchList();
+        SearchLocationList list = new SearchLocationList();
         assertTrue(new FileConfigStorage().addDirectoryToSearchListIfAccessible(list, base, ConfigScope.USER, true));
         assertEquals(1, list.getEntries().size());
         }

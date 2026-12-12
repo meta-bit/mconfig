@@ -1,0 +1,49 @@
+[
+  {
+    "KEY": "apiEndpoint",
+    "TYPE": "STRING",
+    "DESCRIPTION": "URL of the Kubernetes API server. The ServiceAccount token is sent only over https, unless allowInsecureTransport is set.",
+    "DEFAULT": "https://kubernetes.default.svc"
+  },
+  {
+    "KEY": "namespace",
+    "TYPE": "STRING",
+    "DESCRIPTION": "Namespace for resource handles without one. If not set: the namespace of the pod's ServiceAccount (serviceAccount/namespacePath), else \"default\"."
+  },
+  {
+    "KEY": "configDirs",
+    "TYPE": "STRING",
+    "DESCRIPTION": "Directories where ConfigMap volumes are mounted, comma-separated.",
+    "DEFAULT": "/etc/config"
+  },
+  {
+    "KEY": "secretsDirs",
+    "TYPE": "STRING",
+    "DESCRIPTION": "Directories where Secret volumes are mounted, comma-separated.",
+    "DEFAULT": "/etc/secrets"
+  },
+  {
+    "KEY": "serviceAccount/tokenPath",
+    "TYPE": "STRING",
+    "DESCRIPTION": "ServiceAccount token file sent to the API server. Whether the module runs at all is decided by the standard path, before this configuration is read.",
+    "DEFAULT": "/var/run/secrets/kubernetes.io/serviceaccount/token"
+  },
+  {
+    "KEY": "serviceAccount/namespacePath",
+    "TYPE": "STRING",
+    "DESCRIPTION": "File holding the pod's namespace.",
+    "DEFAULT": "/var/run/secrets/kubernetes.io/serviceaccount/namespace"
+  },
+  {
+    "KEY": "serviceAccount/caCertPath",
+    "TYPE": "STRING",
+    "DESCRIPTION": "CA certificate the API server's certificate is checked against.",
+    "DEFAULT": "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
+  },
+  {
+    "KEY": "allowInsecureTransport",
+    "TYPE": "BOOLEAN",
+    "DESCRIPTION": "Allow sending the ServiceAccount token over plain http, e.g. to a mock API server. Certificate checks of https endpoints stay on. Development and tests only.",
+    "DEFAULT": "false"
+  }
+]

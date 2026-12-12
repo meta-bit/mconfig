@@ -3,8 +3,8 @@ package org.metabit.platform.support.config.schema;
 import org.metabit.platform.support.config.ConfigCheckedException;
 import org.metabit.platform.support.config.ConfigEntryType;
 import org.metabit.platform.support.config.ConfigScope;
-import org.metabit.platform.support.config.impl.ConfigFactoryInstanceContext;
-import org.metabit.platform.support.config.source.core.DefaultLayer;
+import org.metabit.platform.support.config.interfaces.DefaultsSink;
+import org.metabit.platform.support.config.interfaces.ConfigFactoryContext;
 import org.metabit.platform.support.config.ConfigEntry;
 
 import java.util.EnumSet;
@@ -37,6 +37,24 @@ public interface ConfigSchema
      * threw ConfigException if the entry is inconsistent or other severe issues arise. Not to be used for invalid data.
      */
     boolean checkConfigEntryValidity(final String fullKey, final ConfigEntry entry);
+
+    /**
+     * check a config entry against this schema, with the reason if it fails.
+     * <p>
+     * The default implementation calls {@link #checkConfigEntryValidity(String, ConfigEntry)} and so cannot tell
+     * the reason; implementations that can, override this method and let the boolean variant delegate to it.
+     *
+     * @param fullKey the (full) key
+     * @param entry   the config entry, including value.
+     * @return {@link ValidationResult#VALID}, or the reason and rule of the failure. Never null.
+     * @since 0.9.0
+     */
+    default ValidationResult validateConfigEntry(final String fullKey, final ConfigEntry entry)
+        {
+        if (checkConfigEntryValidity(fullKey, entry))
+            { return ValidationResult.VALID; }
+        return ValidationResult.invalid(ValidationResult.Reason.UNSPECIFIED, getSpecification(fullKey).getValueLimitations());
+        }
 
     /**
      * add Scheme entries in a single-string format, described thus:
@@ -102,16 +120,16 @@ public interface ConfigSchema
     /**
      * <p>init.</p>
      *
-     * @param ctx a {@link org.metabit.platform.support.config.impl.ConfigFactoryInstanceContext} object
+     * @param ctx the factory's context
      */
-    void init(ConfigFactoryInstanceContext ctx);
+    void init(ConfigFactoryContext ctx);
 
     /**
      * internal function: set the default layer with the defaults found in the scheme.
      *
-     * @param defaultLayer the default layer to set the defaults in
+     * @param defaultLayer where to put the defaults
      */
-    void transferDefaults(DefaultLayer defaultLayer);
+    void transferDefaults(DefaultsSink defaultLayer);
 
     /**
      * <p>getEntryKeys.</p>
@@ -180,9 +198,10 @@ public interface ConfigSchema
     //------------------------------------------------------------------------------------------------------------------
     // java 11 doesn't need the class statics workaround anymore.
     // may have to reactivate for legacy support.
-    static Map<String, ConfigSchema> fromJSON(final String jsonFormattedConfigSchema, ConfigFactoryInstanceContext ctx)
+    static Map<String, ConfigSchema> fromJSON(final String jsonFormattedConfigSchema, ConfigFactoryContext ctx)
             throws ConfigCheckedException {
-        java.util.ServiceLoader<ConfigSchemaFactory> factories = java.util.ServiceLoader.load(ConfigSchemaFactory.class, ctx.getClassLoader());
+        java.util.List<ConfigSchemaFactory> factories = org.metabit.platform.support.config.impl.ModuleContributions.createAll(
+                org.metabit.platform.support.config.interfaces.ConfigModuleDescriptor.ContributionKind.SCHEMA_FACTORY, ConfigSchemaFactory.class, ctx.getClassLoader());
         ConfigCheckedException lastException = null;
         for (ConfigSchemaFactory factory : factories) {
             try {

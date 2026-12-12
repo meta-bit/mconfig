@@ -38,6 +38,13 @@ It is designed to be a faster and smaller alternative to the JNR-FFI based regis
 - Full Unicode (UTF-16) support for keys and values.
 - Automatic module discovery via `ServiceLoader` and JPMS.
 - Secure, versioned DLL extraction at runtime.
+- Base path: feature `WINDOWS_REGISTRY_BASE_PATH` (before 0.9.0 `REGISTRY_BASE_PATH`, which still works, with a
+  deprecation WARNING).
+
+**One registry module only:** this module (module ID `source-winregistry-jni`, storage `registryjni`) and
+`mConfigWinRegistry` (module ID `source-winregistry`, storage `registry`) share the capability `windows-registry`.
+With both on the class path, mConfig uses neither and logs a WARNING (since 0.9.0). Remove one, or set
+`DISABLED_MODULE_IDS=source-winregistry` to use this one.
 
 ## Build Requirements
 

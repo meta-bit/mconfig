@@ -4,10 +4,10 @@ import org.junit.jupiter.api.Test;
 import org.metabit.platform.support.config.ConfigCheckedException;
 import org.metabit.platform.support.config.ConfigEntry;
 import org.metabit.platform.support.config.ConfigEntryType;
-import org.metabit.platform.support.config.impl.ConfigFactoryInstanceContext;
-import org.metabit.platform.support.config.impl.ConfigFactorySettings;
-import org.metabit.platform.support.config.impl.entry.ConfigEntryMetadata;
-import org.metabit.platform.support.config.impl.entry.GenericConfigEntryLeaf;
+import org.metabit.platform.support.config.interfaces.ConfigFactoryContext;
+import org.metabit.platform.support.config.spi.ConfigToolContexts;
+import org.metabit.platform.support.config.spi.ConfigEntryMetadata;
+import org.metabit.platform.support.config.spi.GenericConfigEntryLeaf;
 import org.metabit.platform.support.config.interfaces.ConfigEntrySpecification;
 import org.metabit.platform.support.config.schema.ConfigSchema;
 import org.metabit.platform.support.config.schema.impl.ext.JsonConfigSchemaParser;
@@ -26,8 +26,7 @@ public class ConfigSchemaDefaultValueTypeTest
 {
     private static ConfigSchema parse(String json) throws ConfigCheckedException
         {
-        ConfigFactorySettings settings = new ConfigFactorySettings();
-        ConfigFactoryInstanceContext ctx = new ConfigFactoryInstanceContext(settings);
+        ConfigFactoryContext ctx = ConfigToolContexts.standalone(null, null);
         Map<String, ConfigSchema> schemas = JsonConfigSchemaParser.parseJSON(json, ctx);
         ConfigSchema schema = schemas.get("defaults-test");
         assertNotNull(schema, "schema must parse");
@@ -103,8 +102,7 @@ public class ConfigSchemaDefaultValueTypeTest
                 + "  { \"KEY\": \"server/tls\",  \"TYPE\": \"BOOLEAN\", \"DEFAULT\": false }"
                 + "]";
 
-        ConfigFactorySettings settings = new ConfigFactorySettings();
-        ConfigFactoryInstanceContext ctx = new ConfigFactoryInstanceContext(settings);
+        ConfigFactoryContext ctx = ConfigToolContexts.standalone(null, null);
         Map<String, ConfigSchema> schemas = JsonConfigSchemaParser.parseJSON(json, ctx);
 
         assertFalse(schemas.isEmpty(), "flat array schema must parse");
@@ -123,8 +121,7 @@ public class ConfigSchemaDefaultValueTypeTest
                 + "  ]"
                 + "}";
 
-        ConfigFactorySettings settings = new ConfigFactorySettings();
-        ConfigFactoryInstanceContext ctx = new ConfigFactoryInstanceContext(settings);
+        ConfigFactoryContext ctx = ConfigToolContexts.standalone(null, null);
         Map<String, ConfigSchema> schemas = JsonConfigSchemaParser.parseJSON(json, ctx);
         ConfigSchema schema = schemas.get("admin");
         assertNotNull(schema);

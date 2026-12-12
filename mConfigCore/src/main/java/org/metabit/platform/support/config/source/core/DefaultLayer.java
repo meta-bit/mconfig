@@ -3,8 +3,9 @@ package org.metabit.platform.support.config.source.core;
 import org.metabit.platform.support.config.*;
 import org.metabit.platform.support.config.impl.ConfigFactoryInstanceContext;
 import org.metabit.platform.support.config.impl.ConfigLocationImpl;
-import org.metabit.platform.support.config.impl.entry.SecretConfigEntry;
+import org.metabit.platform.support.config.spi.SecretConfigEntry;
 import org.metabit.platform.support.config.interfaces.ConfigLayerInterface;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
 import org.metabit.platform.support.config.interfaces.SecretValue;
 
 import java.util.HashMap;
@@ -16,7 +17,7 @@ import java.util.Map;
  *
  * @version $Id: $Id
  */
-public class DefaultLayer implements ConfigLayerInterface
+public class DefaultLayer implements ConfigLayerInterface, org.metabit.platform.support.config.interfaces.DefaultsSink
 {
     private final ConfigLocationImpl       source;
     private final Map<String, ConfigEntry> map;
@@ -84,7 +85,7 @@ public class DefaultLayer implements ConfigLayerInterface
 
     /** {@inheritDoc} */
     @Override
-    public ConfigSource getSource()
+    public ConfigStorageLocation getLocation()
         {
         return source;
         }

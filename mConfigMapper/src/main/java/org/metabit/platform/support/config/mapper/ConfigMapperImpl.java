@@ -1,14 +1,15 @@
 package org.metabit.platform.support.config.mapper;
 
 import org.metabit.platform.support.config.*;
-import org.metabit.platform.support.config.impl.ConfigFactorySettings;
-import org.metabit.platform.support.config.impl.ConfigEventImpl;
-import org.metabit.platform.support.config.impl.ConfigLocationImpl;
-import org.metabit.platform.support.config.impl.entry.SecretRedaction;
-import org.metabit.platform.support.config.impl.logging.NullLogging;
+import org.metabit.platform.support.config.interfaces.FactorySettings;
+import org.metabit.platform.support.config.spi.ConfigEventBuilder;
+import org.metabit.platform.support.config.spi.ConfigStorageLocations;
+import org.metabit.platform.support.config.spi.SecretRedaction;
+import org.metabit.platform.support.config.spi.ConfigLoggers;
 import org.metabit.platform.support.config.interfaces.ConfigFileFormatInterface;
 import org.metabit.platform.support.config.interfaces.ConfigFormatInterface;
 import org.metabit.platform.support.config.interfaces.ConfigLayerInterface;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
 
 import java.io.IOException;
 import java.lang.reflect.Method;
@@ -312,14 +313,15 @@ public class ConfigMapperImpl implements ConfigMapper
 
         // Ensure format is somewhat initialized if it's not already
         // (ServiceLoader instances might not be initialized)
-        ConfigFactorySettings settings = new ConfigFactorySettings();
         // try to preserve comments by default
-        settings.setBoolean(ConfigFeature.COMMENTS_WRITING, true);
-        settings.setBoolean(ConfigFeature.COMMENTS_READING, true);
-        format.testComponent(settings, NullLogging.getSingletonInstance());
+        Map<ConfigFeatureInterface, Object> settingValues = new HashMap<>();
+        settingValues.put(ConfigFeature.COMMENTS_WRITING, true);
+        settingValues.put(ConfigFeature.COMMENTS_READING, true);
+        format.testComponent(FactorySettings.of(settingValues), ConfigLoggers.none());
 
         // 2. Create the file and get a writeable layer for it
-        ConfigLocation location = new ConfigLocationImpl(ConfigScope.SESSION, new org.metabit.platform.support.config.source.core.InMemoryLayerSource(), null, targetFile);
+        // a file outside any factory: no search list, no change checks (MLIB-170 Q6)
+        ConfigStorageLocation location = ConfigStorageLocations.detached(ConfigScope.SESSION, targetFile, format);
         ConfigLayerInterface targetLayer;
         try
             {
@@ -372,7 +374,7 @@ public class ConfigMapperImpl implements ConfigMapper
         ConfigEventList events = config.getEvents();
         if (events == null)
             { return; }
-        events.add(ConfigEventImpl.builder()
+        events.add(ConfigEventBuilder.create()
                 .severity(ConfigEvent.Severity.WARNING)
                 .domain(ConfigEvent.Domain.WRITE)
                 .kind(ConfigEvent.Kind.BLOCKED_POLICY)
@@ -586,10 +588,47 @@ public class ConfigMapperImpl implements ConfigMapper
             { delegate.putValue(value, valueType); }
     }
 
+    /**
+     * the formats the installed mConfig modules contribute, without a factory: through the public module SPI
+     * (MLIB-170 phase C). A module or contribution that can't be loaded or created is skipped, as a factory does.
+     */
+    private static java.util.List<ConfigFormatInterface> installedFormats()
+        {
+        java.util.List<ConfigFormatInterface> formats = new java.util.ArrayList<>();
+        java.util.Set<Class<?>> seen = new java.util.HashSet<>();
+        java.util.Iterator<org.metabit.platform.support.config.interfaces.ConfigModuleInterface> modules =
+                java.util.ServiceLoader.load(org.metabit.platform.support.config.interfaces.ConfigModuleInterface.class).iterator();
+        while (true)
+            {
+            org.metabit.platform.support.config.interfaces.ConfigModuleDescriptor descriptor;
+            try
+                {
+                if (!modules.hasNext())
+                    { break; }
+                descriptor = modules.next().describe();
+                }
+            catch (java.util.ServiceConfigurationError | RuntimeException | LinkageError e)
+                { continue; } // a module that can't be loaded contributes nothing
+            if (descriptor == null)
+                { continue; }
+            for (org.metabit.platform.support.config.interfaces.ConfigModuleDescriptor.Contribution<?> c
+                    : descriptor.getContributions(org.metabit.platform.support.config.interfaces.ConfigModuleDescriptor.ContributionKind.FORMAT))
+                {
+                Object created;
+                try
+                    { created = c.getSupplier().get(); }
+                catch (RuntimeException | LinkageError e)
+                    { continue; }
+                if ((created instanceof ConfigFormatInterface) && seen.add(created.getClass()))
+                    { formats.add((ConfigFormatInterface) created); }
+                }
+            }
+        return formats;
+        }
+
     private ConfigFileFormatInterface findFormatForExtension(String extension)
         {
-        ServiceLoader<ConfigFormatInterface> loader = ServiceLoader.load(ConfigFormatInterface.class);
-        for (ConfigFormatInterface format : loader)
+        for (ConfigFormatInterface format : installedFormats())
             {
             if (format instanceof ConfigFileFormatInterface)
                 {

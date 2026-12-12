@@ -4,6 +4,7 @@
 mConfig is a modular configuration library for Java, designed for flexibility, 
 extensibility, and standardized configuration management 
 across different operating systems and environments.
+Terms are used as defined in the [Glossary](47_glossary.md).
 
 ### 4.4.1.1 Multi-Platform and Environment Portability Goal
 While the primary implementation is in Java, mConfig is designed 
@@ -13,7 +14,7 @@ remain agnostic of specific packaging formats (like JARs) or environment-specifi
 - **Embedded and Filesystem-less Systems**: mConfigCore is designed to be fully functional on embedded systems where a traditional filesystem might be absent. 
   - **No Filesystem Assumption**: Core logic MUST NOT assume the presence of a filesystem or writeable persistent storage. 
   - **Modular IO**: All filesystem-specific operations (like reading/writing configuration files or exporting schemas to local storage) are isolated in separate modules (like `mConfigSourceFilesystem`).
-  - **Plugin-based Initialization**: Administrative tasks requiring filesystem access (e.g., auto-exporting schemas) use the `ConfigFactoryComponent` SPI, ensuring they only run if the relevant modules are present.
+  - **Plugin-based Initialization**: Administrative tasks requiring filesystem access (e.g., auto-exporting schemas) use the `ConfigFactoryHook` SPI, ensuring they only run if the relevant modules are present.
 - **Module Isolation**: Platform-specific logic (e.g., scanning Java classpath for resources) must be isolated in dedicated modules (like `mConfigSourceJAR`).
 - **Standardized Interfaces**: Use generic interfaces for discovery and storage
 to ensure that the core behavior can be mirrored in other language environments
@@ -33,7 +34,7 @@ Scopes define the visibility and precedence of configuration data.
 | SESSION      | Specific to the current user session or working directory.        | 3           |
 | USER         | Personal settings for the current user (e.g., `~/.config/`).      | 4           |
 | APPLICATION  | Settings specific to the application installation/portable root.  | 5           |
-| HOST         | System-wide settings (e.g., `/etc/`, `%ProgramData%`, HKLM).      | 6           |
+| HOST         | System-wide settings (e.g., `/etc/opt/<company>/<app>/`, `%ProgramData%\<company>\<app>`, HKLM). | 6           |
 | CLUSTER      | Settings for a cluster of hosts.                                  | 7           |
 | CLOUD        | Cloud-based configurations, shared across multiple clusters.      | 8           |
 | ORGANIZATION | Settings shared across an organization/licensee.                  | 9           |
@@ -42,18 +43,21 @@ Scopes define the visibility and precedence of configuration data.
 **Tie-breaking within the same scope:** Later-added layers take precedence over earlier-added ones.
 
 ### 4.4.2.1 Storage Type Priority
-Resolution priority between different storage types (within the same scope) is deterministic.
+Within one scope, storages are ranked by their **storage category** (since 0.9.0), which each storage declares in
+its module descriptor:
+`IN_MEMORY` > `SECRET_STORE_LOCAL` > `SECRET_STORE_SHARED` > `DEPLOYMENT` > `LOCAL` > `SHARED` > `BUNDLED`.
+Ties within a category go by storage ID (`String.compareTo`, the first ranks higher); instances of one storage keep
+their configured order; among locations of equal rank, the one added later wins.
 
-**Default Order (Highest to Lowest):**
-1. `RAM` (In-memory overrides)
-2. `secrets` (Encrypted/sensitive data)
-3. `files` (Local filesystem)
-4. `registry` (Windows Registry - JNR-FFI)
-5. `registryjni` (Windows Registry - JNI)
-6. `zookeeper` (ZooKeeper - Experimental, Self-configuring)
-7. `JAR` (Classpath resources/defaults)
+Core keeps the order of the categories in its own table (`StorageOrder`), never from `Enum.ordinal()`, so
+categories can be added or split without recompiling modules.
 
-This order can be customized via `STORAGE_TYPE_PRIORITIES` (List of IDs) and `STORAGE_TYPE_ALLOW_ALL_STORAGES` (Boolean).
+`STORAGE_TYPE_PRIORITIES` (list of IDs; an entry also covers the IDs it prefixes up to a `-` or `.`), if set, ranks
+before the categories; storages it does not name follow in category order. `STORAGE_TYPE_ALLOW_ALL_STORAGES=false`
+restricts the factory to the storages that list covers.
+
+Table, reasons (secret stores above deployment) and the changes from 0.8:
+[How it works, default scope and source hierarchy](21_how_it_works.md#default-scope-and-source-hierarchy).
 
 ## 4.4.2.2 Self-Configuration
 mConfig supports "self-configuration" to allow the library to configure 
@@ -67,7 +71,7 @@ for the company and application the factory is built for.
 *   **Per component**: an application often contains several components that use mConfig, each with its own
 factory. The file is bound to company and application, so each component configures only itself and does not
 change the behaviour of the others.
-*   **Precedence**: code (`setFeature()`) > runtime settings (if delegated) > component file > deprecated global file.
+*   **Precedence**: code (`setFeature()`) > runtime settings (if delegated) > component file.
 A file only fills in features that are not set yet.
 *   **Setting levels**: features marked `CODE_ONLY` (e.g. `ALLOW_MCONFIG_RUNTIME_SETTINGS`,
 `ALLOW_APPLICATION_POLICY_LOCATIONS`) are refused; `COMPONENT` features (`TEST_MODE`, `TESTMODE_DIRECTORIES`,
@@ -77,9 +81,8 @@ A file only fills in features that are not set yet.
 *   **Format**: Standard Java `.properties` format only.
 Keys (ignoring case) are matched against registered feature names.
 *   **Disabling**: enabled by default; disable with `ConfigFeature.ENABLE_SELF_CONFIGURATION = false` in code.
-*   **Deprecated global file**: `.config/metabit/mConfig/mconfig.properties` applies to every factory in the process
-and cannot be attributed to a component. Still read in 0.8.x with a WARNING, ordinary (`ANY`) features only;
-removed before 0.9.0.
+*   **Former global file**: `.config/metabit/mConfig/mconfig.properties` applied to every factory in the process
+and could not be attributed to a component. Not read since 0.9.0; a copy on the classpath gets a WARNING.
 
 See [Config Features](25_config_features.md#self-configuration-per-component).
 
@@ -88,20 +91,23 @@ Networked sources (like ZooKeeper) can also retrieve their own connection settin
 
 **Resolution Order during Startup:**
 1.  **Library Self-Configuration**: runtime settings, then the component's `mconfig.properties` (see 4.4.2.2.1) populate `ConfigFactorySettings`; then the test-mode gates are evaluated.
-2.  **Core Discovery**: Modules (Storages, Formats) and `ConfigFactoryComponent`s are identified.
-3.  **Local Source Initialization**: `JARConfigSource` and `FileConfigStorage` are initialized based on `STORAGE_TYPE_PRIORITIES`.
+2. **Core Discovery**: Modules (Storages, Formats) and `ConfigFactoryHook`s are identified.
+3.  **Local Source Initialization**: the instances of the local storages (`JARConfigSource`, `FileConfigStorage`, …)
+    are initialized in storage order (category rank, `STORAGE_TYPE_PRIORITIES`, storage ID) and return their default
+    locations.
 4.  **Networked Source Initialization**:
-    - `ZooKeeperConfigStorage.init()` is called.
-    - It requests its own configuration (default name: `"zookeeper"`) from the factory via `ctx.getFactory().getConfig("zookeeper")`.
-    - If settings are found in JAR defaults or local files, it connects and registers its locations (e.g., `CLUSTER`, `ORGANIZATION`).
+    - In `postInit(BootstrapConfigContext)`, the ZooKeeper instance reads its own configuration (default name:
+      `"zookeeper"`) through `getRestrictedConfig("zookeeper", PRODUCT, HOST, USER, APPLICATION)`, so not from the
+      scopes it serves itself.
+    - If settings are found in JAR defaults or local files, it connects; the factory then takes its locations
+      (e.g. `CLUSTER`, `ORGANIZATION`) from `getPostInitLocations()`.
     - If settings are missing, it remains inactive (zero-config support).
 5.  **2-Phase Post-Initialization**: 
-    - `postInit(ConfigFactory)` is called for all `ConfigStorageInterface`, `ConfigSecretsProviderInterface`, `ConfigFactoryComponent`, and `ConfigLoggingInterface` instances.
+    - `postInit` is called for all `ConfigStorageInstance` (with a `BootstrapConfigContext`), `ConfigFactoryHook` and `ConfigLoggingInterface` objects (with the `ConfigFactory`), once each. Secrets providers take part as storages, through the secrets adapter of `mConfigSecrets`.
     - **Execution Order**:
-        1.  **`ConfigStorageInterface`**: Storages get the first chance to configure themselves.
-        2.  **`ConfigSecretsProviderInterface`**: Secrets providers configure themselves using the now-ready storages.
-        3.  **`ConfigFactoryComponent`**: General administrative components (e.g., `SecretsFactoryComponent`) run next.
-        4.  **`ConfigLoggingInterface`**: The final step, allowing the logger to refine its configuration using all other components.
+        1.  **`ConfigStorageInstance`**: Storage instances get the first chance to configure themselves, in storage order (category rank, `STORAGE_TYPE_PRIORITIES`, storage ID).
+        2. **`ConfigFactoryHook`**: General administrative components (e.g., the schema exporter) run next.
+        3.  **`ConfigLoggingInterface`**: The final step, allowing the logger to refine its configuration using all other components.
     - This allows modules to perform complex self-configuration (e.g., obtaining credentials from an already initialized secret provider) or administrative tasks (e.g., auto-exporting schemas, refining remote logging endpoints) using the fully functional `ConfigFactory`.
 6.  **Finalization**: The factory is ready, including any successfully activated networked layers.
 
@@ -113,11 +119,15 @@ See [ZooKeeper Example](examples/zookeeper.md) for detailed configuration snippe
 The main entry point. It manages the `ConfigSearchList` and instantiates `Configuration` objects.
 
 ### ConfigSearchList
-A prioritized list of `ConfigLocation` entries defining where the library should look for configurations.
+A prioritized list of search locations defining where the library should look for configurations.
 
-### ConfigLocation & ConfigSource
-- **ConfigLocation**: Defines *where* a configuration might be found (Storage + Handle + Scope).
-- **ConfigSource**: An instantiated `ConfigLocation` that is associated with a specific `ConfigLayer`. It confirms the configuration exists and is readable.
+### ConfigLocation & ConfigStorageLocation
+- **ConfigLocation**: the public, read-only view of *where* configuration comes from: scope, location string, URI.
+  Handed to update listeners and returned by `getSearchList()`, `getSourceLocations()` and `ConfigEntry.getLocation()`.
+- **ConfigStorageLocation** (SPI, since 0.9.0; replaces `ConfigSource`): adds the storage, its opaque handle and the
+  format, for storages and formats. One type covers two levels, linked by `getParent()`: a *search location* in the
+  search list, and a *layer location* for the place one layer was read from. A `ConfigLayer` holds its location;
+  an entry's metadata holds its layer.
 
 ### ConfigStorage
 Provides low-level access to data (e.g., `FileConfigStorage`, `WindowsRegistryConfigSource`, `EnvVarConfigStorage`).
@@ -178,7 +188,6 @@ Disabling self-configuration ensures that the `ConfigFactory` starts with only t
 Independently of this switch:
 - a component file applies only to its own company and application, and code always wins over it;
 - no file can set `CODE_ONLY` features (e.g. `ALLOW_MCONFIG_RUNTIME_SETTINGS`, `ALLOW_APPLICATION_POLICY_LOCATIONS`);
-- the deprecated global file cannot set `COMPONENT` features (`TEST_MODE`, `TESTMODE_DIRECTORIES`, `PERMIT_TEST_MODE`);
 - refused entries are ignored with a WARNING; file-set test mode is logged as a WARNING with the file's location.
 
 See [Who may set a feature](25_config_features.md#who-may-set-a-feature).
@@ -211,7 +220,7 @@ A `ConfigEntry` is treated as a secret if its `ConfigEntrySpecification` (from a
 
 ### 4.4.6.3 External Secrets Providers
 External authentication (e.g., towards networked sources like HashiCorp Vault) 
-can be integrated via specialized modules implementing `ConfigSecretsProviderInterface`.
+can be integrated via specialized modules implementing `ConfigSecretsProvider` and `ConfigSecretsInstance`, contributed through the module descriptor (needs `mconfigsecrets`; mConfig ships no provider).
 - Secret providers are initialized during the configuration loading phase.
 - They can receive a `ConfigurationPhaseWrapper` to access 
 partially loaded configurations for their own initialization
@@ -229,11 +238,25 @@ partially loaded configurations for their own initialization
 
 ### YAML
 - Supports hierarchical structures.
-- Implementation must ensure secure parsing (avoiding arbitrary command execution).
+- Implementation must ensure secure parsing (avoiding arbitrary command execution). The SnakeYAML module composes
+  nodes only and uses `SafeConstructor`; content with global tags (`!!java.…`, `!!javax.script.…`) is refused as a
+  parse error.
+- Read and written as UTF-8 (UTF-16/32 by byte order mark), whatever the platform charset.
 
 ### INI
 - Section-based (`[section]`).
 - Hierarchical keys can be mapped to sections using `/` (e.g., `[first/second]`).
+- Read and written as UTF-8, whatever the platform charset; a leading byte order mark is ignored.
+- Strict since 0.9.0: a line that is not blank, a comment (`;`, `#`), a `[section]` header or `key=value` makes the
+  whole file invalid (unclosed section header, line without `=`, empty key). The storage logs a WARNING with the
+  line number and continues without that file; the line's content is never logged.
+- Values in double quotes, git-config style (since 0.9.0): `key = "line one\nline two"`. Inside quotes `\n`, `\r`,
+  `\t`, `\"` and `\\` are escapes, other backslashes stay as written; `;` and `#` are text; spaces are kept, not
+  trimmed. After the closing quote only an inline comment may follow; a missing closing quote or other text after it
+  makes the file invalid. Unquoted values are read as before (an inline comment starts at `;` or `#` after a space;
+  quotes and backslashes are plain text). mConfig writes a value in quotes only where the plain form would not read
+  back equal: line breaks and other control characters, leading or trailing spaces, a leading `"`, `;` or `#`, a `;` or
+  `#` after a space.
 
 ### 4.4.7.7 Writing Priorities
 When writing to a configuration (e.g., via `put`), mConfig applies the following priorities within the requested scope(s):
@@ -312,16 +335,16 @@ erDiagram
     Configuration ||--|| BasicConfiguration : "facade for"
     BasicConfiguration ||--|| LayeredConfiguration : "implemented by"
     LayeredConfiguration ||--o| CacheLayer : "at top"
-    LayeredConfiguration ||--o{ ConfigSource : "stacked in the middle"
+    LayeredConfiguration ||--o{ ConfigLayer : "stacked in the middle"
     LayeredConfiguration ||--|| DefaultLayer : "at bottom"
     LayeredConfiguration ||--o| ConfigSchema : "bound to"
     ConfigSchema ||--|| DefaultLayer : "populates"
     ConfigSchema ||--o{ ConfigEntrySpecification : "contains"
     ConfigEntry }|--o| ConfigEntrySpecification : "validated by"
-    ConfigSource }|--|| ConfigScope : "belongs to"
-    ConfigSource ||--|| ConfigLocation : "where to look"
-    ConfigSource }o--|| ConfigStorage : "how to access"
-    ConfigSource }o--|{ ConfigFormat : "maps paths to entries"
+    ConfigLayer }|--|| ConfigScope : "belongs to"
+    ConfigLayer ||--|| ConfigStorageLocation : "read from"
+    ConfigStorageLocation }o--|| ConfigStorage : "how to access"
+    ConfigLayer }o--o| ConfigFormat : "maps paths to entries"
 ```
 
 ## 4.4.11 Extending mConfig
@@ -330,8 +353,8 @@ This is intended for library maintainers extending mConfig with new backends (e.
 
 When implementing a new `ConfigStorage`:
 
-1.  **Module Creation**: Create `mConfigSource<Name>` module with `ConfigStorageInterface` impl.
-2.  **init(ctx)**: Populate `ctx.getSearchList()` with `ConfigLocationImpl` for scopes/formats/paths.
+1.  **Module Creation**: Create `mConfigSource<Name>` module with a `ConfigStorageProvider` and a `ConfigStorageInstance` (for a storage with one instance and no parameters, `SingleInstanceStorageProvider` replaces the provider class); contribute it with `.storage(id, category, supplier)` in the module descriptor.
+2.  **getDefaultLocations()**: Return the instance's locations, made by `ConfigStorageLocations.of(scope, storage, format, handle)` (`config.spi`) for scopes/formats/paths; locations below them come from `child()` / `derive()`. The factory sorts them into the search list; do not register them in `init()`.
 3.  **Read Layers**: In `updateConfigurationLayers`, load/parse entries into `LayeredConfiguration`.
 4.  **Classpath Order**: Auto-discovered; control via `ConfigFeature.STORAGE_TYPE_PRIORITIES`.
 5.  **Testing**: Add unit/integration tests; verify with full `mvn clean test`.

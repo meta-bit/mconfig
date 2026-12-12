@@ -45,55 +45,75 @@ This module is ideal for:
 
 - **Zero Dependencies**: Uses only standard JDK 11+ APIs and mConfig core.
 - **ConfigMap & Secret Support**: Can fetch data from both resource types.
-- **Auto-Discovery**: Automatically discovers and adds standard Kubernetes filesystem paths (`/etc/config`, `/etc/secrets`) to the configuration search list.
+- **Mounted volumes** (since 0.9.0 at `SESSION` scope, like environment variables: the pod spec is their origin):
+  ConfigMap volumes in `/etc/config` are read as configuration files (storage `kubernetes-mounts`); Secret volumes in
+  `/etc/secrets` as secret directories, `/etc/secrets/<config>/<key>`, one file per key, every entry secret (storage
+  `kubernetes-secret-mounts`, from `mConfigSourceMountedSecrets`; layout, edge cases and size limit in its README).
+  Within `SESSION`: Secret volume > environment variable > ConfigMap volume. To let local files win over the mounts,
+  add them at `RUNTIME` with `ADDITIONAL_RUNTIME_DIRECTORIES`.
 - **In-Cluster Authentication**: Automatically uses ServiceAccount tokens and cluster CA certificates.
 - **Live Updates**: Supports asynchronous change detection using Kubernetes Watches via HTTP streaming.
 - **Binary Data Support**: Handles both `data` and `binaryData` fields in Kubernetes resources.
 - **dynamic token rotation**: Automatically detects changes to, and reloads ServiceAccount tokens.
-- **dynamic secret rotation**: Automatically detects and reloads secrets when the API server rotates them, or the files are updated atomically.
+- **dynamic secret rotation**: detects and reloads secrets read through the API when they change. For mounted Secret
+  volumes, change detection follows in 0.9.1; until then a rotated value is seen when the configuration is read anew.
 - **dynamic configmap rotation**: Automatically detects and reloads configmaps when the API server rotates them, or the files are updated atomically.
 
 ## Configuration
 
-### Bootstrapping
+> Where these files go, with examples, and how they differ from `mconfig.properties`:
+> [1.6 Configuring mConfig and its modules](../documentation/src/site/markdown/16_configuring_mconfig.md).
 
-The module can be configured via system properties for early bootstrap, if needed.
-They are runtime settings: they only take effect if the application enabled
-`ConfigFeature.ALLOW_MCONFIG_RUNTIME_SETTINGS` in code. The same settings are available as
-environment variables (`MCONFIG_RUNTIME_KUBERNETES_API_ENDPOINT`, ...).
+### Bootstrap configuration `kubernetes`
 
-| Property Name                                | Description               | Default Value                                           |
-|----------------------------------------------|---------------------------|---------------------------------------------------------|
-| mconfig.runtime.kubernetes.api.endpoint      | API server URL            | https://kubernetes.default.svc                          |
-| mconfig.runtime.kubernetes.config.dir        | Custom config path(s)     | /etc/config                                             |
-| mconfig.runtime.kubernetes.secrets.dir       | Custom secrets path(s)    | /etc/secrets                                            |
-| mconfig.runtime.kubernetes.sa.token.path     | Path to SA token          | /var/run/secrets/kubernetes.io/serviceaccount/token     |
-| mconfig.runtime.kubernetes.sa.namespace.path | Path to SA namespace      | /var/run/secrets/kubernetes.io/serviceaccount/namespace |
-| mconfig.runtime.kubernetes.sa.ca.cert.path   | Path to SA CA certificate | /var/run/secrets/kubernetes.io/serviceaccount/ca.crt    |
+The module reads its settings from the application's configuration named `kubernetes` (changeable with
+`KUBERNETES_BOOTSTRAP_CONFIG_NAME`), e.g. `src/main/resources/.config/<company>/<application>/kubernetes.properties`.
+The module bundles the schema of this configuration (since 0.9.0): the defaults and types below apply to every use of
+it, also when renamed. Read once, when the factory is built.
 
-The settings can also be placed in a configuration named `kubernetes` (e.g. `kubernetes.properties`,
-keys as in the feature names, such as `KUBERNETES_API_ENDPOINT`). For this bootstrap configuration the
-module reads the scopes PRODUCT, HOST, USER, APPLICATION, **SESSION and RUNTIME**. This differs
-deliberately from the Vault, AWS and ZooKeeper modules, which read only the first four: in a pod, the
-environment is set by the pod spec and the kubelet, so SESSION is deployment configuration rather than
-foreign input, and RUNTIME carries intentional overrides from code. Neither scope is served by a source
-that depends on this module, so there is no circular read.
+| Key                            | Type    | Default                                                   | Description                                                                 |
+|--------------------------------|---------|-----------------------------------------------------------|-----------------------------------------------------------------------------|
+| `apiEndpoint`                  | STRING  | `https://kubernetes.default.svc`                          | API server URL.                                                             |
+| `namespace`                    | STRING  | -                                                         | Namespace for resource handles without one; else the ServiceAccount's, else `default`. |
+| `configDirs`                   | STRING  | `/etc/config`                                             | Mounted ConfigMap directories, comma-separated.                             |
+| `secretsDirs`                  | STRING  | `/etc/secrets`                                            | Mounted Secret directories, comma-separated.                                |
+| `serviceAccount/tokenPath`     | STRING  | `/var/run/secrets/kubernetes.io/serviceaccount/token`     | ServiceAccount token sent to the API server.                                |
+| `serviceAccount/namespacePath` | STRING  | `/var/run/secrets/kubernetes.io/serviceaccount/namespace` | ServiceAccount namespace file.                                              |
+| `serviceAccount/caCertPath`    | STRING  | `/var/run/secrets/kubernetes.io/serviceaccount/ca.crt`    | CA certificate of the API server.                                           |
+| `allowInsecureTransport`       | BOOLEAN | `false`                                                   | Also send the token to an `http` endpoint (mock server, sidecar). Certificates of `https` endpoints are still checked. Development and tests only. |
 
-### ConfigFeatures
+For this configuration the module reads the scopes PRODUCT, HOST, USER, APPLICATION, **SESSION and RUNTIME**. This
+differs deliberately from the Vault, AWS and ZooKeeper modules, which read only the first four: in a pod, the
+environment is set by the pod spec and the kubelet, so SESSION is deployment configuration rather than foreign input,
+and RUNTIME carries intentional overrides from code. Neither scope is served by a source that depends on this module,
+so there is no circular read. With `mconfigsourceenvvar`, a pod spec sets a key as `<APP>_KUBERNETES_<KEY>`: `/`
+becomes `_`, the rest in upper case, e.g. `MYAPP_KUBERNETES_APIENDPOINT`, `MYAPP_KUBERNETES_SERVICEACCOUNT_TOKENPATH`.
 
-You can also use `ConfigFactoryBuilder.setFeature()` to configure the module:
+**Whether the module runs at all** is decided before any configuration is read: in a pod, i.e. when the standard
+token `/var/run/secrets/kubernetes.io/serviceaccount/token` exists, or with `KUBERNETES_BYPASS_TEST`. A different
+`serviceAccount/tokenPath` is used for the login once the module runs.
 
-- `ConfigFeature.TEST_MODE`: Standard mConfig feature. When `true`, this module will disable its API client logic to prevent accidental calls to real clusters during unit tests, unless `BYPASS_TEST` is also enabled.
-- `KubernetesFeatures.API_ENDPOINT`: The API server URL.
-- `KubernetesFeatures.MAX_KEY_SIZE`: Maximum allowed size for a single configuration value (default: 1MB).
-- `KubernetesFeatures.ALLOW_ENV_SECRETS`: If true, allows secrets to be used as environment variables (default: `false`).
-- `KubernetesFeatures.BYPASS_TEST`: If true, skips the environment check and ignores `TEST_MODE` restrictions (useful for integration testing with mock servers).
-- `KubernetesFeatures.CONFIG_DIR_PATHS`: Comma-separated list of directories to search for configuration files.
-- `KubernetesFeatures.SECRETS_DIR_PATHS`: Comma-separated list of directories to search for secret files.
-- `KubernetesFeatures.SA_TOKEN_PATH`: Path to the ServiceAccount token file.
-- `KubernetesFeatures.SA_NAMESPACE_PATH`: Path to the ServiceAccount namespace file.
-- `KubernetesFeatures.SA_CA_CERT_PATH`: Path to the ServiceAccount CA certificate file.
-- `KubernetesFeatures.ALLOW_INSECURE_TRANSPORT` (`KUBERNETES_ALLOW_INSECURE_TRANSPORT`): If true, the ServiceAccount token is also sent to an `http` endpoint, and any server certificate is accepted when no CA certificate file is present. For local development and tests only (default: `false`).
+Before 0.9.0 these were mConfig settings (`KUBERNETES_API_ENDPOINT`, `KUBERNETES_NAMESPACE` (Fabric8 only),
+`KUBERNETES_CONFIG_DIR_PATHS`, `KUBERNETES_SECRETS_DIR_PATHS`, `KUBERNETES_SA_TOKEN_PATH`, `KUBERNETES_SA_NAMESPACE_PATH`,
+`KUBERNETES_SA_CA_CERT_PATH`, `KUBERNETES_ALLOW_INSECURE_TRANSPORT`), also as runtime settings
+`MCONFIG_RUNTIME_KUBERNETES_…`, and as keys of that name in `kubernetes.properties`. All are removed; use the keys above.
+
+### mConfig settings (features)
+
+- `ConfigFeature.TEST_MODE`: standard mConfig setting. When `true`, the module stays off, unless `BYPASS_TEST` is set.
+- `KubernetesFeatures.BYPASS_TEST` (`KUBERNETES_BYPASS_TEST`): run outside a pod and in test mode (tests with mock servers).
+- `KubernetesFeatures.BOOTSTRAP_CONFIG_NAME` (`KUBERNETES_BOOTSTRAP_CONFIG_NAME`, default `kubernetes`): name of the bootstrap configuration.
+- `KubernetesFeatures.MAX_VALUE_SIZE` (`KUBERNETES_MAX_VALUE_SIZE`, before 0.9.0 `KUBERNETES_MAX_KEY_SIZE`): largest
+  value taken from a ConfigMap or Secret read through the API (default and ceiling 1 MiB). Lowering only: a higher
+  value, even from code, is ignored with a WARNING. The API response itself is read with a bound of 3 MiB.
+- `KubernetesFeatures.TRUST_ALL_CERTIFICATES` (`KUBERNETES_TRUST_ALL_CERTIFICATES`): if true and no CA certificate file is present, any server certificate is accepted, e.g. for an `https` mock server with a self-signed certificate. **Code only**: never from files, environment variables or the bootstrap configuration. The module logs a WARNING when it is in effect. Tests only (default: `false`).
+
+**One Kubernetes module only** (since 0.9.0): this module (module ID `source-kubernetes`, storage `kubernetes`) and
+`mConfigSourceKubernetesFabric8` (module ID `source-kubernetes-fabric8`, storage `kubernetes-fabric8`) share the
+capability `kubernetes` and the feature prefix `KUBERNETES_`. With both on the class path, mConfig uses neither,
+logs a WARNING and records a `SOURCE_UNAVAILABLE` event. Remove one, or set
+`DISABLED_MODULE_IDS=source-kubernetes-fabric8` to use this one (`DISABLED_MODULE_IDS=source-kubernetes` for the
+Fabric8 one). Storage IDs do not resolve the conflict.
 
 ## Usage
 
@@ -104,7 +124,8 @@ When adding a Kubernetes source to your configuration search list, use the follo
 - `[namespace/]configmap/name`
 - `[namespace/]secret/name`
 
-If the namespace is omitted, the module attempts to detect it from the configured `SA_NAMESPACE_PATH` or defaults to `default`.
+If the namespace is omitted, the module takes the bootstrap key `namespace`, else the ServiceAccount's namespace (file
+`serviceAccount/namespacePath`), else `default`.
 
 ### Multi-Key and Format Detection
 
@@ -125,7 +146,7 @@ Kubernetes ConfigMaps and Secrets can contain multiple keys. `mConfigSourceKuber
 ConfigFactory factory = ConfigFactoryBuilder.create("myCompany", "myApp")
     .build();
 
-// The module automatically adds /etc/config and /etc/secrets (or custom paths) to the CLUSTER scope if they exist.
+// The module automatically adds /etc/config and /etc/secrets (or custom paths) to the SESSION scope if they exist.
 Configuration config = factory.getConfig("my-service");
 
 // Accessing a value that might be in a ConfigMap
@@ -136,7 +157,7 @@ String dbHost = config.getString("db.host");
 
 - **Secret Masking**: Secrets fetched from Kubernetes are handled as `SecretValue` objects, ensuring they are redacted in logs and handled via byte arrays to avoid `String` interning.
 - **Memory Safety (Wiping)**: The module implements the `erase()` signal. When the `Configuration` handle is closed, the module zero-fills its internal secret buffers to ensure sensitive data is wiped from memory.
-- **TLS Verification**: The module automatically loads the cluster CA certificate to verify the API server's identity. Without a CA certificate file, the JVM's default trust store applies; certificate checks are switched off only with `ALLOW_INSECURE_TRANSPORT`.
+- **TLS Verification**: The module automatically loads the cluster CA certificate to verify the API server's identity. Without a CA certificate file, the JVM's default trust store applies; certificate checks are switched off only with `TRUST_ALL_CERTIFICATES`, which can be set in code only.
 - **Token Transport**: The ServiceAccount token is sent only to an `https` API endpoint. For an `http` endpoint the module logs a WARNING and sends requests without the token, unless `ALLOW_INSECURE_TRANSPORT` is set.
 - **Token Rotation**: The module monitors the ServiceAccount token file for changes. When Kubernetes rotates the token (e.g., via atomic symlink updates), the module automatically reloads it for subsequent API requests. The token is stored as a byte array and zero-filled when reloaded to minimize its presence in memory.
 
@@ -145,25 +166,28 @@ String dbHost = config.getString("db.host");
 The module interacts with the library's `ConfigFeature.TEST_MODE` to ensure safe behavior during automated tests.
 
 ### Behavior in TEST_MODE
-When `ConfigFeature.TEST_MODE` is set to `true`:
-- The module will **not** attempt to connect to the Kubernetes API server unless `KubernetesFeatures.BYPASS_TEST` is also set to `true`.
-- It will still attempt to use the filesystem-based ConfigMap/Secret paths if they point to existing directories.
-- This prevents unit tests from accidentally making network requests or failing because they are not running in a real cluster.
+When `ConfigFeature.TEST_MODE` is set to `true`, the module stays off entirely unless `KubernetesFeatures.BYPASS_TEST`
+is also `true`: no API requests, and no mounted ConfigMap or Secret directories either. This prevents unit tests from
+making network requests, or from reading a developer's `/etc/config`.
 
 ### Integration Testing with Mock Servers
-To test Kubernetes integration in a non-cluster environment (e.g., local machine or CI):
-1. Set `ConfigFeature.TEST_MODE` to `true` (standard for tests).
-2. Set `KubernetesFeatures.BYPASS_TEST` to `true` to allow API interaction despite being outside a cluster.
-3. Use `KubernetesFeatures.API_ENDPOINT` to point to a mock server (e.g., `MockWebServer`).
-4. If the mock server uses `http` (or `https` without a CA certificate file) and should receive the token, set `KubernetesFeatures.ALLOW_INSECURE_TRANSPORT` to `true`.
+To test Kubernetes integration outside a cluster (local machine or CI):
+1. Set test mode (`builder.setTestMode(true)`) and `KubernetesFeatures.BYPASS_TEST` to `true`.
+2. Give the test a bootstrap configuration, e.g. `kubernetes.properties` in a directory passed with
+   `setTestConfigPaths(ConfigScope.USER, …)`, or variables with `setTestEnvironment(…)` (needs `mconfigsourceenvvar`):
+   - `apiEndpoint` pointing to the mock server;
+   - `allowInsecureTransport=true` if the mock server uses `http` and should receive the token;
+   - for an `https` mock server with a self-signed certificate, `serviceAccount/caCertPath` pointing to its CA
+     certificate, or `KubernetesFeatures.TRUST_ALL_CERTIFICATES` set to `true` in code;
+   - `serviceAccount/tokenPath`, `configDirs`, `secretsDirs` pointing into the test's own directories.
 
 Example:
 ```java
+// kubernetes.properties in testDir: apiEndpoint=http://localhost:8080, allowInsecureTransport=true
 ConfigFactory factory = ConfigFactoryBuilder.create("test", "app")
-    .setFeature(ConfigFeature.TEST_MODE, true)
+    .setTestMode(true)
     .setFeature(KubernetesFeatures.BYPASS_TEST, true)
-    .setFeature(KubernetesFeatures.API_ENDPOINT, "http://localhost:8080")
-    .setFeature(KubernetesFeatures.ALLOW_INSECURE_TRANSPORT, true)
+    .setTestConfigPaths(ConfigScope.USER, List.of(testDir.toString()))
     .build();
 ```
 
@@ -198,5 +222,4 @@ If writeable directories/volumes are available, consider using the
 if not already using it.
 
 The RUNTIME scope goes to memory, is not persisted, but readily available.
-(InMemoryLayerSource is part of the mConfig core.)
-
+(InMemoryLayerStorage is part of the mConfig core.)

@@ -51,6 +51,7 @@ Ties within scope: Later-added > earlier; storage prio: RAM > secrets > files > 
 - [1.3 Getting Started](13_getting_started.md)
 - [1.4 Regular Use](14_regular_use.md)
 - [1.5 Test Mode](15_test_mode.md)
+- [1.6 Configuring mConfig and its Modules](16_configuring_mconfig.md)
 
 ## Part 2: Core Concepts
 - [2.0 Scopes](20_scopes.md)
@@ -80,7 +81,9 @@ Ties within scope: Later-added > earlier; storage prio: RAM > secrets > files > 
 - [4.3 FAQ](43_faq.md)
 - [4.4 Design Consolidated](44_design_consolidated.md)
 - [4.5 Versions](46_versions.md)
-- [4.6 Snippets Reference](snippets.md) (code templates to copy: [examples/snippets.md](https://github.com/meta-bit/mconfig/blob/master/examples/snippets.md))
+- [4.6 Glossary](47_glossary.md)
+- [4.7 Snippets Reference](snippets.md) (code templates to copy: [examples/snippets.md](https://github.com/meta-bit/mconfig/blob/master/examples/snippets.md))
+- [4.8 Migrating to 0.9](48_migrating_to_0_9.md)
 - [Examples](examples/index.md)
 
 ## Part 5: Project

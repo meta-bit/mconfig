@@ -1,8 +1,10 @@
 package org.metabit.platform.support.config.source.hardcoded.provider;
 
 import org.metabit.platform.support.config.ConfigCheckedException;
-import org.metabit.platform.support.config.impl.ConfigFactoryInstanceContext;
-import org.metabit.platform.support.config.impl.logging.LogSafe;
+import org.metabit.platform.support.config.ConfigFeature;
+import org.metabit.platform.support.config.interfaces.FactorySettings;
+import org.metabit.platform.support.config.interfaces.ConfigFactoryContext;
+import org.metabit.platform.support.config.spi.LogSafe;
 import org.metabit.platform.support.config.interfaces.ConfigLoggingInterface;
 import org.metabit.platform.support.config.schema.ConfigSchema;
 import org.metabit.platform.support.config.schema.provider.ConfigSchemaProvider;
@@ -13,13 +15,20 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Enumeration;
+import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Implementation of ConfigSchemaProvider that scans the classpath for schemes.
- * Logic moved from JARConfigSource.
+ * Finds the application's schemas on the class path: {@code <config>.mconfig-schema.json} at the levels the JAR storage
+ * reads configuration files from, in the same order (MLIB-184): {@code .config/<company>/<application>/[sub/]},
+ * {@code .config/<application>/[sub/]}, then {@code .config/} itself. The most specific level wins; schemas below other
+ * companies' or applications' directories do not apply.
+ * <p>
+ * {@link #discoverSchemas} lists what it can find (it needs directory entries in JARs); {@link #findSchema} looks up
+ * one configuration's schema by its exact name, which also works in a JAR without directory entries.
  */
 public class ClasspathConfigSchemaProvider implements ConfigSchemaProvider
 {
@@ -27,44 +36,103 @@ public class ClasspathConfigSchemaProvider implements ConfigSchemaProvider
     public static final String SCHEMA_FILE_SUFFIX = ".mconfig-schema.json";
     private static final int   STREAM_READING_BUFFER_SIZE  = 4096;
 
+    /**
+     * the resource directories a factory reads from the class path, most specific first. Shared with the JAR storage,
+     * so that a schema is found exactly where its configuration file is.
+     *
+     * @param settings the factory's settings (company, application, sub path)
+     * @return the directories, each ending in {@code /}
+     */
+    public static String[] searchPaths(FactorySettings settings)
+        {
+        String companyName = settings.getString(ConfigFeature.COMPANY_NAME);
+        String applicationName = settings.getString(ConfigFeature.APPLICATION_NAME);
+        String subDir = settings.getString(ConfigFeature.SUB_PATH);
+        if (subDir == null)
+            subDir = "";
+        String companyAppPath = ((companyName == null) || companyName.trim().isEmpty())
+                ? null : CONFIG_RESOURCE_PATH_PREFIX+companyName+"/"+applicationName+"/";
+        String appPath = CONFIG_RESOURCE_PATH_PREFIX+applicationName+"/";
+        if (!subDir.isEmpty())
+            {
+            if (companyAppPath != null)
+                companyAppPath += subDir+"/";
+            appPath += subDir+"/";
+            }
+        List<String> paths = new ArrayList<>();
+        if (companyAppPath != null)
+            paths.add(companyAppPath);
+        paths.add(appPath);
+        paths.add(CONFIG_RESOURCE_PATH_PREFIX);
+        return paths.toArray(new String[0]);
+        }
+
     @Override
-    public Map<String, ConfigSchema> discoverSchemas(ConfigFactoryInstanceContext ctx)
+    public Map<String, ConfigSchema> discoverSchemas(ConfigFactoryContext ctx)
         {
         Map<String, ConfigSchema> discovered = new HashMap<>();
         ConfigLoggingInterface logger = ctx.getLogger();
         ClassLoader classLoader = ctx.getClassLoader();
-
-        scanResources(classLoader, logger, CONFIG_RESOURCE_PATH_PREFIX, (name, is)->
+        String[] levels = searchPaths(ctx.getSettings());
+        // least specific level first, so that a more specific one replaces it; within a level the first found wins
+        for (int i = levels.length-1; i >= 0; i--)
             {
-            if (name.endsWith(SCHEMA_FILE_SUFFIX))
+            Map<String, ConfigSchema> level = new HashMap<>();
+            scanResources(classLoader, logger, levels[i], (name, is)->
                 {
+                if (!name.endsWith(SCHEMA_FILE_SUFFIX))
+                    { return; }
                 String configName = extractConfigNameFromPath(name);
-                if (configName != null)
+                try
                     {
-                    try
-                        {
-                        String json = readStreamToString(is);
-                        Map<String, ConfigSchema> schemas = ConfigSchema.fromJSON(json, ctx);
-                        if (schemas.containsKey(""))
-                            {
-                            discovered.put(configName, schemas.get(""));
-                            logger.debug("Discovered schema for "+LogSafe.text(configName)+" in "+LogSafe.text(name));
-                            }
-                        else
-                            {
-                            discovered.putAll(schemas);
-                            logger.debug("Discovered multiple schemas in "+LogSafe.text(name));
-                            }
-                        }
-                    catch (ConfigCheckedException|IOException e)
-                        {
-                        logger.error("Failed to parse discovered schema "+LogSafe.text(name), e);
-                        }
+                    Map<String, ConfigSchema> schemas = ConfigSchema.fromJSON(readStreamToString(is), ctx);
+                    if (schemas.containsKey(""))
+                        { level.putIfAbsent(configName, schemas.get("")); }
+                    else
+                        { schemas.forEach(level::putIfAbsent); }
+                    logger.debug("Discovered schema for "+LogSafe.text(configName)+" in "+LogSafe.text(name));
                     }
-                }
-            });
-
+                catch (ConfigCheckedException|IOException e)
+                    {
+                    logger.error("Failed to parse discovered schema "+LogSafe.text(name), e);
+                    }
+                });
+            discovered.putAll(level);
+            }
         return discovered;
+        }
+
+    /** {@inheritDoc} The first level (most specific) with a schema file of that exact name wins. */
+    @Override
+    public ConfigSchema findSchema(String configName, ConfigFactoryContext ctx)
+        {
+        if ((configName == null) || configName.isEmpty())
+            { return null; }
+        ConfigLoggingInterface logger = ctx.getLogger();
+        ClassLoader classLoader = ctx.getClassLoader();
+        if (classLoader == null)
+            { return null; }
+        for (String level : searchPaths(ctx.getSettings()))
+            {
+            String resource = level+configName+SCHEMA_FILE_SUFFIX;
+            URL url = classLoader.getResource(resource);
+            if (url == null)
+                { continue; }
+            try (InputStream is = url.openStream())
+                {
+                Map<String, ConfigSchema> schemas = ConfigSchema.fromJSON(readStreamToString(is), ctx);
+                ConfigSchema schema = schemas.containsKey("") ? schemas.get("") : schemas.get(configName);
+                if (schema != null)
+                    { logger.debug("Found schema for "+LogSafe.text(configName)+" in "+LogSafe.text(resource)); }
+                return schema;
+                }
+            catch (ConfigCheckedException|IOException e)
+                {
+                logger.error("Failed to parse schema "+LogSafe.text(resource), e);
+                return null;
+                }
+            }
+        return null;
         }
 
     private void scanResources(ClassLoader classLoader, ConfigLoggingInterface logger, String resourcePath, ResourceProcessor processor)
@@ -119,7 +187,8 @@ public class ClasspathConfigSchemaProvider implements ConfigSchemaProvider
                 {
                 java.util.jar.JarEntry entry = entries.nextElement();
                 String name = entry.getName();
-                if (name.startsWith(resourcePath) && !entry.isDirectory())
+                // files directly in the level's directory only; deeper directories belong to other components
+                if (name.startsWith(resourcePath) && !entry.isDirectory() && (name.indexOf('/', resourcePath.length()) < 0))
                     {
                     try (InputStream is = jarFile.getInputStream(entry))
                         {
@@ -138,11 +207,7 @@ public class ClasspathConfigSchemaProvider implements ConfigSchemaProvider
             {
             for (File file : files)
                 {
-                if (file.isDirectory())
-                    {
-                    scanDirectoryResources(file, resourcePath+file.getName()+"/", processor);
-                    }
-                else
+                if (file.isFile()) // files directly in the level's directory only
                     {
                     try (InputStream is = new java.io.FileInputStream(file))
                         {
@@ -187,3 +252,4 @@ public class ClasspathConfigSchemaProvider implements ConfigSchemaProvider
                 throws IOException;
     }
 }
+//___EOF___

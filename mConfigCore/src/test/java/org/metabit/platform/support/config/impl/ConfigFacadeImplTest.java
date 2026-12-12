@@ -22,7 +22,7 @@ class ConfigFacadeImplTest
             ConfigFactorySettings.initDefaults(new ConfigFactorySettings());
             // which go into a mock context
             ConfigFactoryInstanceContext mockCtx = new ConfigFactoryInstanceContext(cfSettings);
-            ConfigFactory mockFactory = new MockConfigFactory(mockCtx);
+            ConfigFactoryInternal mockFactory = new MockConfigFactory(mockCtx);
             LayeredConfiguration cfiInstance = new LayeredConfiguration("dummyTest",null,mockCtx,mockFactory);
             // we're testing the facade implemetation, not the factory itself. still, checking we can get one and the setup is complete.
             Configuration cfg = mockFactory.getConfig("dummyTest");

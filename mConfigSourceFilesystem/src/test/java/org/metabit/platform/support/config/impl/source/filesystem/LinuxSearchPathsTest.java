@@ -1,10 +1,11 @@
 package org.metabit.platform.support.config.impl.source.filesystem;
 
 import org.junit.jupiter.api.Test;
-import org.metabit.platform.support.config.ConfigLocation;
-import org.metabit.platform.support.config.impl.ConfigFactoryInstanceContext;
-import org.metabit.platform.support.config.impl.ConfigFactorySettings;
-import org.metabit.platform.support.config.impl.ConfigSearchList;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
+import org.metabit.platform.support.config.interfaces.ConfigFactoryContext;
+import org.metabit.platform.support.config.interfaces.FactorySettings;
+import org.metabit.platform.support.config.spi.ConfigLoggers;
+import org.metabit.platform.support.config.spi.ConfigToolContexts;
 import org.metabit.platform.support.config.interfaces.ConfigFileFormatInterface;
 import org.metabit.platform.support.config.interfaces.ConfigLayerInterface;
 import org.metabit.platform.support.config.interfaces.ConfigLoggingInterface;
@@ -15,6 +16,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
@@ -43,25 +45,22 @@ public class LinuxSearchPathsTest
             // Mock format
             ConfigFileFormatInterface mockFormat = new ConfigFileFormatInterface() {
                 @Override public List<String> getFilenameExtensions() { return Collections.singletonList("properties"); }
-                @Override public ConfigLayerInterface readFile(File file, ConfigLocation location) { return null; }
-                @Override public ConfigLayerInterface readStream(InputStream inputStream, ConfigLocation location) { return null; }
-                @Override public ConfigLayerInterface createFile(Path fileWithFullPath, ConfigLocation location) { return null; }
+                @Override public ConfigLayerInterface readStream(InputStream inputStream, ConfigStorageLocation location) { return null; }
+                @Override public ConfigLayerInterface createFile(Path fileWithFullPath, ConfigStorageLocation location) { return null; }
                 @Override public void writeFile(ConfigLayerInterface layer) {}
                 @Override public String getFormatID() { return "PROPERTIES"; }
-                @Override public boolean testComponent(ConfigFactorySettings configFactorySettings, ConfigLoggingInterface logger) { return true; }
+                @Override public boolean testComponent(org.metabit.platform.support.config.interfaces.FactorySettings configFactorySettings, ConfigLoggingInterface logger) { return true; }
             };
 
-            ConfigFactorySettings settings = new ConfigFactorySettings();
-            ConfigFactoryInstanceContext ctx = new ConfigFactoryInstanceContext(settings);
             
             Map<String, org.metabit.platform.support.config.interfaces.ConfigFormatInterface> formats = new HashMap<>();
             formats.put("PROPERTIES", mockFormat);
-            ctx.setConfigFormats(formats);
             
+            ConfigFactoryContext ctx = ConfigToolContexts.builder().settings(FactorySettings.of(Map.of())).logger(ConfigLoggers.none()).formats(formats).build();
             storage.init(ctx);
             
             LinuxSearchPaths lsp = new LinuxSearchPaths();
-            ConfigSearchList searchList = new ConfigSearchList();
+            SearchLocationList searchList = new SearchLocationList();
             
             // This tests that our change works:
             // Instead of manually adding etc.toAbsolutePath().toString() which simulated the bug,
@@ -77,10 +76,10 @@ public class LinuxSearchPathsTest
             // calls to addPathToSearchList with just "/etc/", the problem is solved.
             
             // Let's refine the test to use the real LinuxSearchPaths and check what it ADDS.
-            ConfigSearchList realSearchList = new ConfigSearchList();
+            SearchLocationList realSearchList = new SearchLocationList();
             lsp.initSearchPaths(realSearchList, company, app, null, storage);
             
-            for (ConfigLocation loc : realSearchList.getEntries())
+            for (ConfigStorageLocation loc : realSearchList.getEntries())
                 {
                 String locStr = loc.toLocationString();
                 // It should NOT be exactly /etc/ or /etc or /etc/opt/ or /etc/opt
@@ -96,6 +95,43 @@ public class LinuxSearchPathsTest
             // cleanup
             deleteDirectory(tempDir.toFile());
             }
+        }
+
+    /**
+     * the traditional /etc/&lt;app&gt;/ (read in 0.8.0-0.8.9, lost in 0.8.12) is searched again, as the lowest HOST
+     * location: the newer conventions override it. A later entry in a scope's section ranks higher.
+     */
+    @Test
+    public void traditionalEtcAppDirectoryIsLowestInHost()
+        {
+        List<String> host = hostLocations(new LinuxSearchPaths(), "ACME", "roadrunner");
+        assertTrue(host.contains("/etc/roadrunner"), host.toString());
+        assertEquals("/etc/roadrunner", host.get(0), "lowest in HOST: " + host);
+        assertTrue(host.indexOf("/etc/roadrunner") < host.indexOf("/etc/opt/roadrunner"), host.toString());
+        assertTrue(host.indexOf("/etc/roadrunner") < host.indexOf("/etc/opt/ACME/roadrunner"), host.toString());
+        }
+
+    @Test
+    public void noPlainEtcForBlankApplicationName()
+        {
+        List<String> host = hostLocations(new LinuxSearchPaths(), "ACME", " ");
+        assertFalse(host.contains("/etc"), host.toString());
+        }
+
+    /** the HOST locations the initializer registers, lowest first, as paths. */
+    private static List<String> hostLocations(LinuxSearchPaths lsp, String company, String app)
+        {
+        FileConfigStorage storage = new FileConfigStorage();
+        storage.init(ConfigToolContexts.builder().settings(FactorySettings.of(Map.of())).logger(ConfigLoggers.none()).formats(new HashMap<>()).build());
+        SearchLocationList list = new SearchLocationList();
+        lsp.initSearchPaths(list, company, app, null, storage);
+        List<String> host = new ArrayList<>();
+        for (ConfigStorageLocation loc : list.getEntries())
+            {
+            if (loc.getScope() == org.metabit.platform.support.config.ConfigScope.HOST)
+                { host.add(String.valueOf(loc.getHandle())); }
+            }
+        return host;
         }
 
     private void deleteDirectory(File directory)

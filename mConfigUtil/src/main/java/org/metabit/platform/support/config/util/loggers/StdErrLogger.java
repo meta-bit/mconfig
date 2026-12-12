@@ -2,7 +2,7 @@ package org.metabit.platform.support.config.util.loggers;
 
 
 import org.metabit.platform.support.config.ConfigFeature;
-import org.metabit.platform.support.config.impl.ConfigFactorySettings;
+import org.metabit.platform.support.config.interfaces.FactorySettings;
 import org.metabit.platform.support.config.interfaces.ConfigLoggingInterface;
 
 public class StdErrLogger implements ConfigLoggingInterface
@@ -21,7 +21,7 @@ public int getServiceModulePriority()
     }
 
 @Override
-public boolean init(final ConfigFactorySettings settings)
+public boolean init(final FactorySettings settings)
     {
     logLevel = settings.getInteger(ConfigFeature.LOGLEVEL_NUMBER);
     if ((logLevel < 0)||(logLevel > 9))

@@ -1,6 +1,9 @@
 package org.metabit.platform.support.config.impl.entry;
 
 import org.metabit.platform.support.config.*;
+import org.metabit.platform.support.config.spi.AbstractConfigEntry;
+import org.metabit.platform.support.config.spi.BooleanLiterals;
+import org.metabit.platform.support.config.spi.ConfigEntryMetadata;
 
 import java.net.URI;
 import java.nio.file.FileSystem;

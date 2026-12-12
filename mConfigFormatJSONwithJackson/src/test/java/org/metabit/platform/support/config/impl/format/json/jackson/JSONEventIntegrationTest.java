@@ -2,7 +2,6 @@ package org.metabit.platform.support.config.impl.format.json.jackson;
 
 import org.junit.jupiter.api.Test;
 import org.metabit.platform.support.config.*;
-import org.metabit.platform.support.config.impl.DefaultConfigFactoryBuilder;
 
 import java.io.File;
 import java.io.FileWriter;
@@ -28,7 +27,7 @@ public class JSONEventIntegrationTest
         try
         {
             // 2. Setup ConfigFactory in TEST_MODE with explicit test directory
-            DefaultConfigFactoryBuilder builder = new DefaultConfigFactoryBuilder("metabit", "testapp");
+            ConfigFactoryBuilder builder = ConfigFactoryBuilder.create("metabit", "testapp");
             builder.setTestMode(true);
             builder.setTestConfigPaths(ConfigScope.USER, List.of(tempDir.toAbsolutePath().toString()));
             builder.setFeature(ConfigFeature.EVENTS_DETAIL_LEVEL, "FAILURES_ONLY");

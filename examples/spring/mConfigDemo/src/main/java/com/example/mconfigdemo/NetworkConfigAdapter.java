@@ -23,8 +23,8 @@ public class NetworkConfigAdapter {
         try {
             String host = cfg.getString(HOST_KEY);
             /* no need for this guard:
-            if (host == null || host.isBlank()) { throw new IllegalStateException("Missing or empty configuration key: " + HOST_KEY); }
-            having an mConfig schema file (network.mconfig-schema) with defaults in place
+            `if (host == null || host.isBlank()) { throw new IllegalStateException("Missing or empty configuration key: " + HOST_KEY); }`
+            Having an mConfig schema file (network.mconfig-schema) with defaults in place
             guarantees you will never get "null" back.
              */
             return host;

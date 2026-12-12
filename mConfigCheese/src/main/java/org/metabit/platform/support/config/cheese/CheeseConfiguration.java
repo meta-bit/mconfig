@@ -379,6 +379,9 @@ public class CheeseConfiguration implements Configuration
     public ConfigEventList getEvents() { return wrapped.getEvents(); }
 
     @Override
+    public java.util.List<ConfigEvent> validate() { return wrapped.validate(); }
+
+    @Override
     public ConfigSchema getConfigSchema()  { return wrapped.getConfigSchema(); }
 
     /**

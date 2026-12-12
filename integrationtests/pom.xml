@@ -6,7 +6,7 @@
     <parent>
         <groupId>org.metabit.platform.support.config</groupId>
         <artifactId>mconfig</artifactId>
-        <version>0.8.17</version>
+        <version>0.9.0</version>
     </parent>
 
     <!-- intentionally a different package branch, so the tests come from "outside" -->
@@ -27,6 +27,8 @@
         <module>integrationtestTOML</module>
         <module>integrationtestTools</module>
         <module>integrationtestKubernetes</module>
+        <module>integrationtestFormats</module>
+        <module>integrationtestStorageAgreement</module>
     </modules>
 
     <properties>

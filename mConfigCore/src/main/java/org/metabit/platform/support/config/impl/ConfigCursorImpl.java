@@ -2,6 +2,8 @@ package org.metabit.platform.support.config.impl;
 
 import org.metabit.platform.support.config.*;
 import org.metabit.platform.support.config.impl.entry.*;
+import org.metabit.platform.support.config.spi.AbstractConfigEntry;
+import org.metabit.platform.support.config.spi.ConfigEntryMetadata;
 
 import java.lang.reflect.Method;
 import java.util.*;

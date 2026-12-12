@@ -2,19 +2,20 @@ package org.metabit.platform.support.config.impl.format.ini;
 
 import org.junit.jupiter.api.Test;
 import org.metabit.platform.support.config.*;
-import org.metabit.platform.support.config.impl.ConfigFactorySettings;
-import org.metabit.platform.support.config.impl.ConfigLocationImpl;
-import org.metabit.platform.support.config.impl.entry.ConfigEntryMetadata;
-import org.metabit.platform.support.config.impl.entry.GenericConfigEntryLeaf;
+import org.metabit.platform.support.config.interfaces.FactorySettings;
+import org.metabit.platform.support.config.spi.ConfigStorageLocations;
+import org.metabit.platform.support.config.spi.ConfigEntryMetadata;
+import org.metabit.platform.support.config.spi.GenericConfigEntryLeaf;
 import org.metabit.platform.support.config.interfaces.ConfigLayerInterface;
-import org.metabit.platform.support.config.interfaces.ConfigStorageInterface;
+import org.metabit.platform.support.config.interfaces.ConfigStorageInstance;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
 import org.metabit.platform.support.config.schema.ConfigSchema;
 
 import java.io.BufferedReader;
-import java.io.IOException;
 import java.io.StringReader;
 import java.net.URI;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -26,11 +27,11 @@ public class INIConfigLayerTest
     @Test
     public void testLoadAndGetEntry() throws Exception
         {
-        ConfigFactorySettings settings = new ConfigFactorySettings();
-        settings.setBoolean(ConfigFeature.TRIM_TEXTVALUE_SPACES, true);
-        ConfigLocation location = new ConfigLocationImpl(ConfigScope.SESSION, new TestStorage(), null, null);
+        Map<ConfigFeature, Object> values = new HashMap<>();
+        values.put(ConfigFeature.TRIM_TEXTVALUE_SPACES, true);
+        ConfigStorageLocation location = ConfigStorageLocations.of(ConfigScope.SESSION, new TestStorage(), null, null);
         INIFileFormat format = new INIFileFormat();
-        INIConfigLayer layer = new INIConfigLayer(settings, location, format, null);
+        INIConfigLayer layer = new INIConfigLayer(FactorySettings.of(values), location.child(format, null), format);
 
         String ini = "top=value1\n" +
                      "[section1]\n" +
@@ -64,13 +65,13 @@ public class INIConfigLayerTest
         }
 
     @Test
-    public void testGetKeyIterator() throws IOException
+    public void testGetKeyIterator() throws Exception
         {
-        ConfigFactorySettings settings = new ConfigFactorySettings();
-        settings.setBoolean(ConfigFeature.TRIM_TEXTVALUE_SPACES, true);
-        ConfigLocation location = new ConfigLocationImpl(ConfigScope.SESSION, new TestStorage(), null, null);
+        Map<ConfigFeature, Object> values = new HashMap<>();
+        values.put(ConfigFeature.TRIM_TEXTVALUE_SPACES, true);
+        ConfigStorageLocation location = ConfigStorageLocations.of(ConfigScope.SESSION, new TestStorage(), null, null);
         INIFileFormat format = new INIFileFormat();
-        INIConfigLayer layer = new INIConfigLayer(settings, location, format, null);
+        INIConfigLayer layer = new INIConfigLayer(FactorySettings.of(values), location.child(format, null), format);
 
         String ini = "top=value1\n" +
                      "[section1]\n" +
@@ -89,18 +90,18 @@ public class INIConfigLayerTest
     @Test
     public void testWriteEntry() throws Exception
         {
-        ConfigFactorySettings settings = new ConfigFactorySettings();
-        settings.setBoolean(ConfigFeature.TRIM_TEXTVALUE_SPACES, true);
-        settings.setBoolean(ConfigFeature.WRITE_SYNC, true);
-        ConfigLocation location = new ConfigLocationImpl(ConfigScope.SESSION, new TestStorage(), null, null);
+        Map<ConfigFeature, Object> values = new HashMap<>();
+        values.put(ConfigFeature.TRIM_TEXTVALUE_SPACES, true);
+        values.put(ConfigFeature.WRITE_SYNC, true);
+        ConfigStorageLocation location = ConfigStorageLocations.of(ConfigScope.SESSION, new TestStorage(), null, null);
         INIFileFormat format = new INIFileFormat();
 
         java.nio.file.Path tempFile = java.nio.file.Files.createTempFile("mConfigTest", ".ini");
         try
             {
-            INIConfigLayer layer = new INIConfigLayer(settings, location, format, tempFile);
+            INIConfigLayer layer = new INIConfigLayer(FactorySettings.of(values), location.child(format, tempFile), format);
 
-            ConfigEntry entry = new GenericConfigEntryLeaf("s1/k1", "v1", ConfigEntryType.STRING, new ConfigEntryMetadata(layer.getSource()));
+            ConfigEntry entry = new GenericConfigEntryLeaf("s1/k1", "v1", ConfigEntryType.STRING, new ConfigEntryMetadata(layer.getLocation()));
             layer.writeEntry(entry);
 
             Map<String, Map<String, String>> data = layer.getData();
@@ -120,15 +121,15 @@ public class INIConfigLayerTest
     @Test
     public void testCommentsRoundTrip() throws Exception
         {
-        ConfigFactorySettings settings = new ConfigFactorySettings();
-        settings.setBoolean(ConfigFeature.TRIM_TEXTVALUE_SPACES, true);
-        ConfigLocation location = new ConfigLocationImpl(ConfigScope.SESSION, new TestStorage(), null, null);
+        Map<ConfigFeature, Object> values = new HashMap<>();
+        values.put(ConfigFeature.TRIM_TEXTVALUE_SPACES, true);
+        ConfigStorageLocation location = ConfigStorageLocations.of(ConfigScope.SESSION, new TestStorage(), null, null);
         INIFileFormat format = new INIFileFormat();
 
         java.nio.file.Path tempFile = java.nio.file.Files.createTempFile("mConfigTest", ".ini");
         try
             {
-            INIConfigLayer layer = new INIConfigLayer(settings, location, format, tempFile);
+            INIConfigLayer layer = new INIConfigLayer(FactorySettings.of(values), location.child(format, tempFile), format);
             String ini = ""
                     + "# top comment\n"
                     + "root=value # inline root\n"
@@ -156,34 +157,28 @@ public class INIConfigLayerTest
             }
         }
 
-    private static final class TestStorage implements ConfigStorageInterface
+    private static final class TestStorage implements ConfigStorageInstance
         {
         @Override
-        public String getStorageName()
+        public String getProviderID()
             {
             return "test";
             }
 
         @Override
-        public String getStorageID()
+        public String getInstanceID()
             {
             return "test";
             }
 
         @Override
-        public boolean test(ConfigFactorySettings settings, org.metabit.platform.support.config.interfaces.ConfigLoggingInterface logger)
+        public boolean init(org.metabit.platform.support.config.interfaces.ConfigFactoryContext ctx)
             {
             return true;
             }
 
         @Override
-        public boolean init(org.metabit.platform.support.config.impl.ConfigFactoryInstanceContext ctx)
-            {
-            return true;
-            }
-
-        @Override
-        public void exit()
+        public void close()
             {
             }
 
@@ -194,29 +189,24 @@ public class INIConfigLayerTest
             }
 
         @Override
-        public URI getURIforConfigLocation(ConfigLocation configLocation, String key, String optionalFragment)
+        public URI getURIforConfigLocation(ConfigStorageLocation configLocation, String key, String optionalFragment)
             {
             return URI.create("test://ini");
             }
 
         @Override
-        public void updateConfigurationLayers(String sanitizedConfigName, ConfigLocation possibleSource, org.metabit.platform.support.config.interfaces.LayeredConfigurationInterface layeredCfg)
+        public void updateConfigurationLayers(String sanitizedConfigName, ConfigStorageLocation possibleSource, org.metabit.platform.support.config.interfaces.LayeredConfigurationInterface layeredCfg)
             {
             }
 
         @Override
-        public ConfigLayerInterface createConfigurationLayer(String configName, ConfigLocation location, ConfigSchema configScheme, org.metabit.platform.support.config.impl.LayeredConfiguration layeredConfiguration)
+        public ConfigLayerInterface createConfigurationLayer(String configName, ConfigStorageLocation location, ConfigSchema configScheme, org.metabit.platform.support.config.interfaces.LayeredConfigurationInterface layeredConfiguration)
             {
             return null;
             }
 
         @Override
-        public void updateBlobConfigurations(String sanitizedConfigName, ConfigLocation location, org.metabit.platform.support.config.impl.BlobConfiguration blobConfig)
-            {
-            }
-
-        @Override
-        public java.util.Set<org.metabit.platform.support.config.ConfigDiscoveryInfo> listAvailableConfigurations(ConfigLocation location)
+        public java.util.Set<org.metabit.platform.support.config.ConfigDiscoveryInfo> listAvailableConfigurations(ConfigStorageLocation location)
             {
             return Collections.emptySet();
             }

@@ -60,6 +60,14 @@ At runtime, the module utilizes `PlatformDetector` to check if the operating sys
 
 ### Configuration Discovery
 The module automatically discovers configurations by enumerating subkeys under the defined base path (default: `Software\<CompanyName>\<ApplicationName>\`).
+Feature `WINDOWS_REGISTRY_BASE_PATH` changes it; before 0.9.0 it was named `REGISTRY_BASE_PATH`, which still works,
+with a deprecation WARNING.
+
+### One registry module only
+This module (module ID `source-winregistry`, storage `registry`) and `mConfigWinRegistryJNI` (module ID
+`source-winregistry-jni`, storage `registryjni`) share the capability `windows-registry`. With both on the class
+path, mConfig uses neither and logs a WARNING (since 0.9.0). Remove one, or set
+`DISABLED_MODULE_IDS=source-winregistry-jni` to use this one.
 
 ## Security and Stability
 

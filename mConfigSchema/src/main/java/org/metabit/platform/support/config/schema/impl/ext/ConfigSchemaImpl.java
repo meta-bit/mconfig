@@ -3,16 +3,19 @@ package org.metabit.platform.support.config.schema.impl.ext;
 import org.metabit.platform.support.config.schema.ConfigSchema;
 import org.metabit.platform.support.config.schema.ConfigSchemaEntry;
 import org.metabit.platform.support.config.schema.NullConfigEntrySpecification;
+import org.metabit.platform.support.config.schema.ValidationResult;
+import org.metabit.platform.support.config.spi.LogSafe;
 
 import org.metabit.platform.support.config.*;
-import org.metabit.platform.support.config.impl.ConfigFactoryInstanceContext;
-import org.metabit.platform.support.config.impl.ConfigLocationImpl;
-import org.metabit.platform.support.config.source.core.DefaultLayer;
-import org.metabit.platform.support.config.impl.logging.NullLogging;
+import org.metabit.platform.support.config.interfaces.ConfigFactoryContext;
+import org.metabit.platform.support.config.spi.ConfigStorageLocations;
+import org.metabit.platform.support.config.interfaces.DefaultsSink;
+import org.metabit.platform.support.config.spi.ConfigLoggers;
 import org.metabit.platform.support.config.interfaces.ConfigEntrySpecification;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
 import org.metabit.platform.support.config.interfaces.ConfigLoggingInterface;
-import org.metabit.platform.support.config.impl.entry.ConfigEntryMetadata;
-import org.metabit.platform.support.config.impl.entry.GenericConfigEntryLeaf;
+import org.metabit.platform.support.config.spi.ConfigEntryMetadata;
+import org.metabit.platform.support.config.spi.GenericConfigEntryLeaf;
 
 import java.util.*;
 
@@ -38,7 +41,7 @@ public class ConfigSchemaImpl implements ConfigSchema
     public ConfigSchemaImpl()
         {
         this.lut = new HashMap<>();
-        this.logger = NullLogging.getSingletonInstance();
+        this.logger = ConfigLoggers.none();
         this.schemaDefaultConfigSource = new SchemaDefaultConfigStorage();
         }
 
@@ -48,7 +51,7 @@ public class ConfigSchemaImpl implements ConfigSchema
      */
     /** {@inheritDoc} */
     @Override
-    public void init(ConfigFactoryInstanceContext ctx)
+    public void init(ConfigFactoryContext ctx)
         {
         this.logger = ctx.getLogger();
         this.refuseUndefinedEntries = ctx.getSettings().getBoolean(ConfigFeature.SCHEMA_STRICT_MODE);
@@ -65,43 +68,10 @@ public class ConfigSchemaImpl implements ConfigSchema
      * @return parsing result
      * @throws org.metabit.platform.support.config.ConfigCheckedException if the input is not in a valid config schema format.
      */
-    public static Map<String, ConfigSchema> fromJSON(final String jsonFormattedConfigSchema, ConfigFactoryInstanceContext ctx)
+    public static Map<String, ConfigSchema> fromJSON(final String jsonFormattedConfigSchema, ConfigFactoryContext ctx)
             throws ConfigCheckedException
         {
         return JsonConfigSchemaParser.parseJSON(jsonFormattedConfigSchema, ctx);
-        }
-
-    /**
-     * invalid entries stop the entire thing with
-     *
-     * @param strings an array of Strings to be parsed for the Scheme
-     * @return initialized ConfigSchema
-     * @throws org.metabit.platform.support.config.ConfigCheckedException if any of the lines provided is invalid.
-     */
-    public static ConfigSchema fromStrings(final String[] strings)
-            throws ConfigCheckedException
-        {
-        ConfigSchemaImpl ct = new ConfigSchemaImpl();
-        if (strings != null)
-            {
-            for (String schemeLine : strings)
-                { ConfigSchemaImpl.singleSchemefromJSON(schemeLine); }
-            }
-        return ct;
-        }
-
-
-    /**
-     * <p>singleSchemefromJSON.</p>
-     *
-     * @param jsonFormattedConfigSchema a {@link java.lang.String} object
-     * @return a {@link ConfigSchema} object
-     */
-    public static ConfigSchema singleSchemefromJSON(final String jsonFormattedConfigSchema)
-        {
-        ConfigSchemaImpl csi = new ConfigSchemaImpl();
-        csi.addSchemaEntry(jsonFormattedConfigSchema);
-        return csi; //return Collections.singletonList(ct); // or single-element list.
         }
 
     /**
@@ -125,12 +95,12 @@ public class ConfigSchemaImpl implements ConfigSchema
 
     // cli = new ConfigSchemeDefaultLayer(settings);
     /** {@inheritDoc} */
-    public void transferDefaults(DefaultLayer defaultLayer)
+    public void transferDefaults(DefaultsSink defaultLayer)
         {
         if (this.replaceDefaultLayer)
             defaultLayer.clear();
 
-        ConfigSource defaultLayerSchemaLocation = new ConfigLocationImpl(ConfigScope.PRODUCT, schemaDefaultConfigSource, null, schemaDefaultConfigSource);
+        ConfigStorageLocation defaultLayerSchemaLocation = ConfigStorageLocations.of(ConfigScope.PRODUCT, schemaDefaultConfigSource, null, schemaDefaultConfigSource);
         for (Map.Entry<String, ConfigSchemaEntry> entry : lut.entrySet())
             {
             String key = entry.getKey();
@@ -165,20 +135,27 @@ public class ConfigSchemaImpl implements ConfigSchema
     @Override
     public boolean checkConfigEntryValidity(final String fullKey, final ConfigEntry entry)
         {
-        ConfigSchemaEntry matchingSchemeEntry = lut.get(fullKey);
-        if (matchingSchemeEntry != null)
+        return validateConfigEntry(fullKey, entry).isValid();
+        }
+
+    /** {@inheritDoc} */
+    @Override
+    public ValidationResult validateConfigEntry(final String fullKey, final ConfigEntry entry)
+        {
+        ConfigSchemaEntry matchingSchemaEntry = lut.get(fullKey);
+        if (matchingSchemaEntry != null)
             {
-            return matchingSchemeEntry.validateEntry(entry);
+            return matchingSchemaEntry.validate(entry);
             }
-        else // no matching Scheme entry found for this key
+        else // no matching Schema entry found for this key
             {
             if (refuseUndefinedEntries)
                 {
                 if (logger != null)
-                    logger.debug("config entry not defined for key \""+fullKey+"\"");
-                return false;
+                    logger.debug("config entry not defined for key \""+LogSafe.text(fullKey)+"\"");
+                return ValidationResult.invalid(ValidationResult.Reason.UNDEFINED_KEY, null);
                 }
-            return true;
+            return ValidationResult.VALID;
             }
         }
 

@@ -1,14 +1,15 @@
 package org.metabit.platform.support.config.impl.format.json.jackson;
 
 import org.junit.jupiter.api.Test;
-import org.metabit.platform.support.config.ConfigLocation;
-import org.metabit.platform.support.config.impl.ConfigFactorySettings;
-import org.metabit.platform.support.config.impl.logging.NullLogging;
+import org.metabit.platform.support.config.interfaces.FactorySettings;
+import org.metabit.platform.support.config.spi.ConfigLoggers;
 import org.metabit.platform.support.config.interfaces.ConfigLayerInterface;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
@@ -18,7 +19,7 @@ class JSON5withJacksonFormatTest {
     @Test
     void testJSON5Parsing() throws Exception {
         JSON5withJacksonFormat format = new JSON5withJacksonFormat();
-        format.testComponent(new ConfigFactorySettings(), NullLogging.getSingletonInstance());
+        format.testComponent(FactorySettings.of(Map.of()), ConfigLoggers.none());
 
         String json5 = "{\n" +
                 "  // comments\n" +
@@ -29,7 +30,7 @@ class JSON5withJacksonFormatTest {
                 "}";
 
         InputStream is = new ByteArrayInputStream(json5.getBytes(StandardCharsets.UTF_8));
-        ConfigLocation location = mock(ConfigLocation.class);
+        ConfigStorageLocation location = mock(ConfigStorageLocation.class);
 
         ConfigLayerInterface layer = format.readStream(is, location);
         if (layer == null) {

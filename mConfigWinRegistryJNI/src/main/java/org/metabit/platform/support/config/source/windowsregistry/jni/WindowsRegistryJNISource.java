@@ -1,33 +1,40 @@
 package org.metabit.platform.support.config.source.windowsregistry.jni;
 
 import org.metabit.platform.support.config.*;
-import org.metabit.platform.support.config.impl.*;
-import org.metabit.platform.support.config.impl.entry.ConfigEntryMetadata;
-import org.metabit.platform.support.config.impl.entry.GenericConfigEntryLeaf;
-import org.metabit.platform.support.config.impl.logging.LogSafe;
+import org.metabit.platform.support.config.spi.ConfigStorageLocations;
+import org.metabit.platform.support.config.spi.ConfigEntryMetadata;
+import org.metabit.platform.support.config.spi.GenericConfigEntryLeaf;
+import org.metabit.platform.support.config.spi.LogSafe;
 import org.metabit.platform.support.config.interfaces.*;
 import org.metabit.platform.support.config.schema.ConfigSchema;
-import org.metabit.platform.support.config.source.core.InMemoryLayer;
+import org.metabit.platform.support.config.spi.InMemoryLayer;
 import org.metabit.platform.support.osdetection.OperatingSystem;
 import org.metabit.platform.support.osdetection.PlatformDetector;
 
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 /**
  * accesses the Windows Registry as config source via JNI, if on a Windows OS.
  */
-public class WindowsRegistryJNISource implements ConfigStorageInterface
+public class WindowsRegistryJNISource implements ConfigStorageInstance
 {
+    /** the storage ID. */
+    public static final String STORAGE_ID = "registryjni";
+
     private ConfigLoggingInterface           logger;
     private Integer hkcu;
     private Integer hklm;
     private String  basePath;
     private WindowsRegistryJNIFORMAT winRegistryFormat;
-    private ConfigFactoryInstanceContext ctx;
+    private ConfigFactoryContext ctx;
+    private List<ConfigStorageLocation> defaultLocations = Collections.emptyList();
     private WindowsRegistryJNI jni;
 
     private static class RegistryLocation
@@ -67,33 +74,31 @@ public class WindowsRegistryJNISource implements ConfigStorageInterface
         }
 
     @Override
-    public String getStorageName()        { return "WindowsRegistryJNI";  }
+    public String getProviderID() { return STORAGE_ID; }
 
     @Override
-    public String getStorageID()         { return "registryjni"; }
-
+    public String getInstanceID() { return STORAGE_ID; }
 
     /**
-     * test whether initializing a config source for use would work.
+     * may the storage run here: on Windows only. The provider's test() (WinRegistryJNIModule).
      *
      * @param settings settings to use
      * @param logger   logger to use
-     * @return true if successful and the config source is usable, false if there was a problem and it should not be used.
+     * @return true on Windows
      */
-    @Override
-    public boolean test(ConfigFactorySettings settings, ConfigLoggingInterface logger)
+    public static boolean runsHere(FactorySettings settings, ConfigLoggingInterface logger)
         {
         return new PlatformDetector().getOs() == OperatingSystem.WINDOWS;
         }
 
     /**
-     * initialize the config source.
+     * initialize the config source: base paths and its default locations.
      *
-     * @param ctx reference to the ConfigFactoryInstanceContext object in use
-     * @return true if OK, false if there was an issue, and the config source should be removed from future use.
+     * @param ctx the factory's context
+     * @return true
      */
     @Override
-    public boolean init(ConfigFactoryInstanceContext ctx)
+    public boolean init(ConfigFactoryContext ctx)
         {
         this.ctx = ctx;
         this.logger = ctx.getLogger();
@@ -104,7 +109,7 @@ public class WindowsRegistryJNISource implements ConfigStorageInterface
 
         this.jni = new WindowsRegistryJNI();
         this.winRegistryFormat = new WindowsRegistryJNIFORMAT();
-        this.basePath = ctx.getSettings().getString(WinRegistryJNIFeatures.REGISTRY_BASE_PATH);
+        this.basePath = ctx.getSettings().getString(WinRegistryJNIFeatures.WINDOWS_REGISTRY_BASE_PATH);
         if (this.basePath == null)
             {
             String companyName = ctx.getSettings().getString(ConfigFeature.COMPANY_NAME);
@@ -134,29 +139,30 @@ public class WindowsRegistryJNISource implements ConfigStorageInterface
             gpoPath = "Software\\Policies\\" + companyName2 + "\\" + applicationName2;
             }
 
+        List<ConfigStorageLocation> locations = new ArrayList<>();
         // 1. POLICY Scope: Explicitly for GPO (Mandatory/Read-Only)
-        ctx.getSearchList().insertAtScopeEnd(new ConfigLocationImpl(ConfigScope.POLICY, this, winRegistryFormat, new RegistryLocation(hkcu, gpoPath)), ConfigScope.POLICY);
-        ctx.getSearchList().insertAtScopeEnd(new ConfigLocationImpl(ConfigScope.POLICY, this, winRegistryFormat, new RegistryLocation(hklm, gpoPath)), ConfigScope.POLICY);
+        locations.add(ConfigStorageLocations.of(ConfigScope.POLICY, this, winRegistryFormat, new RegistryLocation(hkcu, gpoPath)));
+        locations.add(ConfigStorageLocations.of(ConfigScope.POLICY, this, winRegistryFormat, new RegistryLocation(hklm, gpoPath)));
 
         // 2. USER Scope: Standard HKCU (Mutable)
-        ctx.getSearchList().insertAtScopeEnd(new ConfigLocationImpl(ConfigScope.USER, this, winRegistryFormat, new RegistryLocation(hkcu, basePath)), ConfigScope.USER);
+        locations.add(ConfigStorageLocations.of(ConfigScope.USER, this, winRegistryFormat, new RegistryLocation(hkcu, basePath)));
 
         // 3. HOST Scope: Standard HKLM (Hardware Defaults)
-        ctx.getSearchList().insertAtScopeEnd(new ConfigLocationImpl(ConfigScope.HOST, this, winRegistryFormat, new RegistryLocation(hklm, basePath)), ConfigScope.HOST);
-
+        locations.add(ConfigStorageLocations.of(ConfigScope.HOST, this, winRegistryFormat, new RegistryLocation(hklm, basePath)));
+        this.defaultLocations = locations;
         return true;
         }
 
+    /** {@inheritDoc} Group policy (POLICY, HKCU and HKLM), HKCU (USER), HKLM (HOST); none outside Windows. */
     @Override
-    public void exit()
+    public List<ConfigStorageLocation> getDefaultLocations()
         {
+        return defaultLocations;
         }
 
     @Override
-    public ConfigStorageInterface clone()
-            throws CloneNotSupportedException
+    public void close()
         {
-        return (ConfigStorageInterface) super.clone();
         }
 
     @Override
@@ -166,12 +172,12 @@ public class WindowsRegistryJNISource implements ConfigStorageInterface
         }
 
     @Override
-    public URI getURIforConfigLocation(ConfigLocation configLocation, String key, String optionalFragment)
+    public URI getURIforConfigLocation(ConfigStorageLocation configLocation, String key, String optionalFragment)
         {
         if (configLocation.getStorage() != this)
             throw new ConfigException(ConfigException.ConfigExceptionReason.CODE_LOGIC_ERROR);
         String hive = "invalid";
-        Object handle = configLocation.getStorageInstanceHandle();
+        Object handle = configLocation.getHandle();
         int hiveInt = 0;
         if (handle instanceof RegistryLocation)
             {
@@ -191,14 +197,14 @@ public class WindowsRegistryJNISource implements ConfigStorageInterface
         String locationString = URLEncoder.encode(configLocation.toLocationString(), StandardCharsets.UTF_8);
         String uristring = String.format("mconfig:winregistryjni/%s/%s/%s", hive, locationString, keyString);
         if (optionalFragment != null)
-            uristring += "#"+URLEncoder.encode(optionalFragment, StandardCharsets.UTF_8);
+            uristring += "#"+org.metabit.platform.support.config.spi.UriFragments.encode(optionalFragment);
         return URI.create(uristring);
         }
 
     @Override
-    public void updateConfigurationLayers(String sanitizedConfigName, ConfigLocation possibleSource, LayeredConfigurationInterface layeredCfg)
+    public void updateConfigurationLayers(String sanitizedConfigName, ConfigStorageLocation possibleSource, LayeredConfigurationInterface layeredCfg)
         {
-        Object handle = possibleSource.getStorageInstanceHandle();
+        Object handle = possibleSource.getHandle();
         int hive;
         String path;
 
@@ -243,10 +249,10 @@ public class WindowsRegistryJNISource implements ConfigStorageInterface
             }
         }
 
-    private ConfigLayerInterface readKeyToLayer(int hKey, ConfigLocation location)
+    private ConfigLayerInterface readKeyToLayer(int hKey, ConfigStorageLocation location)
         {
         InMemoryLayer layer = new InMemoryLayer(ctx, location, location.getScope());
-        ConfigEntryMetadata meta = new ConfigEntryMetadata((ConfigSource) location);
+        ConfigEntryMetadata meta = ConfigEntryMetadata.ofLayer(layer);
 
         // Enumerate values
         int index = 0;
@@ -359,18 +365,15 @@ public class WindowsRegistryJNISource implements ConfigStorageInterface
         }
 
     @Override
-    public ConfigLayerInterface createConfigurationLayer(String configName, ConfigLocation location, ConfigSchema configScheme, LayeredConfiguration layeredConfiguration)
+    public ConfigLayerInterface createConfigurationLayer(String configName, ConfigStorageLocation location, ConfigSchema configScheme, LayeredConfigurationInterface layeredConfiguration)
         {
         return null;
         }
 
-    @Override
-    public void updateBlobConfigurations(String sanitizedConfigName, ConfigLocation location, BlobConfiguration blobConfig)
-        {
-        }
+    // updateBlobConfigurations: the default (nothing)
 
     @Override
-    public Set<ConfigDiscoveryInfo> listAvailableConfigurations(ConfigLocation location)
+    public Set<ConfigDiscoveryInfo> listAvailableConfigurations(ConfigStorageLocation location)
         {
         Set<ConfigDiscoveryInfo> configurations = new HashSet<>();
         if (new PlatformDetector().getOs() != OperatingSystem.WINDOWS)
@@ -378,7 +381,7 @@ public class WindowsRegistryJNISource implements ConfigStorageInterface
             return configurations;
             }
 
-        Object handle = location.getStorageInstanceHandle();
+        Object handle = location.getHandle();
         int hive;
         String path;
 

@@ -1,7 +1,6 @@
 package org.metabit.platform.support.config.impl.source.filesystem;
 
 import org.metabit.platform.support.config.ConfigScope;
-import org.metabit.platform.support.config.impl.ConfigSearchList;
 
 /**
  * if no supported OS could be detected, this is the default fallback.
@@ -9,7 +8,7 @@ import org.metabit.platform.support.config.impl.ConfigSearchList;
 class DefaultSearchPaths implements SearchPathInitializer
     {
     @Override
-    public void initSearchPaths(ConfigSearchList searchList, String companyName, String applicationName, String subDir, FileConfigStorage storage)
+    public void initSearchPaths(SearchLocationList searchList, String companyName, String applicationName, String subDir, FileConfigStorage storage)
         {
         // application-config directory straight in the user homes
         storage.addPathToSearchList(searchList, System.getProperty("user.home"), ConfigScope.USER, "."+applicationName, subDir);

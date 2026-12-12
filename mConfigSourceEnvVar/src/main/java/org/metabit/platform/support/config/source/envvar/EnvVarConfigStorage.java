@@ -1,24 +1,27 @@
 package org.metabit.platform.support.config.source.envvar;
 
 import org.metabit.platform.support.config.*;
-import org.metabit.platform.support.config.impl.*;
-import org.metabit.platform.support.config.impl.entry.ConfigEntryFactory;
+import org.metabit.platform.support.config.spi.ConfigStorageLocations;
+import org.metabit.platform.support.config.spi.ConfigEntryFactory;
+import org.metabit.platform.support.config.interfaces.ConfigFactoryContext;
 import org.metabit.platform.support.config.interfaces.ConfigLayerInterface;
 import org.metabit.platform.support.config.interfaces.ConfigLoggingInterface;
-import org.metabit.platform.support.config.interfaces.ConfigStorageInterface;
+import org.metabit.platform.support.config.interfaces.ConfigStorageInstance;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
+import org.metabit.platform.support.config.interfaces.FactorySettings;
 import org.metabit.platform.support.config.interfaces.LayeredConfigurationInterface;
 import org.metabit.platform.support.config.schema.ConfigSchema;
 
-import org.metabit.platform.support.config.impl.logging.LogSafe;
+import org.metabit.platform.support.config.spi.LogSafe;
 
 import java.io.File;
 import java.net.URI;
 import java.util.Collections;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 /**
@@ -27,11 +30,22 @@ import java.util.stream.Collectors;
  * Default naming scheme: &lt;APPLICATION_NAME&gt;_&lt;CONFIG_NAME&gt;_&lt;KEY&gt;, in UPPER CASE.
  * Within the key, the separator '/' is written as '_', and a literal '_' as '__'.
  * Enumerated keys are in lower case, since the variable name does not keep the case.
+ * <p>
+ * The storage registers one location in the SESSION scope. Within SESSION, the order follows
+ * STORAGE_TYPE_PRIORITIES: values put by code win over environment variables, which win over SESSION files.
+ * <p>
+ * In test mode, the variables set with {@code ConfigFactoryBuilder.setTestEnvironment()} are read on top of the
+ * real environment; {@link EnvVarFeatures#REAL_ENVIRONMENT_IN_TEST_MODE} set to false leaves the real environment
+ * out, so only those are read.
  */
-public class EnvVarConfigStorage implements ConfigStorageInterface
+public class EnvVarConfigStorage implements ConfigStorageInstance
 {
-    private       ConfigFactoryInstanceContext context;
-    private final Map<String, String>          envOverride;
+    /** the storage ID. */
+    public static final String STORAGE_ID = "envvar";
+
+    private       ConfigFactoryContext  context;
+    private       ConfigStorageLocation location;
+    private final Map<String, String>   envOverride;
 
     public EnvVarConfigStorage()
         {
@@ -48,43 +62,32 @@ public class EnvVarConfigStorage implements ConfigStorageInterface
         this.envOverride = envOverride;
         }
 
-    private Map<String, String> getEnv()
-        {
-        return (envOverride != null) ? envOverride : System.getenv();
-        }
-
-    private String getEnv(String name)
-        {
-        return (envOverride != null) ? envOverride.get(name) : System.getenv(name);
-        }
+    // always active, in test mode too: it serves the test environment, and the real one unless switched off.
+    // Provided by SingleInstanceStorageProvider (EnvVarModule).
 
     @Override
-    public String getStorageName()
-        {
-        return "Environment Variables";
-        }
+    public String getProviderID() { return STORAGE_ID; }
 
     @Override
-    public String getStorageID()
-        {
-        return "envvar";
-        }
+    public String getInstanceID() { return STORAGE_ID; }
 
     @Override
-    public boolean test(ConfigFactorySettings settings, ConfigLoggingInterface logger)
-        {
-        return true;
-        }
-
-    @Override
-    public boolean init(ConfigFactoryInstanceContext ctx)
+    public boolean init(ConfigFactoryContext ctx)
         {
         this.context = ctx;
+        this.location = ConfigStorageLocations.of(ConfigScope.SESSION, this, null, null);
         return true;
         }
 
+    /** {@inheritDoc} One location for all configurations; the factory orders it within SESSION by STORAGE_TYPE_PRIORITIES. */
     @Override
-    public void exit()
+    public List<ConfigStorageLocation> getDefaultLocations()
+        {
+        return Collections.singletonList(location);
+        }
+
+    @Override
+    public void close()
         {
         // Nothing to clean up
         }
@@ -96,40 +99,95 @@ public class EnvVarConfigStorage implements ConfigStorageInterface
         }
 
     @Override
-    public URI getURIforConfigLocation(ConfigLocation configLocation, String key, String optionalFragment)
+    public URI getURIforConfigLocation(ConfigStorageLocation configLocation, String key, String optionalFragment)
         {
         return URI.create("envvar:///"+key);
         }
 
     @Override
-    public void updateConfigurationLayers(String sanitizedConfigName, ConfigLocation possibleSource, LayeredConfigurationInterface layeredCfg)
+    public void updateConfigurationLayers(String sanitizedConfigName, ConfigStorageLocation possibleSource, LayeredConfigurationInterface layeredCfg)
         {
         if (possibleSource.getScope() != ConfigScope.SESSION)
             {
             return;
             }
 
-        EnvVarConfigLayer layer = new EnvVarConfigLayer(context, possibleSource, sanitizedConfigName, envOverride);
+        boolean testMode = Boolean.TRUE.equals(context.getSettings().getBoolean(ConfigFeature.TEST_MODE));
+        EnvVarConfigLayer layer = new EnvVarConfigLayer(context, possibleSource, sanitizedConfigName, currentEnvironment(testMode), envOverride);
         if (!layer.isEmpty())
             {
+            if (testMode && (context.getLogger() != null))
+                {
+                // a test result that depends on the machine's environment should be traceable; names only, never values
+                context.getLogger().info("test mode: configuration \""+LogSafe.text(sanitizedConfigName)
+                        +"\" reads environment variables "+LogSafe.text(String.join(", ", layer.variableNames()))
+                        +" (ENVVAR_REAL_ENVIRONMENT_IN_TEST_MODE=false leaves the real environment out)");
+                }
             layeredCfg.add(layer, possibleSource);
             }
         }
 
+    /**
+     * the environment as this storage sees it. Outside test mode: the real one. In test mode: the test environment
+     * (setTestEnvironment) on top of the real one, or alone if REAL_ENVIRONMENT_IN_TEST_MODE is false.
+     * "Real" is the constructor's map in unit tests.
+     */
+    private Environment currentEnvironment(boolean testMode)
+        {
+        if (!testMode)
+            { return new Environment(envOverride, true, Collections.emptyMap()); }
+        FactorySettings settings = context.getSettings();
+        boolean useReal = !Boolean.FALSE.equals(settings.getBoolean(EnvVarFeatures.REAL_ENVIRONMENT_IN_TEST_MODE));
+        @SuppressWarnings("unchecked")
+        Map<String, String> testEnvironment = settings.getObject(ConfigFeature.TEST_ENVIRONMENT, Map.class);
+        return new Environment(envOverride, useReal, (testEnvironment != null) ? testEnvironment : Collections.emptyMap());
+        }
+
+    /** a read-only view of environment variables: the overlay wins per name; the base is the real environment. */
+    static final class Environment
+    {
+        private final Map<String, String> base;    // null: System.getenv()
+        private final boolean             useBase;
+        private final Map<String, String> overlay;
+
+        Environment(Map<String, String> base, boolean useBase, Map<String, String> overlay)
+            {
+            this.base = base;
+            this.useBase = useBase;
+            this.overlay = overlay;
+            }
+
+        String get(String name)
+            {
+            String value = overlay.get(name);
+            if ((value != null) || !useBase)
+                { return value; }
+            return (base != null) ? base.get(name) : System.getenv(name);
+            }
+
+        Set<String> names()
+            {
+            if (!useBase)
+                { return overlay.keySet(); }
+            Set<String> baseNames = (base != null) ? base.keySet() : System.getenv().keySet();
+            if (overlay.isEmpty())
+                { return baseNames; }
+            Set<String> all = new java.util.HashSet<>(baseNames);
+            all.addAll(overlay.keySet());
+            return all;
+            }
+    }
+
     @Override
-    public ConfigLayerInterface createConfigurationLayer(String configName, ConfigLocation location, ConfigSchema configScheme, LayeredConfiguration layeredConfiguration)
+    public ConfigLayerInterface createConfigurationLayer(String configName, ConfigStorageLocation location, ConfigSchema configScheme, LayeredConfigurationInterface layeredConfiguration)
         {
         return null; // Environment variables are typically read-only and discovered, not created
         }
 
-    @Override
-    public void updateBlobConfigurations(String sanitizedConfigName, ConfigLocation location, BlobConfiguration blobConfig)
-        {
-        // Not supported for env vars
-        }
+    // updateBlobConfigurations: the default (nothing); not supported for environment variables
 
     @Override
-    public Set<ConfigDiscoveryInfo> listAvailableConfigurations(ConfigLocation location)
+    public Set<ConfigDiscoveryInfo> listAvailableConfigurations(ConfigStorageLocation location)
         {
         return Collections.emptySet();
         }
@@ -151,18 +209,16 @@ public class EnvVarConfigStorage implements ConfigStorageInterface
         /** Windows treats environment variable names as case-insensitive; everything else does not. */
         private static final boolean CASE_INSENSITIVE_NAMES = (File.separatorChar == '\\');
 
-        private final ConfigSource                 source;
-        private final String                       prefix;
-        private final Map<String, String>          envOverride;
-        private final ConfigLoggingInterface       logger;
-        // transition 0.8.17 -> 0.9: variables already warned about. Remove with warnAboutLegacyName().
-        private final Set<String>                  warnedLegacyNames = ConcurrentHashMap.newKeySet();
+        private final ConfigStorageLocation source;
+        private final String                prefix;
+        private final Environment                  environment;
+        private final Map<String, String>          envOverride; // unit tests only; cleared by erase()
 
-        public EnvVarConfigLayer(ConfigFactoryInstanceContext context, ConfigLocation location, String configName, Map<String, String> envOverride)
+        public EnvVarConfigLayer(ConfigFactoryContext context, ConfigStorageLocation location, String configName, Environment environment, Map<String, String> envOverride)
             {
+            this.environment = environment;
             this.envOverride = envOverride;
-            this.logger = context.getLogger();
-            this.source = new ConfigLocationImpl(location, this, null, null);
+            this.source = location.child(null, null);
             String appName = context.getSettings().getString(ConfigFeature.APPLICATION_NAME);
             // the prefix is not escaped; naming rules for application and configuration names: MLIB-143
             this.prefix = (appName+"_"+configName+"_").toUpperCase(Locale.ROOT);
@@ -221,39 +277,20 @@ public class EnvVarConfigStorage implements ConfigStorageInterface
                     && (CASE_INSENSITIVE_NAMES || envVarName.equals(envVarName.toUpperCase(Locale.ROOT)));
             }
 
-        /**
-         * Until 0.8.16 a literal '_' in a key was not doubled, so the key "max_connections" was read from
-         * ..._MAX_CONNECTIONS, the variable of "max/connections". Such a variable is no longer used for
-         * the key with the underscore; say so once, instead of dropping the override silently.
-         * Transition aid: to be removed in 0.9.
-         */
-        private void warnAboutLegacyName(String hierarchicalKey, String currentName)
+        /** names of the variables this layer reads, sorted. */
+        List<String> variableNames()
             {
-            if ((logger == null) || (hierarchicalKey.indexOf('_') < 0))
-                { return; }
-            String legacyName = (prefix+hierarchicalKey)
-                    .replace("__", "_ESC_")
-                    .replace("/", "_")
-                    .replace("_ESC_", "__")
-                    .toUpperCase(Locale.ROOT);
-            if (legacyName.equals(currentName) || (getEnv(legacyName) == null))
-                { return; }
-            if (warnedLegacyNames.add(legacyName))
-                {
-                logger.warn("environment variable "+LogSafe.text(legacyName)+" is not used for the key \""
-                        +LogSafe.text(hierarchicalKey)+"\": since 0.8.17 an underscore in a key is written doubled. "
-                        +"Rename the variable to "+LogSafe.text(currentName));
-                }
+            return envNames().stream().filter(this::isLayerVariable).sorted().collect(Collectors.toList());
             }
 
-        private Map<String, String> getEnv()
+        private Set<String> envNames()
             {
-            return (envOverride != null) ? envOverride : System.getenv();
+            return environment.names();
             }
 
         private String getEnv(String name)
             {
-            return (envOverride != null) ? envOverride.get(name) : System.getenv(name);
+            return environment.get(name);
             }
 
         /**
@@ -268,9 +305,8 @@ public class EnvVarConfigStorage implements ConfigStorageInterface
             String value = getEnv(envVarName);
             if (value != null)
                 {
-                return ConfigEntryFactory.createEntry(hierarchicalKey, value, ConfigEntryType.STRING, null, source);
+                return ConfigEntryFactory.createEntryInLayer(hierarchicalKey, value, ConfigEntryType.STRING, null, this);
                 }
-            warnAboutLegacyName(hierarchicalKey, envVarName);
             return null;
             }
 
@@ -290,7 +326,7 @@ public class EnvVarConfigStorage implements ConfigStorageInterface
         @Override
         public boolean isEmpty()
             {
-            return getEnv().keySet().stream().noneMatch(this::isLayerVariable);
+            return envNames().stream().noneMatch(this::isLayerVariable);
             }
 
         @Override
@@ -323,7 +359,7 @@ public class EnvVarConfigStorage implements ConfigStorageInterface
             }
 
         @Override
-        public ConfigSource getSource()
+        public ConfigStorageLocation getLocation()
             {
             return source;
             }
@@ -337,7 +373,7 @@ public class EnvVarConfigStorage implements ConfigStorageInterface
         @Override
         public Iterator<String> tryToGetKeyIterator()
             {
-            return getEnv().keySet().stream()
+            return envNames().stream()
                     .filter(this::isLayerVariable)
                     .map(k->decodeKey(k.substring(prefix.length())))
                     .collect(Collectors.toList()).iterator();

@@ -45,8 +45,8 @@ MYAPP_NETWORK_MAX__CONNECTIONS
 
 Up to 0.8.16 the underscore was not doubled, contrary to this description, so `max_connections`
 and `max/connections` shared one variable. Since 0.8.17 `MYAPP_NETWORK_MAX_CONNECTIONS` stands for
-`max/connections` only. If a key with an underscore is requested and only a variable in the old
-naming is set, a WARNING names the variable to rename (this notice is removed in 0.9).
+`max/connections` only. 0.8.17 logged a WARNING for a variable still in the old naming; since 0.9.0
+there is no such notice, so rename such variables.
 
 Limits of the mapping:
 
@@ -61,8 +61,23 @@ a lowercase `myapp_network_server_host` will *not* be found there.
 
 The ConfigScope the environment variables are seen in is `SESSION`.
 (more specific than USER, so they can override USER settings.)
+No code change is needed: with this module on the class or module path, the variables are read.
+Within SESSION, a value put by code wins over environment variables, which win over SESSION files
+(`./.config/<app>/` below the working directory); the order follows `STORAGE_TYPE_PRIORITIES`.
 
-Writing should not happen to env by default, unless the scope SESSION is actively specified.
+### Test mode
+
+Environment variables are read in test mode too: the environment is set by whoever starts the tests,
+such as a CI job or a container. A test can add its own with `ConfigFactoryBuilder.setTestEnvironment(Map)`
+(variable name to value); these win over real variables of the same name, and are ignored outside test mode.
+
+To keep the real environment (e.g. variables exported in a developer's shell) out of the tests, set
+`ENVVAR_REAL_ENVIRONMENT_IN_TEST_MODE=false`: in code with
+`setFeature(EnvVarFeatures.REAL_ENVIRONMENT_IN_TEST_MODE, false)`, or in the component's
+`src/test/resources/.config/<company>/<app>/mconfig.properties`. Then only the variables from
+`setTestEnvironment()` are read.
+
+In test mode, the variables a configuration reads are named in an INFO line (names only, never values).
 
 ## How this compares to other conventions
 
@@ -129,12 +144,22 @@ module file paths. @SECURITY adding modules at runtime is a security risk;
 another feature which needs to be activated explicitly in code! (Not implemented yet)
 
 ### Writing to Environment Variables
-Writing to environment variables is not supported by this module and will throw a `ConfigCheckedException`. 
+mConfig never writes environment variables: this module's layer is read-only, and writes pass it by.
 Environment variables are considered a read-only configuration source for the process lifetime.
 
+`put(key, value, ConfigScope.SESSION)` goes to another writable SESSION layer:
+
+* a key that a writable SESSION file (`./.config/<app>/` below the working directory) already holds is
+  updated **in that file**, in place. An environment variable for the same key still wins over it;
+* any other key goes to the in-memory SESSION layer, which ranks above environment variables.
+
+For an override from code that stays in memory and wins over environment variables, write to
+`ConfigScope.RUNTIME` (the same in-place rule applies there, if a file from `ADDITIONAL_RUNTIME_DIRECTORIES`
+holds the key).
+
 ```java
-// This will throw ConfigCheckedException
-config.put("server/port", 8080, ConfigScope.SESSION);
+config.put("server/port", 8080, ConfigScope.RUNTIME);   // in memory only; wins over env vars and files
+config.put("server/port", 8080, ConfigScope.SESSION);   // in memory, or into a SESSION file that holds the key
 ```
 
 Uses `System.getenv()` and `System.getenv(name)`.

@@ -22,7 +22,9 @@
 | Zero-config boilerplates (Maven/Gradle/JPMS)                | `examples/starters/README.md`                                      |
 | CLI commands and diagnostics (live-tail, auditing)          | `mConfigTools/README.md`                                           |
 | Test isolation                                              | `documentation/src/site/markdown/15_test_mode.md`                  |
+| Configuring mConfig or a module (files, paths, examples)    | `documentation/src/site/markdown/16_configuring_mconfig.md`        |
 | Known code-generator pitfalls                               | `documentation/src/site/markdown/52_ai_guidance.md`                |
+| Meaning of a term (feature, fact, provider, capability, …)  | `documentation/src/site/markdown/47_glossary.md`                   |
 
 ### Quick Answers
 
@@ -34,6 +36,9 @@ compiled against the current API on every build.
 - **Minimal working code:** Templates, section 2 (bootstrap); complete projects in `examples/starters/`.
 - **Defaults and validation:** a `<config>.mconfig-schema.json` next to the defaults file; never at
   the call site (Templates, section 3).
+- **Refuse to start on invalid values:** `factory.validateAll()` at start-up returns every rejected value as a
+  `VALUE_REJECTED` event; `"ON_INVALID": "FAIL"` in the schema entry makes reading it throw `INVALID_VALUE` instead of
+  falling back (since 0.9.0; Templates, section 3).
 - **Override a value per deployment or container:** environment variable
   `<APP>_<CONFIG>_<KEY>` with `mconfigsourceenvvar`; `/` becomes `_`, a literal `_` becomes `__`
   (Templates, section 4).
@@ -41,13 +46,17 @@ compiled against the current API on every build.
   react (Templates, sections 5 and 6).
 - **Passwords and tokens:** `"SECRET": true` in the schema plus `getSecret()`; there is no Secret
   entry type (Section 4.3; Templates, section 7).
-- **Tests that leave the machine's configuration alone:** `builder.setTestMode(true)`, not chained
+- **Tests that leave the machine's configuration alone:** `builder.setTestMode(true)`; environment variables
+  for the test via `setTestEnvironment(Map)`
   (Templates, section 9).
 - **"Where does this value come from?"** `mconfig <company>:<app>:<config> get <key> -v`, or
   Templates, section 10.
 - **Replace hand-written loading, parsing, path search or file watching:**
   `documentation/src/site/markdown/38_code_improvements.md`, part 1.
 - **Single JAR:** merge `META-INF/services`; never `jar-with-dependencies` (Section 2.3).
+- **Configure a module (Vault region, AWS region, Kubernetes endpoint):** its bootstrap configuration
+  (`vault.properties`, `aws.properties`, …) next to the application's files, never `mconfig.properties`, which holds
+  mConfig settings only (`documentation/src/site/markdown/16_configuring_mconfig.md`).
 
 ## 1. Project Overview
 **mConfig** is a modular, 10-tier hierarchical configuration library for Java. It is designed to be cross-platform (Linux, Windows, Android, embedded) and agnostic of specific storage backends or formats.
@@ -84,9 +93,9 @@ try (ConfigFactory factory = ConfigFactoryBuilder.create("metabit", "demoApp").b
 **Key separator**: use `/` to address hierarchical structure (`server/port`). A dot is *not* a
 separator - in flat formats such as `.properties` a dot is a literal part of the key.
 
-Most builder methods chain: all `setFeature(...)` variants, `setSchemas()`, `addSource()`,
-`addSecretsProvider()` etc. return the builder. **Not** chainable (they return `void`): `setTestMode()`,
-`setTestConfigPaths()`, `setTestParameters()`, and the static `forbidTestMode()` / `permitTestMode()`.
+Builder methods chain: all `setFeature(...)` variants, `setSchemas()`, `addSource()`,
+and since 0.9.0 also `setTestMode()`, `setTestConfigPaths()` and `setTestEnvironment()`
+return the builder. Only the static `forbidTestMode()` / `permitTestMode()` return `void`.
 
 ### 2.2 Recommended Resource Layout
 Place your default configurations and schemas in your Maven/Gradle resource folder:
@@ -126,7 +135,7 @@ Priority from Highest (1) to Lowest (10):
 3.  **`SESSION`**: Environment variables or CLI arguments.
 4.  **`USER`**: Personal user settings (e.g., `~/.config/`).
 5.  **`APPLICATION`**: App-specific portable root settings.
-6.  **`HOST`**: System-wide settings (e.g., `/etc/`).
+6.  **`HOST`**: System-wide settings of one application (e.g., `/etc/opt/<company>/<app>/`).
 7.  **`CLUSTER`**: Distributed configuration (e.g., ZooKeeper).
 8.  **`CLOUD`**: Shared across multiple clusters.
 9.  **`ORGANIZATION`**: Settings shared across an organization.
@@ -136,15 +145,16 @@ Priority from Highest (1) to Lowest (10):
 The Schema is a core feature (like the 10-tier hierarchy) that provides type safety, validation, and documentation for configuration entries.
 
 - **Role**: Defines expected keys, their types, default values, and validation rules.
-- **Discovery**: Automatically discovered from `.config/` directories in the classpath and prioritized OS-specific locations (e.g., `/etc/mconfig/schemas`, `~/.config/mconfig/schemas`).
+- **Discovery**: on the classpath next to the defaults file, `.config/<company>/<app>/` (also `.config/<app>/`, `.config/`; most specific wins; never another component's directory, since 0.9.0), and in prioritized OS-specific locations (e.g., `/etc/mconfig/schemas`, `~/.config/mconfig/schemas`).
 - **Naming**: JSON files named `<config>.mconfig-schema.json`.
 - **Shape**: a JSON **array of entry objects**, each carrying its own `KEY`. An object keyed by
   configuration key parses to an *empty* schema without raising an error.
-- **Core Fields**: `KEY`, `TYPE`, `DEFAULT`, `DESCRIPTION`, `PATTERN`, `ARITY`, `SECRET`, `MANDATORY`, `FLAGS`.
+- **Core Fields**: `KEY`, `TYPE`, `DEFAULT`, `DESCRIPTION`, `PATTERN`, `ARITY`, `SECRET`, `MANDATORY`, `FLAGS`, `ON_INVALID` (since 0.9.0).
 - **Spelling**: it is `Schema` / `ConfigSchema` / `SCHEMA_*`, never `Scheme`.
 - **Flag enforcement**: of the `FLAGS` values, only `MANDATORY` is acted upon today. `READ_ONLY`,
-  `WRITE_ONLY` and `SENSITIVE` are parsed and retained but not yet enforced; since 0.8.15, loading a
-  schema that uses them logs a WARNING.
+  `WRITE_ONLY` and `SENSITIVE` are not yet enforced; since 0.9.0 a schema that uses them (or `SECRET` in
+  `FLAGS` without `"SECRET": true`) is refused as a whole. Never generate them. A mistyped entry key (`SECERT`) or
+  `"SENSITIVE": true` refuses the schema too; own annotations take an `x-` prefix. A schema is a contract, like code.
 - **Detailed Documentation**: [Configuration Schemas](documentation/src/site/markdown/23_configuration_schemas.md).
 
 ---
@@ -156,12 +166,19 @@ The Schema is a core feature (like the 10-tier hierarchy) that provides type saf
 - **Use Features**: Set library-wide settings (core or extension) via `ConfigFactoryBuilder.setFeature()`. Prefer constants (`ConfigFeature.TEST_MODE`, `VaultFeatures.BOOTSTRAP_CONFIG_NAME`) for type safety.
 - **Self-configuration is per component**: put library settings into
   `src/main/resources/.config/<company>/<app>/mconfig.properties`; it applies only to factories for that
-  company/app. Code wins over the file. The global `.config/metabit/mConfig/mconfig.properties` is deprecated
-  (removed before 0.9.0) - do not generate it.
+  company/app. Code wins over the file. The former global `.config/metabit/mConfig/mconfig.properties` is not
+  read since 0.9.0 - do not generate it. Module features (`VAULT_…`, `KUBERNETES_…`, `ENVVAR_…`) may be set
+  there too (since 0.9.0, through the module descriptors). Use the current feature names; the pre-0.9.0 names
+  (`REGISTRY_BASE_PATH`, `AWS_BYPASS_TEST`, `AWS_BOOTSTRAP_CONFIG_NAME`) are removed and ignored as unknown.
+- **One module per capability**: never put both Kubernetes modules, or both Windows registry modules, on one class
+  path; mConfig then uses neither. If unavoidable, list one by its module ID in `DISABLED_MODULE_IDS`
+  (`source-kubernetes`, `source-winregistry-jni`, …; a storage ID such as `kubernetes` does not resolve it).
 - **Setting levels**: features marked `CODE_ONLY` (e.g. `ALLOW_MCONFIG_RUNTIME_SETTINGS`,
   `ALLOW_APPLICATION_POLICY_LOCATIONS`) can only be set in code; `COMPONENT` ones (e.g. `TEST_MODE`) also via
   runtime settings or the component file. See `ConfigFeature.SettingLevel` and
   [Config Features](documentation/src/site/markdown/25_config_features.md#who-may-set-a-feature).
+  Since 0.9.0 a feature may also have a `ConfigFeature.SettingOverride`: `USE_MINIMUM` / `USE_MAXIMUM` mean values from
+  outside code may only tighten it (e.g. `FILE_MAX_SIZE`, 16 MiB: lower it anywhere, raise it in code only).
 - **POLICY locations**: do not register POLICY-scope locations from application code; outside test mode they fail
   unless `ALLOW_APPLICATION_POLICY_LOCATIONS` is set in code.
 - **Do NOT parse or validate manually**: mConfig handles conversion, schema-based defaults, and mandatory field validation. 
@@ -181,10 +198,9 @@ The Schema is a core feature (like the 10-tier hierarchy) that provides type saf
 Security-relevant, and easy to get subtly wrong. There is no "Secret" entry type - do not invent one.
 
 - **Mark**: set `"SECRET": true` on the entry in its schema.
-    - **`"FLAGS": ["SECRET"]` does NOT work.** It parses (since 0.8.15 with a WARNING at schema
-      load), but the flag is never consulted; all secret handling reads the separate `SECRET`
-      property. Using the flag alone leaves the value unprotected - no redaction, no `SecretValue`,
-      no wiping.
+    - **`"FLAGS": ["SECRET"]` does NOT work.** The flag is never consulted; all secret handling reads
+      the separate `SECRET` property. Since 0.9.0 a schema using the flag without `"SECRET": true` is
+      refused at load (0.8.15 to 0.8.17 only warned and left the value unprotected).
     - Secrecy may also originate from the source itself (Vault, AWS Secrets Manager, Kubernetes),
       with no schema involved.
 - **Retrieve**: use `config.getSecret("key")`, which returns a `SecretValue`.
@@ -195,8 +211,12 @@ Security-relevant, and easy to get subtly wrong. There is no "Secret" entry type
   process memory (heap dumps, debuggers, same-process code); do not describe it as doing so.
   Wipe-on-close covers in-memory, env-var, Vault, AWS and Kubernetes layers, not file layers yet.
 - **Sources**: Vault, AWS Secrets Manager and Kubernetes are opt-in *storage modules*, not secrets
-  providers. `ConfigSecretsProviderInterface` / `addSecretsProvider()` is an extension point; mConfig
-  ships no provider - do not generate code that assumes one (e.g. an ID "hashicorp-vault").
+  providers. The extension point is `ConfigSecretsProvider` / `ConfigSecretsInstance` (core), contributed
+  by a module through `.secretsProvider(...)` in its descriptor; the module needs `mconfigsecrets`, which turns
+  providers into storages (without it a provider is refused: `SECRETS_ADAPTER_MISSING`). Applications add an
+  instance with `addSource(SourceSpec.of(scope, StorageInstanceSpec.builder("<providerID>")...build(), null))`.
+  mConfig ships no provider - do not generate code that assumes one (e.g. an ID "hashicorp-vault"). The old
+  `ConfigSecretsProviderInterface`, `addSecretsProvider()` and `SECRETS_PROVIDER*` settings are removed.
 - **Where values may go**: a secret stays intact in its own storage (writing back to the same file
   keeps it), but never goes into another context: `ConfigMapper.saveTo()` leaves it out, CLI and
   tool output show the string marker `[REDACTED]` in every format, and plain text is given out only
@@ -236,10 +256,10 @@ mConfig uses **Moderate Whitesmiths style**.
 - **Self-Configuration**: mConfig modules MUST use the library's own configuration hierarchy for their internal settings. 
     - **Avoid Direct Access**: Never use `System.getProperty()` or `System.getenv()` directly for module settings, including during bootstrap.
     - **Use mConfig Lookups**: retrieve typed settings through the context handed to `postInit()`.
-      Mind which context you get: `ConfigStorageInterface.postInit()` receives a
+      Mind which context you get: `ConfigStorageInstance.postInit()` receives a
       `BootstrapConfigContext`, which offers only `getRestrictedConfig(name, scopes)` and
-      `getLogger()` - there is no `getFactory()` on it. `ConfigFactoryComponent`,
-      `ConfigLoggingInterface` and `ConfigSecretsProviderInterface` still receive a `ConfigFactory`.
+      `getLogger()` - there is no `getFactory()` on it. `ConfigFactoryHook` and
+      `ConfigLoggingInterface` still receive a `ConfigFactory`.
     - **Avoid Self-Reads**: a storage module must not read its own not-yet-initialized scope. The
       cloud storages (Vault, AWS, ZooKeeper) restrict themselves to `EnumSet.of(PRODUCT, HOST, USER, APPLICATION)`.
       **Exception: Kubernetes** also reads SESSION and RUNTIME, deliberately. In a pod the environment
@@ -247,28 +267,59 @@ mConfig uses **Moderate Whitesmiths style**.
       neither scope is served by a source depending on the Kubernetes storage, so there is no circular read.
     - **Scope Mapping**: If environment variables or system properties are required, map them to the `SESSION` scope using `mConfig`'s standard providers.
     - **Module Isolation**: Source modules should use separate configuration handles (e.g., `vault`, `aws`, `kubernetes`) and separate files (e.g., `vault.properties`) to maintain modularity. A bootstrap configuration is an ordinary configuration **of the application** (company/app), resolved through the usual layers and storages within the scopes the module reads: bundled defaults (`src/main/resources/.config/<company>/<app>/vault.properties`), host- or user-wide files, other storages, values the application stores for later starts. It is **not** read from mConfig's internal `.config/metabit/mConfig/` namespace, so each component that uses mConfig configures its own modules. Modules read it once, in `postInit()`.
+    - **Bootstrap schema** (since 0.9.0): the module declares that configuration with
+      `.bootstrapConfig(<PREFIX>BOOTSTRAP_CONFIG_NAME, "/META-INF/mconfig/<module ID>.mconfig-schema.json")` in its
+      descriptor; defaults live in that schema, not in code. Connection settings live only there (mConfig settings are
+      for module-wide switches: the name, `BYPASS_TEST`, lower-only limits). Keys: no module prefix, `/` for groups,
+      camelCase, durations with unit (`pollIntervalMs`). Details: `devdocs/library_development.md` 2.2.1 (internal).
 - **No DI Frameworks**: Core avoids Spring/Guice; uses simple Constructor/Builder patterns.
 - **Logging**: Uses `ConfigLoggingInterface` (no `System.out`).
     - Text from outside the library (file names, OS- or environment-derived paths, names from remote
-      services) goes into messages through `LogSafe.text(value)` (`impl.logging`), which escapes
+      services) goes into messages through `LogSafe.text(value)` (`config.spi`), which escapes
       control, line-separator and bidi characters (CWE-117). Never put outside text into the format
       string of the format variants; pass it as an argument.
-- **Formats and storages** (since 0.8.17): `ConfigFileFormatInterface.readFile()` / `readStream()` return a layer
-  or throw `ConfigParseException`, never `null`, and do not log. The storage catches it and calls
+- **Formats and storages** (since 0.8.17): `ConfigFileFormatInterface.readStream()` returns a layer
+  or throws `ConfigParseException`, never `null`, and does not log. Since 0.9.0 the storage opens the content and
+  makes the layer's location (`location.child(format, handle)`); the format parses the stream and reports that
+  location as is. `readFile()` is gone. The storage catches the exception and calls
   `ParseProblemReporter.report(...)`, which withholds the parser's text where it may quote a secret value. Never log
   `getParserDetail()` / `getParserCause()` yourself. Contract: `devdocs/library_development.md` 2.3 (internal).
+- **Public API only outside core** (since 0.9.0): modules other than `mConfigCore`, main code and tests, never
+  import core's `config.impl`, `impl.entry`, `impl.logging` or `source.core`; core does not export them. Use
+  `config.interfaces` and `config.spi` (`ConfigToolContexts`, `FactorySettings.of()`, `ConfigLoggers`,
+  `ConfigStorageLocations`, `ConfigFactoryDiagnostics.settingsOf()`). `CoreInternalImportsTest` fails the build
+  otherwise. If something is missing, discuss a public addition; don't reach into internals.
 - **Internal JSON Parsing**: Use mConfig's built-in `JsonStreamParser` (from `mConfigSchema` module) for lightweight internal JSON parsing needs. Avoid adding external dependencies like Jackson if possible.
 - **Library Development**: for extending mConfig (new storages/formats), see `devdocs/library_development.md` (internal).
 
 ---
 
 ## 6. Glossary
-- **`ConfigLocation`**: Pointer to "where" a config might be (Storage + Handle + Scope).
-- **`ConfigSource`**: Instantiated `ConfigLocation` bound to a `ConfigLayer`.
-- **`ConfigLayer`**: A concrete map of data from a source.
-- **`ConfigEntry`**: A leaf node (value + metadata).
-- **`ConfigFacade`**: The high-level API (`Configuration` interface).
-- **`ConfigFeature`**: A configuration flag for the mConfig library itself.
+Full definitions: `documentation/src/site/markdown/47_glossary.md`. Use the terms in this sense only.
+
+- **Storage**: a *kind* of place (files, JAR, env vars, Vault). "Source" is the informal word for it
+  (`addSource()`, `mConfigSource…`). **Location**: a place within a storage, with a scope.
+  **Layer**: the entries read from one location. **Format**: how data is written (YAML, properties).
+- **Feature**: an **mConfig setting** (`ConfigFeature`, `VaultFeatures`), controlling the library, not
+  the application. In prose say "mConfig setting (feature)"; never "feature" for functionality.
+- **Fact** (planned, 0.9.2): what mConfig finds out about its environment (host, zone, role). A feature
+  says how mConfig behaves (you set it); a fact says where it is (it finds out).
+- **Component**: a program or library using mConfig under its own company/app; its **component file** is
+  `.config/<company>/<app>/mconfig.properties`. Not the SPI `ConfigFactoryComponent`, which is a
+  **factory hook** and is renamed `ConfigFactoryHook` (and `getComponentID()` → `getHookID()`) since 0.9.0.
+- **Provider**: the plug-in for one kind of external system, creating or supplying instances
+  (Terraform/OAuth sense): storage provider (`ConfigStorageProvider`, planned 0.9.0), secrets provider.
+  The ServiceLoader "service provider" is Java's term, not mConfig's.
+- **Module** (since 0.9.0): a JAR announcing itself through `ConfigModuleInterface` / `ConfigModuleDescriptor`;
+  not a JPMS module. **Contribution**: one thing a module adds (storage, format, logger, factory hook, …).
+  **Capability**: a job only one module may do at a time (e.g. `kubernetes`); it owns a feature prefix.
+- **Context**: `ConfigFactoryContext` (at `init`) / `BootstrapConfigContext` (at a storage instance's `postInit`),
+  handed to modules during set-up.
+- Classes: **`ConfigLocation`** read-only pointer to where configuration comes from (scope, location string, URI);
+  **`ConfigStorageLocation`** its SPI subtype for storages and formats (adds storage, opaque handle, format, parent:
+  search location vs. layer location; since 0.9.0, replaces `ConfigSource`); **`ConfigLayer`** the data from one
+  location, holding its location;
+  **`ConfigEntry`** a leaf (value + metadata); **`ConfigFacade`** the `Configuration` API.
 
 ---
 

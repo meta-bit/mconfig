@@ -1,11 +1,11 @@
 package org.metabit.platform.support.config.impl.format.javaproperties;
 
 import org.metabit.platform.support.config.*;
-import org.metabit.platform.support.config.impl.ConfigFactorySettings;
-import org.metabit.platform.support.config.impl.ConfigLocationImpl;
+import org.metabit.platform.support.config.interfaces.FactorySettings;
 import org.metabit.platform.support.config.interfaces.ConfigLayerInterface;
-import org.metabit.platform.support.config.impl.entry.ConfigEntryMetadata;
-import org.metabit.platform.support.config.impl.entry.GenericConfigEntryLeaf;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
+import org.metabit.platform.support.config.spi.ConfigEntryMetadata;
+import org.metabit.platform.support.config.spi.GenericConfigEntryLeaf;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -32,9 +32,9 @@ public class JavaPropertiesConfigLayer implements ConfigLayerInterface
     private final LinkedHashMap<String, String> ordered;
     private final LinkedHashMap<String, List<String>> leadingComments;
     private final List<String> globalHeaderComments;
-    private final List<String> trailingComments;
-    private final ConfigSource             source;
-    private final boolean                  trimValueStringsFlag;
+    private final List<String>          trailingComments;
+    private final ConfigStorageLocation source;
+    private final boolean               trimValueStringsFlag;
     private final boolean                  writeableFlag;
     private final boolean                  writeCacheFlag;
     private final boolean                  readCommentsFlag;
@@ -43,18 +43,15 @@ public class JavaPropertiesConfigLayer implements ConfigLayerInterface
 
     /**
      * @param settings settings to use
-     * @param location the location this Java Properties ConfigLayer is found at
+     * @param location the layer's own location, made by the storage; writeable only if its handle is a writeable file
      * @param format   the format handler for Java Properties
-     * @param path     path of the file. "null" when using stream inputs.
      */
-    public JavaPropertiesConfigLayer(ConfigFactorySettings settings, ConfigLocation location, FileJavaPropertiesFormat format, Path path)
+    public JavaPropertiesConfigLayer(FactorySettings settings, ConfigStorageLocation location, FileJavaPropertiesFormat format)
         {
-        source = new ConfigLocationImpl(location, this, format, path);
+        source = location;
         ourFormat = format;
-        if (path != null)
-            { writeableFlag = path.toFile().canWrite(); }
-        else
-            { writeableFlag = false; }
+        Object handle = location.getHandle();
+        writeableFlag = (handle instanceof Path) && ((Path) handle).toFile().canWrite();
         trimValueStringsFlag = settings.getBoolean(ConfigFeature.TRIM_TEXTVALUE_SPACES);
         writeCacheFlag = !settings.getBoolean(ConfigFeature.WRITE_SYNC);
         readCommentsFlag = settings.getBoolean(ConfigFeature.COMMENTS_READING);
@@ -139,7 +136,7 @@ public class JavaPropertiesConfigLayer implements ConfigLayerInterface
         if (trimValueStringsFlag)
             propsValue = propsValue.trim(); //.strip() would require JDK11
 
-        ConfigEntryMetadata meta = new ConfigEntryMetadata(source);
+        ConfigEntryMetadata meta = ConfigEntryMetadata.ofLayer(this);
         if (readCommentsFlag)
             {
             List<String> comments = leadingComments.get(key);
@@ -205,7 +202,7 @@ public class JavaPropertiesConfigLayer implements ConfigLayerInterface
         }
 
 
-    public ConfigSource getSource()
+    public ConfigStorageLocation getLocation()
         {
         return source;
         }

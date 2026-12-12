@@ -1,15 +1,13 @@
 
-module metabit.mconfig.modules.yamlwithjackson
+module metabit.mconfig.format.yaml.jackson
     {
     requires metabit.mconfig.core;
     requires tools.jackson.core;
     requires tools.jackson.databind;
     requires tools.jackson.dataformat.yaml;
 
-    exports org.metabit.platform.support.config.impl.format.yaml.jackson;
+    // not exported (MLIB-93): internal, found through the module descriptor
 
-    uses org.metabit.platform.support.config.interfaces.ConfigLoggingInterface;
-
-    provides org.metabit.platform.support.config.interfaces.ConfigFormatInterface
-            with org.metabit.platform.support.config.impl.format.yaml.jackson.YAMLwithJacksonFormat;
+    provides org.metabit.platform.support.config.interfaces.ConfigModuleInterface
+            with org.metabit.platform.support.config.impl.format.yaml.jackson.YamlJacksonFormatModule;
     }

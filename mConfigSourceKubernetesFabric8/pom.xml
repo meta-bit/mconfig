@@ -6,7 +6,7 @@
     <parent>
         <groupId>org.metabit.platform.support.config</groupId>
         <artifactId>mconfig</artifactId>
-        <version>0.8.17</version>
+        <version>0.9.0</version>
     </parent>
 
     <artifactId>mconfigsourcekubernetesfabric8</artifactId>
@@ -68,8 +68,9 @@
             <version>${project.version}</version>
         </dependency>
         <dependency>
+            <!-- parses the bundled schema of the bootstrap configuration (MLIB-183) -->
             <groupId>org.metabit.platform.support.config</groupId>
-            <artifactId>mconfigsecrets</artifactId>
+            <artifactId>mconfigschema</artifactId>
             <version>${project.version}</version>
         </dependency>
         <dependency>
@@ -78,11 +79,11 @@
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
+        <!-- mounted ConfigMap/Secret volumes are read through a file storage of their own, kubernetes-mounts (MLIB-169) -->
         <dependency>
             <groupId>org.metabit.platform.support.config</groupId>
-            <artifactId>mconfigsourcefilesystem</artifactId>
+            <artifactId>mconfigsourcemountedsecrets</artifactId>
             <version>${project.version}</version>
-            <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
@@ -101,7 +102,6 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-jar-plugin</artifactId>
-                <version>3.4.2</version>
                 <configuration>
                     <archive>
                         <manifestEntries>

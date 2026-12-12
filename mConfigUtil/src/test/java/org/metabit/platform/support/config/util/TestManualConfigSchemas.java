@@ -81,8 +81,6 @@ class TestManualConfigSchemas
 
         ConfigFactory configFactory = configFactoryBuilder.build();
 
-// List<ConfigSchema> good = new ArrayList<>(2);
-// good.add(ConfigSchema.statics.fromStrings(new String[]{"", "", ""}));
         // configFactory.addScheme();
         Set<ConfigSchemaEntry> dummies = new HashSet<>();
         dummies.add(new ConfigSchemaEntry("testkey", ConfigEntryType.STRING).setDescription("test entry"));

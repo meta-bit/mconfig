@@ -1,13 +1,11 @@
 package org.metabit.platform.support.config.schema.test;
 
 import org.junit.jupiter.api.Test;
-import org.metabit.platform.support.config.ConfigFactory;
-import org.metabit.platform.support.config.ConfigFactoryBuilder;
 import org.metabit.platform.support.config.ConfigEntryType;
 import org.metabit.platform.support.config.schema.ConfigSchema;
 import org.metabit.platform.support.config.schema.ConfigSchemaEntry;
 import org.metabit.platform.support.config.schema.ConfigSchemaFactory;
-import org.metabit.platform.support.config.impl.DefaultConfigFactory;
+import org.metabit.platform.support.config.spi.ConfigToolContexts;
 
 import java.util.Locale;
 
@@ -44,11 +42,8 @@ public class MultiLanguageDescriptionTest {
                 "  ]\n" +
                 "}";
 
-        ConfigFactory factory = ConfigFactoryBuilder.create("test", "test").build();
-        DefaultConfigFactory df = (DefaultConfigFactory) factory;
-        
         ConfigSchemaFactory schemaFactory = ConfigSchemaFactory.create();
-        java.util.Map<String, ConfigSchema> schemes = schemaFactory.createSchemasFromJSON(json, df.ctx);
+        java.util.Map<String, ConfigSchema> schemes = schemaFactory.createSchemasFromJSON(json, ConfigToolContexts.standalone(null, null));
         ConfigSchema schema = schemes.get("testScheme");
         ConfigSchemaEntry entry = (ConfigSchemaEntry) schema.getSpecification("myKey");
 

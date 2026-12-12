@@ -70,8 +70,8 @@ requires metabit.mconfig.core;
 requires metabit.mconfig.schema;
 requires metabit.mconfig.secrets;
 requires metabit.mconfig.util;
-requires metabit.mconfig.modules.jar;
-requires metabit.mconfig.modules.filesystem;
+requires metabit.mconfig.source.jar;
+requires metabit.mconfig.source.filesystem;
 requires metabit.mconfig.format.javaproperties;
 ```
 

@@ -39,8 +39,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 public class SecretsBCTest
 {
-    // Lowest keysize for RSA in many JCE providers. this is a temporary, one-time use key for conversion testing - no security relevance.
-    final static int TEST_KEY_SIZE = 1024;
+    // temporary, one-time use key for conversion testing - no security relevance. 2048 keeps scanners quiet at negligible cost.
+    final static int TEST_KEY_SIZE = 2048;
 
     @TempDir
     Path userDir;

@@ -157,7 +157,7 @@ The list depends on the mConfig variant:
 
 * [mconfigbasic](https://github.com/meta-bit/mconfig/blob/master/mConfigBasic/README.md) (JPMS `requires` section)
 * [mconfigstandard](https://github.com/meta-bit/mconfig/blob/master/mConfigStandard/README.md) (JPMS `requires` section)
-* [mconfigbasicbinary](https://github.com/meta-bit/mconfig/blob/master/mConfigBasicBinary/README.md) (JPMS `requires` section)
+* `mconfigbasicbinary` is for the class path only; on the module path use `mconfigbasic` instead.
 
 See also [JPMS introduction](examples/java-modules.md).
 
@@ -244,7 +244,8 @@ See [Logging](42_logging.md).
    double a literal `_`, so the names are the same only for keys without an underscore.
    It is the reverse of the .NET and Airflow custom, though, where `__` separates the levels:
    here `MYAPP_NETWORK_DB__HOST` is the key `db_host`, and `MYAPP_NETWORK_DB_HOST` is `db/host`.
-   Up to 0.8.16 the underscore was not doubled; a WARNING names a variable still in the old naming.
+   Up to 0.8.16 the underscore was not doubled; rename variables still in the old naming (since 0.9.0 no
+   WARNING points them out).
    On Linux and macOS env var names are case-sensitive, so a lowercase name is not found.
 3. Scope: `SESSION` (overrides USER).
 4. Verify via `mConfigTool` or enable logging.

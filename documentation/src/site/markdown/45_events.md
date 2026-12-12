@@ -66,6 +66,29 @@ factory.getEvents().stream()
        .forEach(ev -> System.err.println(ev.getDetailCode()+": "+ev.getMessage()));
 ```
 
+## Example: Rejected Values
+
+When a configured value fails its schema check (type, `PATTERN` range/enum/regex, named format, arity), mConfig
+logs a WARNING and records a `VALIDATION/VALUE_REJECTED` event (since 0.9.0), once per location and key until that
+location changes. It counts as a failure for `FAILURES_ONLY`; with `OFF` only the WARNING remains.
+
+| Event field / attribute                                          | Content                                                                                                   |
+|:-----------------------------------------------------------------|:----------------------------------------------------------------------------------------------------------|
+| `getConfigName()`, `getKeyPath()`, `getScope()`, `getLocation()` | where the rejected value is                                                                               |
+| `getDetailCode()`                                                | `VALUE_REJECTED_<reason>`, e.g. `VALUE_REJECTED_RANGE`                                                    |
+| `reason`                                                         | `TYPE`, `RANGE`, `ENUM`, `PATTERN`, `FORMAT`, `ARITY`, `PATH`, `TEMPORAL`, `UNDEFINED_KEY`, `UNSPECIFIED` |
+| `rule`                                                           | the rule from the schema, e.g. `[22, 256]` (absent if unknown)                                            |
+| `value`                                                          | the rejected value in quotes; `[REDACTED]` for secret entries                                             |
+| `usedInstead`                                                    | `LOWER_LAYER` (with `usedInsteadLocation`), `DEFAULT`, or `NONE`                                          |
+| `onInvalid`                                                      | `FALLBACK` or `FAIL`, as applied                                                                          |
+
+`Configuration.validate()` and `ConfigFactory.validateAll()` return the same events for every value, read or not:
+
+```java
+List<ConfigEvent> rejected = factory.validateAll();
+rejected.forEach(ev -> System.err.println(ev.getMessage()));
+```
+
 ## Cleanup
 
 To clear accumulated events:

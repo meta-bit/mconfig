@@ -1,10 +1,11 @@
 package org.metabit.platform.support.config.util.impl;
 
 import org.metabit.platform.support.config.*;
-import org.metabit.platform.support.config.impl.entry.BasicSecretValue;
-import org.metabit.platform.support.config.impl.entry.ConfigEntryMetadata;
-import org.metabit.platform.support.config.impl.entry.GenericConfigEntryLeaf;
+import org.metabit.platform.support.config.spi.BasicSecretValue;
+import org.metabit.platform.support.config.spi.ConfigEntryMetadata;
+import org.metabit.platform.support.config.spi.GenericConfigEntryLeaf;
 import org.metabit.platform.support.config.interfaces.ConfigEntrySpecification;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
 import org.metabit.platform.support.config.interfaces.SecretType;
 import org.metabit.platform.support.config.interfaces.SecretValue;
 import org.metabit.platform.support.config.schema.ConfigSchema;
@@ -58,7 +59,7 @@ public class OverridingConfiguration extends DelegatingConfigurationView
         Object raw = overrideValue(overrides.get(key));
         if (raw == null)
             { return null; }
-        ConfigEntryMetadata noSource = new ConfigEntryMetadata((ConfigSource) null);
+        ConfigEntryMetadata noSource = new ConfigEntryMetadata((ConfigStorageLocation) null);
         ConfigSchema schema = source.getConfigSchema();
         if (schema != null)
             {

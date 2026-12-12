@@ -1,8 +1,9 @@
 package org.metabit.platform.support.config.impl.source.filesystem;
 
 import org.metabit.platform.support.config.ConfigFeature;
-import org.metabit.platform.support.config.interfaces.ConfigFactoryComponent;
-import org.metabit.platform.support.config.impl.ConfigFactoryInstanceContext;
+import org.metabit.platform.support.config.interfaces.ConfigFactoryHook;
+import org.metabit.platform.support.config.interfaces.ConfigFactoryContext;
+import org.metabit.platform.support.config.spi.LogSafe;
 import org.metabit.platform.support.config.interfaces.ConfigLoggingInterface;
 import org.metabit.platform.support.config.schema.ConfigSchema;
 import org.metabit.platform.support.config.schema.repository.ConfigSchemaRepository;
@@ -18,19 +19,19 @@ import java.nio.file.Paths;
  * Component for exporting mConfig schemas to a local filesystem.
  * This helps external tools (CLI, Editors) to validate configurations offline.
  */
-public final class ConfigSchemaExporterComponent implements ConfigFactoryComponent
+public final class ConfigSchemaExporterComponent implements ConfigFactoryHook
 {
-    private ConfigFactoryInstanceContext ctx;
-    private ConfigLoggingInterface       logger;
+    private ConfigFactoryContext   ctx;
+    private ConfigLoggingInterface logger;
 
     @Override
-    public String getComponentID()
+    public String getHookID()
         {
         return "filesystem-schema-exporter";
         }
 
     @Override
-    public boolean initialize(ConfigFactoryInstanceContext ctx)
+    public boolean initialize(ConfigFactoryContext ctx)
         {
         this.ctx = ctx;
         this.logger = ctx.getLogger();
@@ -51,7 +52,7 @@ public final class ConfigSchemaExporterComponent implements ConfigFactoryCompone
      *
      * @param ctx the factory instance context
      */
-    private void exportSchemasToLocalStorage(ConfigFactoryInstanceContext ctx)
+    private void exportSchemasToLocalStorage(ConfigFactoryContext ctx)
         {
         ConfigSchemaRepository repo = ctx.getSchemaRepository();
         Path exportRoot = getExportRootDirectory(ctx);
@@ -80,16 +81,16 @@ public final class ConfigSchemaExporterComponent implements ConfigFactoryCompone
             {
             if (ctx.getLogger() != null)
                 {
-                ctx.getLogger().warn("Failed to export schemas to "+exportDir+": "+e.getMessage());
+                ctx.getLogger().warn("Failed to export schemas to "+LogSafe.text(exportDir)+": "+LogSafe.text(e.getMessage()));
                 }
             }
         }
 
-    private void exportSchema(String name, ConfigSchema schema, Path exportDir, ConfigFactoryInstanceContext ctx)
+    private void exportSchema(String name, ConfigSchema schema, Path exportDir, ConfigFactoryContext ctx)
         {
         if (name == null || name.contains("..") || name.contains("/") || name.contains("\\"))
             {
-            logger.warn("Skipping export of schema with invalid name: \""+name+"\"");
+            logger.warn("Skipping export of schema with invalid name: \""+LogSafe.text(name)+"\"");
             return;
             }
 
@@ -101,7 +102,7 @@ public final class ConfigSchemaExporterComponent implements ConfigFactoryCompone
             String json = schema.toJSON(name, true, true);
             if (json == null)
                 {
-                logger.warn("Failed to export schema \""+name+"\" as JSON");
+                logger.warn("Failed to export schema \""+LogSafe.text(name)+"\" as JSON");
                 return; // Not supported by this implementation
                 }
             Files.write(file, json.getBytes(java.nio.charset.StandardCharsets.UTF_8));
@@ -110,7 +111,7 @@ public final class ConfigSchemaExporterComponent implements ConfigFactoryCompone
             {
             if (ctx.getLogger() != null)
                 {
-                ctx.getLogger().warn("Failed to export schema "+name+": "+e.getMessage());
+                ctx.getLogger().warn("Failed to export schema "+LogSafe.text(name)+": "+LogSafe.text(e.getMessage()));
                 }
             }
         }
@@ -121,7 +122,7 @@ public final class ConfigSchemaExporterComponent implements ConfigFactoryCompone
      * @param ctx the context
      * @return the resolved path, or null if it cannot be determined
      */
-    private Path getExportRootDirectory(ConfigFactoryInstanceContext ctx)
+    private Path getExportRootDirectory(ConfigFactoryContext ctx)
         {
         String customDir = ctx.getSettings().getString(ConfigFeature.LOCAL_SCHEMA_DIRECTORY);
         if (customDir != null)
@@ -131,12 +132,12 @@ public final class ConfigSchemaExporterComponent implements ConfigFactoryCompone
                 {
                 return p;
                 }
-            logger.warn("LOCAL_SCHEMA_DIRECTORY is not an absolute path: \""+customDir+"\". Falling back to default.");
+            logger.warn("LOCAL_SCHEMA_DIRECTORY is not an absolute path: \""+LogSafe.text(customDir)+"\". Falling back to default.");
             }
         return getDefaultLocalSchemaDirectory();
         }
 
-    private Path getExportDirectory(Path exportRoot, ConfigFactoryInstanceContext ctx)
+    private Path getExportDirectory(Path exportRoot, ConfigFactoryContext ctx)
         {
         if (exportRoot == null)
             { return null; }

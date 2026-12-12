@@ -12,15 +12,15 @@
     <properties>
         <java.version>17</java.version>
         <maven.compiler.release>17</maven.compiler.release>
-        <spring.boot.version>4.0.5</spring.boot.version>
-        <mconfig.version>0.8.17</mconfig.version>
+        <mconfig.version>0.9.0</mconfig.version>
     </properties>
 
 
+    <!-- the parent manages the versions of Spring Boot, its plugin and SLF4J; use the latest stable release -->
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>3.1.0</version>
+        <version>4.2.0</version>
         <relativePath/> <!-- always resolve from repo, not local parent -->
     </parent>
 
@@ -29,7 +29,6 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>
-            <version>${spring.boot.version}</version>
         </dependency>
 
         <!-- mConfig standard/core (pick mConfigBasic or mConfigBasic as needed) -->
@@ -44,7 +43,6 @@
         <dependency>
             <groupId>org.slf4j</groupId>
             <artifactId>slf4j-simple</artifactId>
-            <version>2.0.6</version>
         </dependency>
     </dependencies>
 
@@ -53,7 +51,6 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
-                <version>${spring.boot.version}</version>
                 <configuration>
                     <mainClass>com.example.mconfigdemo.MConfigSpringDemoApplication</mainClass>
                 </configuration>

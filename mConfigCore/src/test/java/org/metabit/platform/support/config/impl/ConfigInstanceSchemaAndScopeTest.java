@@ -1,5 +1,7 @@
 package org.metabit.platform.support.config.impl;
 
+import org.metabit.platform.support.config.interfaces.DefaultsSink;
+import org.metabit.platform.support.config.interfaces.ConfigFactoryContext;
 import org.junit.jupiter.api.Test;
 import org.metabit.platform.support.config.*;
 import org.metabit.platform.support.config.interfaces.BootstrapConfigContext;
@@ -7,7 +9,6 @@ import org.metabit.platform.support.config.interfaces.ConfigEntrySpecification;
 import org.metabit.platform.support.config.schema.ConfigSchema;
 import org.metabit.platform.support.config.schema.ConfigSchemaEntry;
 import org.metabit.platform.support.config.schema.NullConfigEntrySpecification;
-import org.metabit.platform.support.config.source.core.DefaultLayer;
 
 import java.util.Collections;
 import java.util.EnumSet;
@@ -38,8 +39,8 @@ class ConfigInstanceSchemaAndScopeTest
             @Override public void addSchemaEntry(String format1) { }
             @Override public void addSchemaEntry(String fullKey, ConfigEntryType type, String validitySchema, Object defaultValue, String description, EnumSet<ConfigEntry.ConfigEntryFlags> flags, EnumSet<ConfigScope> scopes) { }
             @Override public void addSchemaEntry(ConfigSchemaEntry entry) { }
-            @Override public void init(ConfigFactoryInstanceContext ctx) { }
-            @Override public void transferDefaults(DefaultLayer defaultLayer) { }
+            @Override public void init(ConfigFactoryContext ctx) { }
+            @Override public void transferDefaults(DefaultsSink defaultLayer) { }
             @Override public Set<String> getEntryKeys() { return Collections.emptySet(); }
             @Override public ConfigEntrySpecification getSpecification(String fullKey) { return NullConfigEntrySpecification.INSTANCE; }
             };

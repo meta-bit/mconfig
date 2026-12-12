@@ -7,7 +7,10 @@ package org.metabit.platform.support.config;
  * important:
  * the primary use of this cursor is not to explore unknown data structures.
  * it is for accessing those we know, or think we know.
- * 
+ * <p>
+ * API stability: <b>experimental</b>. May change or be removed at any time (two-dimensional access is not
+ * complete yet).
+ *
  * @version $Id: $Id
  */
 public interface ConfigCursor // extends Iterable<ConfigEntry>

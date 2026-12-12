@@ -1,16 +1,15 @@
 package org.metabit.platform.support.config.impl.format.json.jackson;
 
+import org.metabit.platform.support.config.interfaces.DefaultsSink;
+import org.metabit.platform.support.config.interfaces.ConfigFactoryContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.metabit.platform.support.config.*;
-import org.metabit.platform.support.config.impl.ConfigFactoryInstanceContext;
-import org.metabit.platform.support.config.impl.DefaultConfigFactoryBuilder;
 import org.metabit.platform.support.config.interfaces.ConfigEntrySpecification;
 import org.metabit.platform.support.config.schema.ConfigSchema;
 import org.metabit.platform.support.config.schema.ConfigSchemaEntry;
 import org.metabit.platform.support.config.schema.NullConfigEntrySpecification;
-import org.metabit.platform.support.config.source.core.DefaultLayer;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -46,7 +45,7 @@ class ParseErrorSecretReportingIntegrationTest
 
     private ConfigFactory factory(boolean showDetails) throws ConfigCheckedException
         {
-        DefaultConfigFactoryBuilder builder = new DefaultConfigFactoryBuilder("metabit", "parseErrorTest");
+        ConfigFactoryBuilder builder = ConfigFactoryBuilder.create("metabit", "parseErrorTest");
         builder.setTestMode(true);
         builder.setTestConfigPaths(ConfigScope.USER, List.of(tempDir.toAbsolutePath().toString()));
         builder.setFeature(ConfigFeature.EVENTS_DETAIL_LEVEL, "FAILURES_ONLY");
@@ -112,8 +111,8 @@ class ParseErrorSecretReportingIntegrationTest
             @Override public void addSchemaEntry(String format1) { }
             @Override public void addSchemaEntry(String fullKey, ConfigEntryType type, String validitySchema, Object defaultValue, String description, EnumSet<ConfigEntry.ConfigEntryFlags> flags, EnumSet<ConfigScope> scopes) { }
             @Override public void addSchemaEntry(ConfigSchemaEntry entry) { }
-            @Override public void init(ConfigFactoryInstanceContext ctx) { }
-            @Override public void transferDefaults(DefaultLayer defaultLayer) { }
+            @Override public void init(ConfigFactoryContext ctx) { }
+            @Override public void transferDefaults(DefaultsSink defaultLayer) { }
             @Override public Set<String> getEntryKeys() { return entries.keySet(); }
             @Override public ConfigEntrySpecification getSpecification(String fullKey)
                 {

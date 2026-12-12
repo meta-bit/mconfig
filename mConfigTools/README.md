@@ -50,7 +50,7 @@ mconfig mycompany:myapp:settings monitor --dump -v
 
 3. The "Instant Schema" Creator
    Have a mess of legacy properties and no documentation? 
-   Let mConfig write your first Config Scheme for you.
+   Let mConfig write your first Config Schema for you.
 
 ```bash
 # Scan existing configs and propose a type-safe JSON schema
@@ -59,7 +59,7 @@ mconfig -X mycompany:myapp:legacy-app propose-schema > schema.json
 Move from "loose strings" to Type-Safe Validation in seconds.
 
 > **Not available yet:** `propose-schema` is experimental and currently disabled; it is being
-> rewritten for 0.9.2. See [Experimental commands](../documentation/src/site/markdown/41_mconfig_tool.md#experimental-commands).
+> rewritten for 0.9.6. See [Experimental commands](../documentation/src/site/markdown/41_mconfig_tool.md#experimental-commands).
 
 4. The DevOps Pipeline Bridge
    Automate your infrastructure by extracting values in machine-readable format for jq, Python, or Bash scripts.

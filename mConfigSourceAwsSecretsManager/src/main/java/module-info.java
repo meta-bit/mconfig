@@ -13,10 +13,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-module org.metabit.platform.support.config.source.aws {
+module metabit.mconfig.source.aws {
     requires metabit.mconfig.core;
     requires metabit.mconfig.schema;
-    requires metabit.mconfig.secrets;
     requires software.amazon.awssdk.services.secretsmanager;
     requires software.amazon.awssdk.auth;
     requires software.amazon.awssdk.regions;
@@ -24,6 +23,6 @@ module org.metabit.platform.support.config.source.aws {
 
     exports org.metabit.platform.support.config.source.aws;
 
-    provides org.metabit.platform.support.config.interfaces.ConfigStorageInterface 
-        with org.metabit.platform.support.config.source.aws.AwsSecretsManagerConfigStorage;
+    provides org.metabit.platform.support.config.interfaces.ConfigModuleInterface
+        with org.metabit.platform.support.config.source.aws.AwsSecretsManagerModule;
 }

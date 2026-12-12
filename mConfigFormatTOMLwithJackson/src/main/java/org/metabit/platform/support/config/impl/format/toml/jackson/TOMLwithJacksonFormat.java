@@ -5,7 +5,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.dataformat.toml.TomlMapper;
 import org.metabit.platform.support.config.ConfigFeature;
-import org.metabit.platform.support.config.ConfigLocation;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
 import org.metabit.platform.support.config.ConfigParseException;
 import org.metabit.platform.support.config.impl.format.json.jackson.JSONJacksonConfigLayer;
 import org.metabit.platform.support.config.impl.format.json.jackson.JSONwithJacksonFormat;
@@ -52,7 +52,7 @@ public class TOMLwithJacksonFormat extends JSONwithJacksonFormat
         if (layer instanceof JSONJacksonConfigLayer)
             {
             JSONJacksonConfigLayer jsonLayer = (JSONJacksonConfigLayer) layer;
-            Path path = (Path) jsonLayer.getSource().getStorageInstanceHandle();
+            Path path = (Path) jsonLayer.getLocation().getHandle();
             JsonNode rootNode = jsonLayer.getRootNode();
             try
                 {
@@ -91,16 +91,16 @@ public class TOMLwithJacksonFormat extends JSONwithJacksonFormat
             }
         }
 
-    // Since we can't easily override the private getJsonJacksonConfigLayer, 
+    // Since we can't easily override the private getJsonJacksonConfigLayer,
     // we override the callers to use our custom layer.
 
     @Override
-    public ConfigLayerInterface readFile(java.io.File file, ConfigLocation configLocation)
+    public ConfigLayerInterface readStream(java.io.InputStream inputStream, ConfigStorageLocation configLocation)
             throws ConfigParseException
         {
         try
             {
-            return getTomlJacksonConfigLayer(configLocation, mapper.readTree(file), file.toPath());
+            return getTomlJacksonConfigLayer(configLocation, mapper.readTree(inputStream));
             }
         catch (JacksonException ex)
             {
@@ -113,25 +113,7 @@ public class TOMLwithJacksonFormat extends JSONwithJacksonFormat
         }
 
     @Override
-    public ConfigLayerInterface readStream(java.io.InputStream inputStream, ConfigLocation configLocation)
-            throws ConfigParseException
-        {
-        try
-            {
-            return getTomlJacksonConfigLayer(configLocation, mapper.readTree(inputStream), inputStream);
-            }
-        catch (JacksonException ex)
-            {
-            throw toParseException(ex);
-            }
-        catch (RuntimeException e)
-            {
-            throw readFailure(e);
-            }
-        }
-
-    @Override
-    public ConfigLayerInterface createFile(Path fileWithPath, ConfigLocation configLocation)
+    public ConfigLayerInterface createFile(Path fileWithPath, ConfigStorageLocation configLocation)
         {
         try
             {
@@ -145,7 +127,7 @@ public class TOMLwithJacksonFormat extends JSONwithJacksonFormat
                 }
             JsonNode rootNode = mapper.createObjectNode();
             saveToml(rootNode, fileWithPath);
-            return getTomlJacksonConfigLayer(configLocation, rootNode, fileWithPath);
+            return getTomlJacksonConfigLayer(configLocation.child(this, fileWithPath), rootNode);
             }
         catch (Exception e)
             {
@@ -154,11 +136,11 @@ public class TOMLwithJacksonFormat extends JSONwithJacksonFormat
         }
 
     /** TOML always has a table at top level; empty content gives an empty layer. */
-    private ConfigLayerInterface getTomlJacksonConfigLayer(ConfigLocation configLocation, JsonNode rootNode, Object storageInstanceHandle)
+    private ConfigLayerInterface getTomlJacksonConfigLayer(ConfigStorageLocation configLocation, JsonNode rootNode)
         {
         if (rootNode == null || rootNode.isMissingNode())
             { rootNode = mapper.createObjectNode(); }
-        return new TOMLJacksonConfigLayer(settings, logger, configLocation, this, rootNode, storageInstanceHandle);
+        return new TOMLJacksonConfigLayer(settings, logger, configLocation, rootNode);
         }
 }
 //___EOF___

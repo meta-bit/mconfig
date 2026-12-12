@@ -1,13 +1,19 @@
 package org.metabit.platform.support.config.impl.format.toml;
 
 import org.junit.jupiter.api.Test;
-import org.metabit.platform.support.config.ConfigLocation;
 import org.metabit.platform.support.config.ConfigParseException;
 import org.metabit.platform.support.config.ConfigScope;
-import org.metabit.platform.support.config.impl.ConfigFactorySettings;
-import org.metabit.platform.support.config.impl.logging.NullLogging;
+import org.metabit.platform.support.config.ConfigDiscoveryInfo;
+import org.metabit.platform.support.config.interfaces.ConfigFactoryContext;
+import org.metabit.platform.support.config.interfaces.ConfigFormatInterface;
 import org.metabit.platform.support.config.interfaces.ConfigLayerInterface;
-import org.metabit.platform.support.config.interfaces.ConfigStorageInterface;
+import org.metabit.platform.support.config.interfaces.ConfigStorageInstance;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
+import org.metabit.platform.support.config.interfaces.FactorySettings;
+import org.metabit.platform.support.config.interfaces.LayeredConfigurationInterface;
+import org.metabit.platform.support.config.schema.ConfigSchema;
+import org.metabit.platform.support.config.spi.ConfigLoggers;
+import org.metabit.platform.support.config.spi.ConfigStorageLocations;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
@@ -15,7 +21,10 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -26,11 +35,22 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class TOMLFileFormatTest
 {
+    /** malformed UTF-8 is refused, not silently replaced (the file path did so before 0.9.0; the stream path now too) */
+    @Test
+    void refusesMalformedUtf8()
+        {
+        TOMLFileFormat format = new TOMLFileFormat();
+        format.testComponent(FactorySettings.of(Map.of()), ConfigLoggers.none());
+        byte[] content = {'k', ' ', '=', ' ', '"', (byte) 0xC3, (byte) 0x28, '"', '\n'};
+        assertThrows(ConfigParseException.class,
+                () -> format.readStream(new ByteArrayInputStream(content), new TestConfigLocation()));
+        }
+
     @Test
     void parseBasicValues() throws org.metabit.platform.support.config.ConfigCheckedException
         {
         TOMLFileFormat format = new TOMLFileFormat();
-        format.testComponent(new ConfigFactorySettings(), NullLogging.getSingletonInstance());
+        format.testComponent(FactorySettings.of(Map.of()), ConfigLoggers.none());
 
         String toml = "title = \"TOML\"\n" +
                 "\n" +
@@ -46,7 +66,7 @@ class TOMLFileFormatTest
                 "ip = \"2.2.2.2\"\n";
 
         InputStream is = new ByteArrayInputStream(toml.getBytes(StandardCharsets.UTF_8));
-        ConfigLocation location = new TestConfigLocation();
+        ConfigStorageLocation location = new TestConfigLocation();
 
         ConfigLayerInterface layer = format.readStream(is, location);
         assertNotNull(layer);
@@ -62,13 +82,13 @@ class TOMLFileFormatTest
     void duplicateKeysFailParsing() throws org.metabit.platform.support.config.ConfigCheckedException
         {
         TOMLFileFormat format = new TOMLFileFormat();
-        format.testComponent(new ConfigFactorySettings(), NullLogging.getSingletonInstance());
+        format.testComponent(FactorySettings.of(Map.of()), ConfigLoggers.none());
 
         String toml = "key = \"first\"\n" +
                 "key = \"second\"\n";
 
         InputStream is = new ByteArrayInputStream(toml.getBytes(StandardCharsets.UTF_8));
-        ConfigLocation location = new TestConfigLocation();
+        ConfigStorageLocation location = new TestConfigLocation();
 
         assertThrows(ConfigParseException.class, ()->format.readStream(is, location), "TOML parser should reject duplicate keys");
         }
@@ -77,7 +97,7 @@ class TOMLFileFormatTest
     void parseErrorReportsPositionAndKeyButNotTheContent()
         {
         TOMLFileFormat format = new TOMLFileFormat();
-        format.testComponent(new ConfigFactorySettings(), NullLogging.getSingletonInstance());
+        format.testComponent(FactorySettings.of(Map.of()), ConfigLoggers.none());
 
         // a broken value: the format logs nothing; position and key go into the exception, the content does not
         String toml = "[db]\npassword = s3cr3t-VALUE\n";
@@ -402,7 +422,7 @@ class TOMLFileFormatTest
     private ConfigLayerInterface parseToml(String toml)
         {
         TOMLFileFormat format = new TOMLFileFormat();
-        format.testComponent(new ConfigFactorySettings(), NullLogging.getSingletonInstance());
+        format.testComponent(FactorySettings.of(Map.of()), ConfigLoggers.none());
         InputStream is = new ByteArrayInputStream(toml.getBytes(StandardCharsets.UTF_8));
         try
             {
@@ -420,7 +440,7 @@ class TOMLFileFormatTest
         assertEquals(type, layer.getEntry(key).getType());
         }
 
-    private static final class TestConfigLocation implements ConfigLocation
+    private static final class TestConfigLocation implements ConfigStorageLocation
         {
         @Override
         public String toLocationString()
@@ -447,22 +467,56 @@ class TOMLFileFormatTest
             }
 
         @Override
-        public ConfigStorageInterface getStorage()
+        public ConfigStorageInstance getStorage()
             {
             return null;
             }
 
         @Override
-        public Object getStorageInstanceHandle()
+        public Object getHandle()
             {
             return null;
             }
 
         @Override
-        public ConfigLocation derive(Path file)
+        public ConfigFormatInterface getStorageFormat()
+            {
+            return null;
+            }
+
+        @Override
+        public ConfigStorageLocation getParent()
+            {
+            return null;
+            }
+
+        @Override
+        public ConfigStorageLocation child(ConfigFormatInterface format, Object handle)
+            {
+            return ConfigStorageLocations.of(ConfigScope.SESSION, new TestStorage(), null, null).child(format, handle);
+            }
+
+        @Override
+        public ConfigStorageLocation derive(Path file)
             {
             return this;
             }
 
+        }
+
+    /** dummy storage, only there to give locations created through the public API something to belong to. */
+    static final class TestStorage implements ConfigStorageInstance
+        {
+        @Override public String getProviderID() { return "test"; }
+        @Override public String getInstanceID() { return "test"; }
+        @Override public boolean init(ConfigFactoryContext ctx) { return true; }
+        @Override public void close() { }
+        @Override public boolean isGenerallyWriteable() { return true; }
+        @Override public URI getURIforConfigLocation(ConfigStorageLocation configLocation, String key, String optionalFragment) { return URI.create("test://toml"); }
+        @Override public void updateConfigurationLayers(String sanitizedConfigName, ConfigStorageLocation possibleSource, LayeredConfigurationInterface layeredCfg) { }
+        @Override public ConfigLayerInterface createConfigurationLayer(String configName, ConfigStorageLocation location, ConfigSchema configScheme, LayeredConfigurationInterface layeredConfiguration) { return null; }
+        @Override public Set<ConfigDiscoveryInfo> listAvailableConfigurations(ConfigStorageLocation location) { return Collections.emptySet(); }
+        @Override public boolean hasChangedSincePreviousCheck(Object storageInstanceHandle) { return false; }
+        @Override public void triggerChangeCheck(Object storageInstanceHandle) { }
         }
 }

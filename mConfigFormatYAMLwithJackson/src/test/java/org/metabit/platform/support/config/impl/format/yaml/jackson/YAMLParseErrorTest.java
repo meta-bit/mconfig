@@ -1,13 +1,14 @@
 package org.metabit.platform.support.config.impl.format.yaml.jackson;
 
 import org.junit.jupiter.api.Test;
-import org.metabit.platform.support.config.ConfigLocation;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
 import org.metabit.platform.support.config.ConfigParseException;
-import org.metabit.platform.support.config.impl.ConfigFactorySettings;
-import org.metabit.platform.support.config.impl.logging.NullLogging;
+import org.metabit.platform.support.config.interfaces.FactorySettings;
+import org.metabit.platform.support.config.spi.ConfigLoggers;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
@@ -21,7 +22,7 @@ class YAMLParseErrorTest
     private static YAMLwithJacksonFormat format()
         {
         YAMLwithJacksonFormat format = new YAMLwithJacksonFormat();
-        format.testComponent(new ConfigFactorySettings(), NullLogging.getSingletonInstance());
+        format.testComponent(FactorySettings.of(Map.of()), ConfigLoggers.none());
         return format;
         }
 
@@ -30,7 +31,7 @@ class YAMLParseErrorTest
         {
         String yaml = "db:\n  password: \"s3cr3t-VALUE\n  host: x\n";
         ConfigParseException e = assertThrows(ConfigParseException.class,
-                ()->format().readStream(new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)), mock(ConfigLocation.class)));
+                ()->format().readStream(new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)), mock(ConfigStorageLocation.class)));
         assertFalse(e.getMessage().contains("s3cr3t"), e.getMessage());
         assertTrue(e.getLine() > 0, e.getMessage());
         assertNotNull(e.getParserDetail());
@@ -39,7 +40,7 @@ class YAMLParseErrorTest
     @Test
     void emptyContentGivesAnEmptyLayer() throws Exception
         {
-        assertNotNull(format().readStream(new ByteArrayInputStream(new byte[0]), mock(ConfigLocation.class)));
+        assertNotNull(format().readStream(new ByteArrayInputStream(new byte[0]), mock(ConfigStorageLocation.class)));
         }
 }
 //___EOF___

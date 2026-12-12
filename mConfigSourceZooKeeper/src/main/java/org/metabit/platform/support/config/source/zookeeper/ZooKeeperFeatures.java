@@ -18,42 +18,20 @@ package org.metabit.platform.support.config.source.zookeeper;
 import org.metabit.platform.support.config.ConfigFeature;
 import org.metabit.platform.support.config.ConfigFeatureBase;
 import org.metabit.platform.support.config.ConfigFeatureInterface;
-import org.metabit.platform.support.config.ConfigFeatureRegistry;
 
 /**
- * Configuration features for the ZooKeeper configuration source.
+ * mConfig settings (features) of the ZooKeeper storage. The connection itself (connect string, root path, timeouts,
+ * retries) is configured in the bootstrap configuration ({@code zookeeper} by default), whose schema the module
+ * bundles. Before 0.9.0 these were also settings ({@code ZOOKEEPER_CONNECT_STRING}, {@code ZOOKEEPER_ROOT_PATH},
+ * {@code ZOOKEEPER_SESSION_TIMEOUT_MS}, {@code ZOOKEEPER_RETRY_BASE_SLEEP_MS}, {@code ZOOKEEPER_RETRY_MAX_RETRIES});
+ * they are removed.
  */
 public final class ZooKeeperFeatures
 {
     private ZooKeeperFeatures() {}
 
     /**
-     * ZooKeeper connection string.
-     */
-    public static final ConfigFeatureInterface CONNECT_STRING = new ConfigFeatureBase("ZOOKEEPER_CONNECT_STRING", ConfigFeature.ValueType.STRING);
-
-    /**
-     * ZooKeeper root path for mConfig.
-     */
-    public static final ConfigFeatureInterface ROOT_PATH = new ConfigFeatureBase("ZOOKEEPER_ROOT_PATH", ConfigFeature.ValueType.STRING, "/mconfig");
-
-    /**
-     * ZooKeeper session timeout in milliseconds.
-     */
-    public static final ConfigFeatureInterface SESSION_TIMEOUT_MS = new ConfigFeatureBase("ZOOKEEPER_SESSION_TIMEOUT_MS", ConfigFeature.ValueType.NUMBER, Integer.class, 60000);
-
-    /**
-     * ZooKeeper retry policy base sleep time in milliseconds.
-     */
-    public static final ConfigFeatureInterface RETRY_BASE_SLEEP_MS = new ConfigFeatureBase("ZOOKEEPER_RETRY_BASE_SLEEP_MS", ConfigFeature.ValueType.NUMBER, Integer.class, 1000);
-
-    /**
-     * ZooKeeper retry policy maximum number of retries.
-     */
-    public static final ConfigFeatureInterface RETRY_MAX_RETRIES = new ConfigFeatureBase("ZOOKEEPER_RETRY_MAX_RETRIES", ConfigFeature.ValueType.NUMBER, Integer.class, 3);
-
-    /**
-     * The configuration name used to bootstrap ZooKeeper settings (indirectly).
+     * The name of the bootstrap configuration the connection settings are read from.
      */
     public static final ConfigFeatureInterface BOOTSTRAP_CONFIG_NAME = new ConfigFeatureBase("ZOOKEEPER_BOOTSTRAP_CONFIG_NAME", ConfigFeature.ValueType.STRING, "zookeeper");
 
@@ -62,14 +40,7 @@ public final class ZooKeeperFeatures
      */
     public static final ConfigFeatureInterface BYPASS_TEST = new ConfigFeatureBase("ZOOKEEPER_BYPASS_TEST", ConfigFeature.ValueType.BOOLEAN, false);
 
-    static
-    {
-        ConfigFeatureRegistry.register(CONNECT_STRING);
-        ConfigFeatureRegistry.register(ROOT_PATH);
-        ConfigFeatureRegistry.register(SESSION_TIMEOUT_MS);
-        ConfigFeatureRegistry.register(RETRY_BASE_SLEEP_MS);
-        ConfigFeatureRegistry.register(RETRY_MAX_RETRIES);
-        ConfigFeatureRegistry.register(BOOTSTRAP_CONFIG_NAME);
-        ConfigFeatureRegistry.register(BYPASS_TEST);
-    }
+    /** all features of this module; declared through {@link ZooKeeperModule}. */
+    static final java.util.List<ConfigFeatureInterface> ALL = java.util.List.of(BOOTSTRAP_CONFIG_NAME, BYPASS_TEST);
 }
+//___EOF___

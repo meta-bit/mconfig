@@ -2,15 +2,16 @@ package org.metabit.platform.support.config.impl.format.ini;
 
 import org.metabit.platform.support.config.ConfigCheckedException;
 import org.metabit.platform.support.config.ConfigEvent;
-import org.metabit.platform.support.config.ConfigLocation;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
 import org.metabit.platform.support.config.ConfigParseException;
-import org.metabit.platform.support.config.impl.ConfigFactorySettings;
-import org.metabit.platform.support.config.impl.logging.LogSafe;
+import org.metabit.platform.support.config.interfaces.FactorySettings;
+import org.metabit.platform.support.config.spi.LogSafe;
 import org.metabit.platform.support.config.interfaces.ConfigFileFormatInterface;
 import org.metabit.platform.support.config.interfaces.ConfigLayerInterface;
 import org.metabit.platform.support.config.interfaces.ConfigLoggingInterface;
 
 import java.io.*;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -18,11 +19,12 @@ import java.util.Map;
 
 /**
  * INI file format implementation without external dependencies.
+ * Files are read and written as UTF-8, whatever the platform's default charset; a leading byte order mark is ignored.
  */
 public class INIFileFormat implements ConfigFileFormatInterface
 {
     private ConfigLoggingInterface logger;
-    private ConfigFactorySettings  settings;
+    private FactorySettings  settings;
 
     @Override
     public String getFormatID()
@@ -31,7 +33,7 @@ public class INIFileFormat implements ConfigFileFormatInterface
         }
 
     @Override
-    public boolean testComponent(ConfigFactorySettings configFactorySettings, ConfigLoggingInterface logger)
+    public boolean testComponent(FactorySettings configFactorySettings, ConfigLoggingInterface logger)
         {
         this.logger = logger;
         this.settings = configFactorySettings;
@@ -45,11 +47,12 @@ public class INIFileFormat implements ConfigFileFormatInterface
         }
 
     @Override
-    public ConfigLayerInterface readFile(File file, ConfigLocation location)
+    public ConfigLayerInterface readStream(InputStream inputStream, ConfigStorageLocation location)
             throws ConfigParseException
         {
-        INIConfigLayer instance = new INIConfigLayer(settings, location, this, file.toPath());
-        try (BufferedReader reader = new BufferedReader(new FileReader(file)))
+        INIConfigLayer instance = new INIConfigLayer(settings, location, this);
+        // a decoder that reports malformed UTF-8 instead of replacing it, as Files.newBufferedReader does
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8.newDecoder())))
             {
             instance.load(reader);
             }
@@ -60,23 +63,7 @@ public class INIFileFormat implements ConfigFileFormatInterface
         return instance;
         }
 
-    @Override
-    public ConfigLayerInterface readStream(InputStream inputStream, ConfigLocation location)
-            throws ConfigParseException
-        {
-        INIConfigLayer instance = new INIConfigLayer(settings, location, this, null);
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream)))
-            {
-            instance.load(reader);
-            }
-        catch (IOException ex)
-            {
-            throw readFailure(ex);
-            }
-        return instance;
-        }
-
-    /** the INI parser skips lines it cannot read; only I/O fails. */
+    /** I/O failure while reading; malformed lines are reported by {@link INIConfigLayer#load(BufferedReader)}. */
     private ConfigParseException readFailure(IOException ex)
         {
         return ConfigParseException.builder(getFormatID(), "could not read")
@@ -87,12 +74,12 @@ public class INIFileFormat implements ConfigFileFormatInterface
         }
 
     @Override
-    public ConfigLayerInterface createFile(Path fileWithPath, ConfigLocation location)
+    public ConfigLayerInterface createFile(Path fileWithPath, ConfigStorageLocation location)
         {
         try
             {
             Files.createFile(fileWithPath);
-            return new INIConfigLayer(settings, location, this, fileWithPath);
+            return new INIConfigLayer(settings, location.child(this, fileWithPath), this);
             }
         catch (IOException e)
             {
@@ -117,9 +104,9 @@ public class INIFileFormat implements ConfigFileFormatInterface
 
     public void writeINI(INIConfigLayer layer) throws ConfigCheckedException
         {
-        Path path = (Path) layer.getSource().getStorageInstanceHandle();
+        Path path = (Path) layer.getLocation().getHandle();
         Map<String, Map<String, String>> data = layer.getData();
-        try (BufferedWriter writer = new BufferedWriter(new FileWriter(path.toFile())))
+        try (BufferedWriter writer = Files.newBufferedWriter(path, StandardCharsets.UTF_8))
             {
             // Global header comments
             for (String comment : layer.getGlobalHeaderComments())
@@ -157,7 +144,7 @@ public class INIFileFormat implements ConfigFileFormatInterface
                             writer.newLine();
                             }
                         }
-                    writer.write(entry.getKey() + "=" + entry.getValue());
+                    writer.write(entry.getKey() + "=" + IniValues.format(entry.getValue() == null ? "" : entry.getValue()));
                     String inlineComment = layer.getKeyInlineComment("", entry.getKey());
                     if (inlineComment != null)
                         {
@@ -204,7 +191,7 @@ public class INIFileFormat implements ConfigFileFormatInterface
                             writer.newLine();
                             }
                         }
-                    writer.write(entry.getKey() + "=" + entry.getValue());
+                    writer.write(entry.getKey() + "=" + IniValues.format(entry.getValue() == null ? "" : entry.getValue()));
                     String inlineComment = layer.getKeyInlineComment(sectionName, entry.getKey());
                     if (inlineComment != null)
                         {

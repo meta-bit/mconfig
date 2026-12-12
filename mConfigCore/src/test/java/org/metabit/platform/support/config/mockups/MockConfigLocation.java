@@ -1,16 +1,17 @@
 package org.metabit.platform.support.config.mockups;
 
-import org.metabit.platform.support.config.ConfigLocation;
 import org.metabit.platform.support.config.ConfigScope;
-import org.metabit.platform.support.config.interfaces.ConfigStorageInterface;
+import org.metabit.platform.support.config.interfaces.ConfigFormatInterface;
+import org.metabit.platform.support.config.interfaces.ConfigStorageInstance;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
 
 import java.net.URI;
 import java.nio.file.Path;
 
 /**
- * Mock implementation of ConfigLocation for testing purposes.
+ * Mock implementation of ConfigStorageLocation for testing purposes.
  */
-public class MockConfigLocation implements ConfigLocation
+public class MockConfigLocation implements ConfigStorageLocation
     {
     private final ConfigScope scope;
     private final String description;
@@ -25,9 +26,12 @@ public class MockConfigLocation implements ConfigLocation
     @Override public URI getURI(String key, String optionalFragment) { return null; }
     @Override public ConfigScope getScope() { return scope; }
     @Override public boolean isWriteable() { return false; }
-    @Override public ConfigStorageInterface getStorage() { return null; }
-    @Override public Object getStorageInstanceHandle() { return null; }
-    @Override public ConfigLocation derive(Path file) { return null; }
+    @Override public ConfigStorageInstance getStorage() { return null; }
+    @Override public Object getHandle() { return null; }
+    @Override public ConfigFormatInterface getStorageFormat() { return null; }
+    @Override public ConfigStorageLocation getParent() { return null; }
+    @Override public ConfigStorageLocation child(ConfigFormatInterface format, Object handle) { return null; }
+    @Override public ConfigStorageLocation derive(Path file) { return null; }
     @Override public String toString() { return description; }
     }
 //___EOF___

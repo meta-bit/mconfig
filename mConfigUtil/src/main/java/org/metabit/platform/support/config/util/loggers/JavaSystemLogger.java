@@ -1,7 +1,7 @@
 package org.metabit.platform.support.config.util.loggers;
 
 
-import org.metabit.platform.support.config.impl.ConfigFactorySettings;
+import org.metabit.platform.support.config.interfaces.FactorySettings;
 import org.metabit.platform.support.config.interfaces.ConfigLoggingInterface;
 
 /**
@@ -23,7 +23,7 @@ public class JavaSystemLogger implements ConfigLoggingInterface
         { return 2; }
 
     @Override
-    public boolean init(final ConfigFactorySettings settings)
+    public boolean init(final FactorySettings settings)
         {
         logger = System.getLogger(""); //@IMPROVEMENT use input from settings
         return true;

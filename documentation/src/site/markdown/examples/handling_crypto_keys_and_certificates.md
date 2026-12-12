@@ -180,7 +180,7 @@ finally
 
 mConfig writes to OS-standard paths:
 - **USER**: `~/.config/<company>/<app>/crypto` (JSON/TOML/etc.)
-- **HOST**: `/etc/<app>/crypto` (Linux; admin req'd)
+- **HOST**: `/etc/opt/<company>/<app>/crypto` (Linux; admin req'd)
 
 Use `config.put(key, value, scope)`.
 

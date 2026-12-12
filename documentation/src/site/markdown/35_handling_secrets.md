@@ -39,8 +39,8 @@ raising an error, so the entry would silently not be protected.
 
 > **Warning:** `"FLAGS": ["SECRET"]` does **not** mark an entry as secret. The flag is stored but
 > never consulted; all secret handling reads the separate `SECRET` property. Use `"SECRET": true`.
-> Since 0.8.15, loading a schema that uses the flag without `"SECRET": true` logs a WARNING naming
-> the entry. See [Which markers are enforced today](23_configuration_schemas.md#which-markers-are-enforced-today).
+> Since 0.9.0, a schema that uses the flag without `"SECRET": true` is refused, naming the entry
+> (0.8.15 to 0.8.17 logged a WARNING). See [Which markers are enforced today](23_configuration_schemas.md#which-markers-are-enforced-today).
 
 Note the difference between a secret and merely sensitive data: `SECRET` is for cryptographic
 secrets and passwords, while `SENSITIVE` marks information that must not leak into view, such as
@@ -53,7 +53,7 @@ When an entry is marked as a secret:
 - `getSecret()` returns it as a `SecretValue`, a byte buffer you can wipe with `erase()`, instead of a `String`.
 - **Wiping**: when the configuration is closed, the in-memory, environment-variable, Vault, AWS
   and Kubernetes layers zero the buffers holding the secret. Layers read from files do not yet
-  (planned for 0.9.1). See [Memory wiping](26_secrets_concept.md#memory-wiping).
+  (planned for 0.9.5). See [Memory wiping](26_secrets_concept.md#memory-wiping).
 
 mConfig prevents accidental disclosure; it does not protect secrets from anyone who can read the
 memory of the process. See
@@ -68,6 +68,30 @@ mConfig limits how secrets are exposed inside the application; it does not make 
 
 Secrets stored in plain-text files are a legitimate setup: their protection is who may read the
 file. When mConfig writes to such a file (`put()`, `mconfig set`), the secrets in it stay intact.
+
+### Kubernetes: mount Secrets as volumes, not as environment variables
+
+The kubelet never updates an environment variable filled from a Secret (`env.valueFrom.secretKeyRef`, `envFrom`):
+a rotated Secret reaches the process only after a pod restart. Environment variables are also inherited by child
+processes and visible in `/proc/<pid>/environ` and crash reports. A mounted Secret volume is updated in place.
+So mount each Secret at its configuration's directory; mConfig reads it as `<secrets dir>/<config>/<key>`, one file
+per key, every entry secret (since 0.9.0; change detection for mounted Secrets from 0.9.1):
+
+```yaml
+volumeMounts:
+  - name: network-secrets
+    mountPath: /etc/secrets/network      # configuration "network"
+    readOnly: true
+volumes:
+  - name: network-secrets
+    secret:
+      secretName: demo-app-db            # key db.password -> getSecret("db.password")
+```
+
+Layout, nested keys, edge cases and the size limit: `mConfigSourceMountedSecrets` README. A mount is no harder to
+tamper with than an environment variable (whoever edits the pod spec can mount any Secret of the namespace); what
+improves is where the value comes from: the Secret object, often synced from Vault by an operator, not a literal in
+the pod spec.
 
 ## 3.5.4 Secrets in Exports and Tool Output
 
@@ -95,7 +119,7 @@ in practice:
   ```
 
 - **`ConfigUtil.copyPrefixedEntriesToJavaProperties()`** and
-  **`copySchemeDefinedEntriesToJavaProperties()`** copy secrets in plain text by design, for
+  **`copySchemaDefinedEntriesToJavaProperties()`** copy secrets in plain text by design, for
   in-process hand-over to legacy interfaces such as database drivers. Do not log, store or export
   the resulting `Properties`.
 
@@ -128,15 +152,41 @@ not.
 - They are **opt-in**: neither `mconfigbasic` nor `mconfigstandard` contains them. Add the
   dependency explicitly.
 - Vault and AWS Secrets Manager sources default to the `CLOUD` scope. Their source builders take
-  another scope (`VaultConfigSource.builder().withScope(...)`, then `addSource(...)`).
+  another scope (`VaultSource.configured().path(...).scope(...)`, then `addSource(...)`).
 - **POLICY**: a source the application registers at `POLICY` scope fails in productive mode unless
   `ALLOW_APPLICATION_POLICY_LOCATIONS` is set in code. See
   [POLICY locations registered by the application](25_config_features.md#policy-locations-registered-by-the-application).
 
-**2. Secrets providers.** Core defines the extension point `ConfigSecretsProviderInterface`;
-providers are found with `ServiceLoader` and activated with
-`ConfigFactoryBuilder.addSecretsProvider(id, config, scope)`. `mconfigsecrets` (part of
-`mconfigbasic`) places each active provider in the scope hierarchy at the requested scope. It is
-meant for backends that hand out individual secrets on request, such as a KMS or an HSM.
-**mConfig ships no provider**; the interface is for your own or third-party implementations. A provider should return a new `SecretValue` per request, so that `erase()` by the
-caller does not wipe its stored value.
+**2. Secrets providers.** Core defines the extension point `ConfigSecretsProvider`; its instances (one per
+connection, account or keyring) implement `ConfigSecretsInstance`. It is meant for backends that hand out individual
+secrets on request, such as an OS credential store, a KMS or an HSM. **mConfig ships no provider**; the interface is
+for your own or third-party implementations.
+- A module announces its provider in its descriptor (`.secretsProvider(id, category, supplier)`) and depends on
+  `mconfigsecrets` (part of `mconfigbasic`). `mConfigSecrets` presents each provider as a storage provider, so its
+  instances start, share, rank within a scope by category, report events and close with the factory like those of
+  any storage. Without `mConfigSecrets` on the class path a provider is refused with a WARNING and a
+  `SOURCE_UNAVAILABLE` event (detail code `SECRETS_ADAPTER_MISSING`).
+- An application adds an instance with
+  `builder.addSource(SourceSpec.of(scope, StorageInstanceSpec.builder("<providerID>").parameter(...).build(), null))`
+  (the handle is not used for secrets providers), or takes the default instances the provider offers. Credentials in
+  the spec are passed as `SecretValue`; the factory erases them at close.
+- A default instance is read at one scope, taken from the category the module declares: `SECRET_STORE_LOCAL` (an OS
+  credential store) at `USER`, `SECRET_STORE_SHARED` (a remote secret manager) at `CLOUD`. A provider may choose
+  another scope, per instance, by overriding `defaultScope(spec, category)`. For any other category a default
+  instance gets no location (WARNING) and is read only where the application adds it. Setting the scope in the
+  bootstrap configuration is planned for 0.9.3.
+- Lookups are per configuration name (`lookup(configName, key)`). "Absent" (null) and "unavailable" (an exception)
+  are different results; a failed lookup or listing is reported as `SOURCE_UNAVAILABLE` (detail code
+  `SECRETS_PROVIDER_UNAVAILABLE`), not treated as absent. Whether lower layers then supply the value is a policy;
+  failing closed is planned for 0.9.5.
+- Instances are read-only unless they say otherwise: writing to one that is not writeable gives `NOT_WRITEABLE`.
+  Locations name provider and instance (`keychain@login`, URI `mconfig-secrets:/<instance>/<key>`).
+- A provider should return a new `SecretValue` per request, so that `erase()` by the caller does not wipe its
+  stored value.
+- Planned for later 0.9.x: a `getKey()` handle and references to secrets.
+
+The earlier interface `ConfigSecretsProviderInterface`, `addSecretsProvider()`, `setSecretsProviderConfig()` and the
+settings `SECRETS_PROVIDER_ID`, `SECRETS_PROVIDER_CONFIG` and `ADDITIONAL_SECRETS_PROVIDERS` are removed in 0.9.0
+(see [Migrating to 0.9](48_migrating_to_0_9.md)). Vault and AWS Secrets Manager are storage modules, not secrets
+providers. Rule for module authors: whole configurations go into the storage SPI, single secrets on request into the
+secrets SPI.

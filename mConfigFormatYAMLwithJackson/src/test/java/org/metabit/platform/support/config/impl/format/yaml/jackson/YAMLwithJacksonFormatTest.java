@@ -2,15 +2,17 @@ package org.metabit.platform.support.config.impl.format.yaml.jackson;
 
 import org.junit.jupiter.api.Test;
 import org.metabit.platform.support.config.*;
-import org.metabit.platform.support.config.impl.ConfigFactorySettings;
-import org.metabit.platform.support.config.impl.ConfigLocationImpl;
 import org.metabit.platform.support.config.interfaces.ConfigLayerInterface;
-import org.metabit.platform.support.config.interfaces.ConfigStorageInterface;
-import org.metabit.platform.support.config.impl.logging.ConsoleLogging;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
+import org.metabit.platform.support.config.interfaces.ConfigStorageInstance;
+import org.metabit.platform.support.config.interfaces.FactorySettings;
+import org.metabit.platform.support.config.spi.ConfigLoggers;
+import org.metabit.platform.support.config.spi.ConfigStorageLocations;
 import org.mockito.Mockito;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -54,10 +56,7 @@ public class YAMLwithJacksonFormatTest
     public void testReadYAML() throws Exception
         {
         YAMLwithJacksonFormat format = new YAMLwithJacksonFormat();
-        ConfigFactorySettings settings = new ConfigFactorySettings();
-        ConsoleLogging logger = new ConsoleLogging("YAMLFormatTest");
-        logger.setLevel("DEBUG");
-        format.testComponent(settings, logger);
+        format.testComponent(FactorySettings.of(Map.of()), ConfigLoggers.console());
 
         String yaml = "foo: bar\n" +
                       "nested:\n" +
@@ -66,11 +65,11 @@ public class YAMLwithJacksonFormatTest
                       "bool: true";
         
         ByteArrayInputStream inputStream = new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8));
-        ConfigStorageInterface mockStorage = Mockito.mock(ConfigStorageInterface.class);
-        Mockito.when(mockStorage.getStorageName()).thenReturn("mock");
-        Mockito.when(mockStorage.getStorageID()).thenReturn("mock");
+        ConfigStorageInstance mockStorage = Mockito.mock(ConfigStorageInstance.class);
+        Mockito.when(mockStorage.getInstanceID()).thenReturn("mock");
+        Mockito.when(mockStorage.getProviderID()).thenReturn("mock");
 
-        ConfigLocation location = new ConfigLocationImpl(ConfigScope.SESSION, mockStorage, format, null);
+        ConfigStorageLocation location = ConfigStorageLocations.of(ConfigScope.SESSION, mockStorage, format, null);
         
         ConfigLayerInterface layer = format.readStream(inputStream, location);
         

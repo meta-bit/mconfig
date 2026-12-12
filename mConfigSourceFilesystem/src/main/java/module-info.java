@@ -1,12 +1,14 @@
-import org.metabit.platform.support.config.impl.source.filesystem.FileConfigStorage;
+import org.metabit.platform.support.config.impl.source.filesystem.FilesystemModule;
 
-module metabit.mconfig.modules.filesystem
+module metabit.mconfig.source.filesystem
     {
     requires transitive metabit.mconfig.core;
     requires java.logging;
 
-    uses org.metabit.platform.support.config.interfaces.ConfigLoggingInterface;
+    // internal, used by mConfigSourceMountedSecrets (MountedDirectoryStorage extends FileConfigStorage; MLIB-169, MLIB-180).
+    // Exported to everyone, not qualified: qualified exports fail in mixed setups (MLIB-93).
+    exports org.metabit.platform.support.config.impl.source.filesystem;
+    exports org.metabit.platform.support.config.source.filesystem;
 
-    provides org.metabit.platform.support.config.interfaces.ConfigStorageInterface with FileConfigStorage;
-    provides org.metabit.platform.support.config.schema.provider.ConfigSchemaProvider with org.metabit.platform.support.config.impl.source.filesystem.FilesystemConfigSchemaProvider;
+    provides org.metabit.platform.support.config.interfaces.ConfigModuleInterface with FilesystemModule;
     }

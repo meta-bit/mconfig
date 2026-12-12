@@ -1,113 +1,106 @@
 package org.metabit.platform.support.config.impl;
 
 import org.metabit.platform.support.config.ConfigException;
-import org.metabit.platform.support.config.ConfigLocation;
 import org.metabit.platform.support.config.ConfigScope;
-import org.metabit.platform.support.config.ConfigSource;
 import org.metabit.platform.support.config.interfaces.ConfigFormatInterface;
-import org.metabit.platform.support.config.interfaces.ConfigLayerInterface;
-import org.metabit.platform.support.config.interfaces.ConfigStorageInterface;
+import org.metabit.platform.support.config.spi.UriFragments;
+import org.metabit.platform.support.config.interfaces.ConfigStorageInstance;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
 
 import java.net.URI;
 import java.nio.file.Path;
 import java.util.Objects;
 
 /**
- * this implements both ConfigLocation and ConfigSource;
- * with ConfigSource being the "private" side of the interface.
- * Since we cannot declare parts of an interface public and another part protected,
- * we use this more complicated approach instead.
+ * Immutable implementation of {@link ConfigStorageLocation}, and so of the public
+ * {@link org.metabit.platform.support.config.ConfigLocation}.
+ * <p>
+ * Equality: same storage and equal handle; scope, format and parent are not part of it. An instance compares equal
+ * only to another {@code ConfigLocationImpl}.
  *
- * 
  * @version $Id: $Id
  */
-public class ConfigLocationImpl implements ConfigLocation, ConfigSource
+public final class ConfigLocationImpl implements ConfigStorageLocation
 {
-    private ConfigScope            scope;
-    private ConfigStorageInterface storage;
-    private Object                 storageInstanceHandle;
-    private StorageInstanceType    storageInstanceType;
-    private ConfigFormatInterface  storageFormat; //@CHECK usefulness
-    private ConfigLayerInterface   layer;
-    private final boolean          isWriteable;
+    private final ConfigScope            scope;
+    private final ConfigStorageInstance  storage;
+    private final Object                 handle;
+    private final StorageInstanceType    handleType;
+    private final ConfigFormatInterface  storageFormat;
+    private final ConfigStorageLocation  parent;
+    private final boolean                isWriteable;
 
-    enum StorageInstanceType { FILE, URI, OTHER };
+    enum StorageInstanceType { FILE, URI, OTHER }
 
     /**
-     * constructor setting all elements
+     * Constructor for a search location (no parent).
      *
      * @param scope               scope this location is located in
      * @param storageThisIsFrom   storage this location is in/from.
      * @param formatUsedInStorage the format used in the storage. optional - may be null.
-     * @param handleUsedByStorage handle used by the storage internally,  optional - may be null.
+     * @param handleUsedByStorage handle used by the storage internally, optional - may be null.
      * @throws ConfigException if scope or storage is null
      */
-    public ConfigLocationImpl(ConfigScope scope, ConfigStorageInterface storageThisIsFrom, ConfigFormatInterface formatUsedInStorage, Object handleUsedByStorage)
+    public ConfigLocationImpl(ConfigScope scope, ConfigStorageInstance storageThisIsFrom, ConfigFormatInterface formatUsedInStorage, Object handleUsedByStorage)
         {
         if ((scope == null)||(storageThisIsFrom == null)) throw new ConfigException(ConfigException.ConfigExceptionReason.ARGUMENT_INVALID);
         this.scope = scope;
         this.storage = storageThisIsFrom;
-        setStorageInstance(handleUsedByStorage);
-        this.isWriteable = storage.isGenerallyWriteable();
+        this.handle = handleUsedByStorage;
+        this.handleType = typeOf(handleUsedByStorage);
         this.storageFormat = formatUsedInStorage;
-        this.layer = null;
+        this.parent = null;
+        this.isWriteable = storage.isGenerallyWriteable();
         }
 
     /**
-     * <p>Constructor for ConfigLocationImpl.</p>
+     * Constructor for a location below a parent (a layer location found through a search location).
+     * Storage, scope and writeability are taken from the parent.
      *
-     * @param location a {@link org.metabit.platform.support.config.ConfigLocation} object
-     * @param layer a {@link org.metabit.platform.support.config.interfaces.ConfigLayerInterface} object
-     * @param format a {@link org.metabit.platform.support.config.interfaces.ConfigFormatInterface} object
-     * @param storageInstanceHandle a {@link java.lang.Object} object
+     * @param parent the location this one was found through; not null.
+     * @param format the format used at the new location; may be null.
+     * @param handle the storage-specific handle of the new location; may be null.
+     * @throws ConfigException if parent is null
      */
-    public ConfigLocationImpl(final ConfigLocation location, ConfigLayerInterface layer, ConfigFormatInterface format, Object storageInstanceHandle)
+    public ConfigLocationImpl(final ConfigStorageLocation parent, ConfigFormatInterface format, Object handle)
         {
-        this.scope = location.getScope();
-        this.storage = location.getStorage();
-        setStorageInstance(storageInstanceHandle);
+        if (parent == null) throw new ConfigException(ConfigException.ConfigExceptionReason.ARGUMENT_INVALID);
+        this.scope = parent.getScope();
+        this.storage = parent.getStorage();
+        this.handle = handle;
+        this.handleType = typeOf(handle);
         this.storageFormat = format;
-        this.layer = layer;
-        this.isWriteable = location.isWriteable();
+        this.parent = parent;
+        this.isWriteable = parent.isWriteable();
         }
 
-
-    private void setStorageInstance(Object handleUsedByStorage)
+    private static StorageInstanceType typeOf(Object handle)
         {
-        this.storageInstanceHandle = handleUsedByStorage;
-        if (storageInstanceHandle == null)
-            { storageInstanceType = StorageInstanceType.OTHER;}
-        else
-            {
-            if      (storageInstanceHandle instanceof URI)   storageInstanceType = StorageInstanceType.URI;
-//            else if (storageInstanceHandle instanceof File)  storageInstanceType = StorageInstanceType.FILE;
-            else if (storageInstanceHandle instanceof Path)  storageInstanceType = StorageInstanceType.FILE;
-            else                                             storageInstanceType = StorageInstanceType.OTHER;
-            }
-        return;
+        if (handle instanceof URI)  return StorageInstanceType.URI;
+        if (handle instanceof Path) return StorageInstanceType.FILE;
+        return StorageInstanceType.OTHER;
         }
 
+    /** {@inheritDoc} */
+    @Override
+    public ConfigStorageLocation child(ConfigFormatInterface format, Object handle)
+        { return new ConfigLocationImpl(this, format, handle); }
 
-    public ConfigLocation derive(final Path file)
-        {
-        return new ConfigLocationImpl(this.scope, this.storage, this.storageFormat, file);
-        }
+    /** {@inheritDoc} */
+    @Override
+    public ConfigStorageLocation derive(final Path file)
+        { return new ConfigLocationImpl(this, this.storageFormat, file); }
 
     /** {@inheritDoc} */
     @Override
     public String toLocationString()
         {
         StringBuilder stringBuilder = new StringBuilder();
-        stringBuilder.append("config:[").append(scope.toString()).append("]:").append(storage.getStorageName()).append(":");
-        if (storageInstanceHandle != null)
+        stringBuilder.append("config:[").append(scope.toString()).append("]:").append(storageName()).append(":");
+        if (handle != null)
             {
-            String handleStr = storageInstanceHandle.toString();
-            // If it's the storage itself, and toString() is the default Object.toString(), we might want to skip it
-            // but we added toString() to our storages.
-            
-            boolean isStorageItself = (storageInstanceHandle == storage);
-            
-            switch (storageInstanceType)
+            String handleStr = handle.toString();
+            switch (handleType)
                 {
                 case FILE:
                 case URI:
@@ -119,11 +112,11 @@ public class ConfigLocationImpl implements ConfigLocation, ConfigSource
                     stringBuilder.append(handleStr);
                     break;
                 case OTHER:
-                    if (isStorageItself)
+                    if (handle == storage)
                         {
                         stringBuilder.append("/").append(handleStr);
                         }
-                    else if (storageInstanceHandle instanceof String)
+                    else if (handle instanceof String)
                         {
                         // prevent unintentional double slashes at start
                         if (!handleStr.startsWith("/") && !handleStr.startsWith("\\"))
@@ -134,7 +127,7 @@ public class ConfigLocationImpl implements ConfigLocation, ConfigSource
                         }
                     else
                         {
-                        stringBuilder.append("/").append(storageInstanceHandle.getClass().getSimpleName());
+                        stringBuilder.append("/").append(handle.getClass().getSimpleName());
                         }
                     break;
                 default:
@@ -155,27 +148,25 @@ public class ConfigLocationImpl implements ConfigLocation, ConfigSource
         return toLocationString();
         }
 
-
     /**
      * {@inheritDoc}
      * <p>
      * get the URI for a given key in this location.
      *
      * @param key              the key to get the URI for
-     * @param optionalFragment an optional fragment to append to the URI. null for empty.
-     *
+     * @param optionalFragment an optional fragment, unencoded; null or empty for none. File and URI handles
+     *                         carry it as the URI fragment, encoded per RFC 3986 (since 0.9.0); other handles pass
+     *                         it to their storage.
      */
     @Override
     public URI getURI(String key, String optionalFragment)
         {
-        if (storageInstanceHandle == null)
-            { return storage.getURIforConfigLocation(this, key, optionalFragment); }
-        switch (storageInstanceType)
+        switch (handleType)
             {
             case FILE:
-                return ((Path) storageInstanceHandle).toUri();
+                return withFragment(((Path) handle).toUri(), optionalFragment);
             case URI:
-                return ((URI) storageInstanceHandle);
+                return withFragment((URI) handle, optionalFragment);
             case OTHER:
                 return storage.getURIforConfigLocation(this, key, optionalFragment);
             default:
@@ -183,97 +174,65 @@ public class ConfigLocationImpl implements ConfigLocation, ConfigSource
             }
         }
 
+    /** the URI with the given fragment instead of any it had; unchanged for a null or empty fragment. */
+    private static URI withFragment(final URI base, final String fragment)
+        {
+        if (fragment == null || fragment.isEmpty())
+            { return base; }
+        String raw = base.toString();
+        int hash = raw.indexOf('#');
+        if (hash >= 0)
+            { raw = raw.substring(0, hash); }
+        return URI.create(raw+"#"+UriFragments.encode(fragment));
+        }
 
+    /**
+     * Same storage and equal handle; scope, format and parent are ignored.
+     * Only another {@code ConfigLocationImpl} can be equal.
+     */
     @Override
     public boolean equals(Object o)
         {
         if (this == o) return true;
-        if (!(o instanceof ConfigLocation)) return false;
-        ConfigLocation that = (ConfigLocation) o;
-        // Compare storage and handle. Scope might be different if derived but it should be the same for equality in notifier.
-        return Objects.equals(getStorage(), that.getStorage()) &&
-                Objects.equals(getStorageInstanceHandle(), that.getStorageInstanceHandle());
+        if (!(o instanceof ConfigLocationImpl)) return false;
+        ConfigLocationImpl that = (ConfigLocationImpl) o;
+        return Objects.equals(storage, that.storage) && Objects.equals(handle, that.handle);
         }
 
     @Override
     public int hashCode()
         {
-        return Objects.hash(getStorage(), getStorageInstanceHandle());
+        return Objects.hash(storage, handle);
         }
 
     /** {@inheritDoc} */
     @Override
     public ConfigScope getScope() { return scope; }
 
-    /**
-     * <p>Setter for the field <code>scope</code>.</p>
-     *
-     * @param scope a {@link org.metabit.platform.support.config.ConfigScope} object
-     */
-    public void setScope(ConfigScope scope)
+    /** {@inheritDoc} */
+    @Override
+    public ConfigStorageInstance getStorage() { return storage; }
+
+    /** the instance's name in the location string */
+    private String storageName()
         {
-        this.scope = scope;
+        return storage.getInstanceID();
         }
 
-    /**
-     * <p>Getter for the field <code>storage</code>.</p>
-     *
-     * @return a {@link org.metabit.platform.support.config.interfaces.ConfigStorageInterface} object
-     */
-    public ConfigStorageInterface getStorage() { return storage; }
+    /** {@inheritDoc} */
+    @Override
+    public Object getHandle() { return handle; }
 
     /** {@inheritDoc} */
     @Override
-    public Object getStorageInstanceHandle() { return storageInstanceHandle; }
+    public ConfigFormatInterface getStorageFormat() { return storageFormat; }
 
     /** {@inheritDoc} */
     @Override
-    public ConfigFormatInterface getStorageFormat() { return this.storageFormat; }
-
-    /**
-     * {@inheritDoc}
-     *
-     * get the precise layer instance this entry is stored in.
-     */
-    @Override
-    public ConfigLayerInterface getLayer() { return layer; }
+    public ConfigStorageLocation getParent() { return parent; }
 
     /** {@inheritDoc} */
     @Override
-    public boolean hasChangedSincePreviousCheck()
-        { return storage.hasChangedSincePreviousCheck(storageInstanceHandle); }
-
-    /**
-     * <p>isWriteable.</p>
-     *
-     * @return a boolean
-     */
-    public boolean isWriteable()         { return isWriteable; }
-
-    // -----
-
-    /**
-     * <p>Setter for the field <code>layer</code>.</p>
-     *
-     * @param layer a {@link org.metabit.platform.support.config.interfaces.ConfigLayerInterface} object
-     */
-    public void setLayer(final ConfigLayerInterface layer) { this.layer = layer; }
-
-    /**
-     * <p>Setter for the field <code>storage</code>.</p>
-     *
-     * @param storage a {@link org.metabit.platform.support.config.interfaces.ConfigStorageInterface} object
-     */
-    public void setStorage(ConfigStorageInterface storage) { this.storage = storage; }
-
-    /**
-     * <p>Setter for the field <code>storageFormat</code>.</p>
-     *
-     * @param storageFormat a {@link org.metabit.platform.support.config.interfaces.ConfigFormatInterface} object
-     */
-    public void setStorageFormat(ConfigFormatInterface storageFormat)
-        { this.storageFormat = storageFormat; }
-
+    public boolean isWriteable() { return isWriteable; }
 }
 //___EOF___
-

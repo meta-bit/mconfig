@@ -6,6 +6,7 @@ import org.metabit.platform.support.config.ConfigFeature;
 import org.metabit.platform.support.config.ConfigScope;
 import org.metabit.platform.support.config.interfaces.ConfigLayerInterface;
 import org.metabit.platform.support.config.interfaces.ConfigLoggingInterface;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
 
 import java.util.*;
 import java.util.concurrent.Executors;
@@ -146,7 +147,8 @@ public class SourceChangeChecker implements Runnable
                 continue; // skip scopes outside of… scope.
                 }
             
-            if (configLayer.getSource().hasChangedSincePreviousCheck())
+            ConfigStorageLocation layerLocation = configLayer.getLocation();
+            if (layerLocation.getStorage().hasChangedSincePreviousCheck(layerLocation.getHandle()))
                 {
                 logger.info("CHANGE detected in config layer " + configLayer);
                 
@@ -169,14 +171,14 @@ public class SourceChangeChecker implements Runnable
                     // trigger notification for the location if any entry changed
                     if (entryChanged)
                         {
-                        changeNotifier.sendNotificationsAboutChangeInConfigLocation(configLayer.getSource());
+                        changeNotifier.sendNotificationsAboutChangeInConfigLocation(configLayer.getLocation());
                         }
                     }
                 else
                     {
                     // source says it changed, but we can't check entries (non-iterable)
                     // trigger notification for the whole location
-                    changeNotifier.sendNotificationsAboutChangeInConfigLocation(configLayer.getSource());
+                    changeNotifier.sendNotificationsAboutChangeInConfigLocation(configLayer.getLocation());
                     }
                 }
             }

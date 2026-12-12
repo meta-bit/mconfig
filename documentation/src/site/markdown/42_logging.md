@@ -121,7 +121,7 @@ Limits:
   versions, are the backend's responsibility. Use a current backend version.
 
 For library and module developers: build messages with
-`org.metabit.platform.support.config.impl.logging.LogSafe.text(value)` for every outside value, and
+`org.metabit.platform.support.config.spi.LogSafe.text(value)` for every outside value, and
 never put outside text into the format string of the format variants of `ConfigLoggingInterface`;
 pass it as an argument.
 

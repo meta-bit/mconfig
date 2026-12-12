@@ -1,18 +1,22 @@
 package org.metabit.platform.support.config.impl;
 
 import org.metabit.platform.support.config.ConfigFactory;
+import org.metabit.platform.support.config.ConfigLocation;
 import org.metabit.platform.support.config.impl.logging.NullLogging;
+import org.metabit.platform.support.config.interfaces.ConfigFactoryContext;
 import org.metabit.platform.support.config.interfaces.ConfigFormatInterface;
 import org.metabit.platform.support.config.interfaces.ConfigLoggingInterface;
-import org.metabit.platform.support.config.interfaces.ConfigSecretsProviderInterface;
-import org.metabit.platform.support.config.interfaces.ConfigStorageInterface;
+import org.metabit.platform.support.config.interfaces.ConfigModuleDescriptor;
+import org.metabit.platform.support.config.interfaces.ConfigStorageProvider;
+import org.metabit.platform.support.config.schema.provider.ConfigSchemaProvider;
 import org.metabit.platform.support.config.schema.repository.ConfigSchemaRepository;
 import org.metabit.platform.support.config.schema.repository.DefaultConfigSchemaRepository;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * internal implementation class. Encapsulation of the context  data for a
@@ -20,19 +24,22 @@ import java.util.Set;
  *
  * @version $Id: $Id
  */
-public class ConfigFactoryInstanceContext
+public class ConfigFactoryInstanceContext implements ConfigFactoryContext
 {
     private final ConfigFactorySettings                       settings;
     private       ConfigLoggingInterface                      logger;
-    private       Map<String, ConfigStorageInterface>         configStorages;
-    private       Set<ConfigStorageInterface>                 addedSourceStorages = Collections.emptySet();
+    private       Map<String, ConfigStorageProvider>          storageProviders = Collections.emptyMap();
+    private       StorageInstances                            storageInstances; // null: not set by a builder
     private       Map<String, ConfigFormatInterface>          configFormats;
-    private       Map<String, ConfigSecretsProviderInterface> configSecretsProviders;
     private final ConfigSearchList                            searchList;
     private       ClassLoader                                 classLoader;
     private       SourceChangeNotifier                        sourceChangeNotifier;
     private final ConfigSchemaRepository                      schemeRepository = new DefaultConfigSchemaRepository();
     private       ConfigFactory                               factory;
+    private       List<ConfigSchemaProvider>                  schemaProviders;  // null: not set by a builder
+    private final ModuleReportRecorder                        reportRecorder = new ModuleReportRecorder();
+    private       StorageOrder                                storageOrder;     // null: not set by a builder
+    private       ModuleBootstrapSchemas                      bootstrapSchemas = new ModuleBootstrapSchemas(null);
 
     /**
      * constructor.
@@ -45,9 +52,7 @@ public class ConfigFactoryInstanceContext
         this.searchList = new ConfigSearchList();
         // safety inits
         this.logger = NullLogging.getSingletonInstance();
-        this.configStorages = new HashMap<>();
         this.configFormats = new HashMap<>();
-        this.configSecretsProviders = new HashMap<>();
         this.classLoader = this.getClass().getClassLoader();
         }
 
@@ -92,39 +97,33 @@ public class ConfigFactoryInstanceContext
         }
 
     /**
-     * <p>Getter for the field <code>configStorages</code>.</p>
+     * the storage providers accepted for this factory (tested), by storage ID.
      *
-     * @return a {@link java.util.Map} object
+     * @return the providers; never null, unmodifiable
      */
-    public Map<String, ConfigStorageInterface> getConfigStorages()
+    public Map<String, ConfigStorageProvider> getStorageProviders()
         {
-        return configStorages;
+        return storageProviders;
+        }
+
+    void setStorageProviders(Map<String, ConfigStorageProvider> storageProviders)
+        {
+        this.storageProviders = (storageProviders == null) ? Collections.emptyMap() : Collections.unmodifiableMap(storageProviders);
         }
 
     /**
-     * <p>Setter for the field <code>configStorages</code>.</p>
+     * the factory's storage instances, which it initialises and closes.
      *
-     * @param configStorages a {@link java.util.Map} object
+     * @return the instances; null for a context not made by the builder (the factory then starts without storages)
      */
-    public void setConfigStorages(Map<String, ConfigStorageInterface> configStorages)
+    StorageInstances getStorageInstances()
         {
-        this.configStorages = configStorages;
+        return storageInstances;
         }
 
-    /**
-     * storage instances which came with sources added by the application, and were initialized by the factory.
-     * They are not part of {@link #getConfigStorages()}, but have to be closed with the factory.
-     *
-     * @return the storages; never null
-     */
-    public Set<ConfigStorageInterface> getAddedSourceStorages()
+    void setStorageInstances(StorageInstances storageInstances)
         {
-        return addedSourceStorages;
-        }
-
-    public void setAddedSourceStorages(Set<ConfigStorageInterface> addedSourceStorages)
-        {
-        this.addedSourceStorages = (addedSourceStorages == null) ? Collections.emptySet() : addedSourceStorages;
+        this.storageInstances = storageInstances;
         }
 
     /**
@@ -152,26 +151,6 @@ public class ConfigFactoryInstanceContext
     public void setConfigFormats(Map<String, ConfigFormatInterface> configFormats)
         {
         this.configFormats = configFormats;
-        }
-
-    /**
-     * <p>Getter for the field <code>configSecretsProviders</code>.</p>
-     *
-     * @return a {@link java.util.Map} object
-     */
-    public Map<String, ConfigSecretsProviderInterface> getConfigSecretsProviders()
-        {
-        return configSecretsProviders;
-        }
-
-    /**
-     * <p>Setter for the field <code>configSecretsProviders</code>.</p>
-     *
-     * @param configSecretsProviders a {@link java.util.Map} object
-     */
-    public void setConfigSecretsProviders(Map<String, ConfigSecretsProviderInterface> configSecretsProviders)
-        {
-        this.configSecretsProviders = configSecretsProviders;
         }
 
     /**
@@ -214,6 +193,23 @@ public class ConfigFactoryInstanceContext
         this.sourceChangeNotifier = sourceChangeNotifier;
         }
 
+    /** {@inheritDoc} */
+    @Override
+    public org.metabit.platform.support.config.ConfigEventList getEvents()
+        {
+        ConfigFactory f = factory;
+        return (f == null) ? null : f.getEvents();
+        }
+
+    /** {@inheritDoc} Does nothing before the factory has set up its change notifier. */
+    @Override
+    public void notifyLocationChanged(ConfigLocation changedLocation)
+        {
+        SourceChangeNotifier notifier = sourceChangeNotifier;
+        if (notifier != null)
+            { notifier.sendNotificationsAboutChangeInConfigLocation(changedLocation); }
+        }
+
     /**
      * get the scheme repository.
      *
@@ -224,6 +220,41 @@ public class ConfigFactoryInstanceContext
         return schemeRepository;
         }
 
-// formats
+    /**
+     * @return the schema providers the modules contribute; if no builder set them (contexts made by hand in tests),
+     * those the class loader's modules contribute, without module selection
+     */
+    public List<ConfigSchemaProvider> getSchemaProviders()
+        {
+        if (schemaProviders == null)
+            { return ModuleContributions.createAll(ConfigModuleDescriptor.ContributionKind.SCHEMA_PROVIDER, ConfigSchemaProvider.class, classLoader); }
+        return schemaProviders;
+        }
+
+    /** @param schemaProviders the schema providers to use, as created by the builder */
+    public void setSchemaProviders(List<ConfigSchemaProvider> schemaProviders)
+        {
+        this.schemaProviders = Collections.unmodifiableList(new ArrayList<>(schemaProviders));
+        }
+
+    /** @return the schemas of the modules' bootstrap configurations; empty unless set by a builder */
+    ModuleBootstrapSchemas getBootstrapSchemas()
+        {
+        return bootstrapSchemas;
+        }
+
+    void setBootstrapSchemas(ModuleBootstrapSchemas bootstrapSchemas)
+        {
+        this.bootstrapSchemas = (bootstrapSchemas != null) ? bootstrapSchemas : new ModuleBootstrapSchemas(null);
+        }
+
+    /** @return what the builder and the factory decided, for {@code ConfigFactoryDiagnostics} */
+    ModuleReportRecorder getReportRecorder() { return reportRecorder; }
+
+    /** @return the rank of storages within a scope; null if no builder set it */
+    public StorageOrder getStorageOrder() { return storageOrder; }
+
+    /** @param storageOrder the rank of storages within a scope, as derived by the builder */
+    void setStorageOrder(StorageOrder storageOrder) { this.storageOrder = storageOrder; }
 }
 //___EOF___

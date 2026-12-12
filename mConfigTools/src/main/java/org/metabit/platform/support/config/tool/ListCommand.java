@@ -1,7 +1,12 @@
 package org.metabit.platform.support.config.tool;
 
 import org.metabit.platform.support.config.ConfigDiscoveryInfo;
+import org.metabit.platform.support.config.ConfigEvent;
+import org.metabit.platform.support.config.ConfigEventList;
 import org.metabit.platform.support.config.ConfigFactory;
+import org.metabit.platform.support.config.ConfigFactoryBuilder;
+import org.metabit.platform.support.config.ConfigFeature;
+import org.metabit.platform.support.config.ConfigLocation;
 import org.metabit.platform.support.config.ConfigScope;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
@@ -33,7 +38,10 @@ public class ListCommand implements Callable<Integer>
         try
             {
             ctx.validate(false, false);
-            try (ConfigFactory configFactory = ctx.createBuilder().build())
+            // FAILURES_ONLY, the default, would drop the warnings about unreadable search paths
+            ConfigFactoryBuilder builder = ctx.createBuilder()
+                    .setFeature(ConfigFeature.EVENTS_DETAIL_LEVEL, "NORMAL");
+            try (ConfigFactory configFactory = builder.build())
                 {
                 Set<ConfigDiscoveryInfo> configs = configFactory.listAvailableConfigurations();
                 // Filter out internal/tooling-only version pseudo-configs that leak via PRODUCT/JAR defaults
@@ -48,6 +56,10 @@ public class ListCommand implements Callable<Integer>
                     for (ConfigDiscoveryInfo info : configs)
                         {
                         System.out.printf("%-20s %-15s %s%n", info.getConfigName(), info.getScope(), info.getUri());
+                        }
+                    if (configs.isEmpty())
+                        {
+                        System.out.println("(none found)");
                         }
                     }
                 else if (ctx.format == Main.OutputFormat.CSV)
@@ -97,6 +109,10 @@ public class ListCommand implements Callable<Integer>
                     {
                     OutputFormatter.reportEvents(configFactory.getEvents(), ctx.format);
                     }
+                else
+                    {
+                    reportUnreadableSearchPaths(configFactory.getEvents());
+                    }
                 }
             }
         catch (Exception e)
@@ -105,5 +121,23 @@ public class ListCommand implements Callable<Integer>
             return 1;
             }
         return 0;
+        }
+
+    /**
+     * an unreadable search path makes the list incomplete; say so instead of showing a silently shorter list.
+     * Goes to stderr, so machine-readable output on stdout stays intact.
+     *
+     * @param events the events of the factory
+     */
+    static void reportUnreadableSearchPaths(ConfigEventList events)
+        {
+        if (events == null) return;
+        for (ConfigEvent event : events)
+            {
+            if (event.getKind() != ConfigEvent.Kind.SKIPPED_PERMISSION_DENIED) continue;
+            ConfigLocation location = event.getLocation();
+            String where = (location != null) ? location.toLocationString() : "(unknown location)";
+            System.err.println("Warning: "+event.getMessage()+": "+where);
+            }
         }
 }

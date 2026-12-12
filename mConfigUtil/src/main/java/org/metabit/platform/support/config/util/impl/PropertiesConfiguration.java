@@ -1,11 +1,12 @@
 package org.metabit.platform.support.config.util.impl;
 
 import org.metabit.platform.support.config.*;
-import org.metabit.platform.support.config.impl.entry.BasicSecretValue;
-import org.metabit.platform.support.config.impl.entry.ConfigEntryMetadata;
-import org.metabit.platform.support.config.impl.entry.GenericConfigEntryLeaf;
-import org.metabit.platform.support.config.impl.logging.LogSafe;
+import org.metabit.platform.support.config.spi.BasicSecretValue;
+import org.metabit.platform.support.config.spi.ConfigEntryMetadata;
+import org.metabit.platform.support.config.spi.GenericConfigEntryLeaf;
+import org.metabit.platform.support.config.spi.LogSafe;
 import org.metabit.platform.support.config.interfaces.ConfigEntrySpecification;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
 import org.metabit.platform.support.config.interfaces.SecretType;
 import org.metabit.platform.support.config.interfaces.SecretValue;
 import org.metabit.platform.support.config.schema.ConfigSchema;
@@ -75,7 +76,7 @@ public class PropertiesConfiguration extends ReadOnlyConfigurationView
         String value = props.getProperty(key);
         if (value == null)
             { return null; }
-        ConfigEntry entry = new GenericConfigEntryLeaf(key, value, type, new ConfigEntryMetadata((ConfigSource) null));
+        ConfigEntry entry = new GenericConfigEntryLeaf(key, value, type, new ConfigEntryMetadata((ConfigStorageLocation) null));
         try
             {
             return conversion.convert(entry);
@@ -193,7 +194,7 @@ public class PropertiesConfiguration extends ReadOnlyConfigurationView
         String key = fullKey.trim();
         String value = props.getProperty(key);
         if (value == null) return null;
-        ConfigEntryMetadata dummy = new ConfigEntryMetadata((ConfigSource) null);
+        ConfigEntryMetadata dummy = new ConfigEntryMetadata((ConfigStorageLocation) null);
         return new GenericConfigEntryLeaf(key, value, ConfigEntryType.STRING, dummy);
         }
 

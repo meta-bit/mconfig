@@ -1,12 +1,18 @@
 package org.metabit.platform.support.config.impl;
 
+import org.metabit.platform.support.config.spi.ConfigEventBuilder;
 import org.metabit.platform.support.config.*;
-import org.metabit.platform.support.config.impl.entry.ConfigEntryFactory;
+import org.metabit.platform.support.config.spi.ConfigEntryFactory;
+import org.metabit.platform.support.config.spi.EventRecorder;
 import org.metabit.platform.support.config.impl.entry.SpecifiedConfigEntryWrapper;
 import org.metabit.platform.support.config.interfaces.ConfigEntrySpecification;
 import org.metabit.platform.support.config.interfaces.ConfigLayerInterface;
-import org.metabit.platform.support.config.impl.entry.BasicSecretValue;
-import org.metabit.platform.support.config.impl.entry.SecretConfigEntry;
+import org.metabit.platform.support.config.spi.BasicSecretValue;
+import org.metabit.platform.support.config.spi.SecretConfigEntry;
+import org.metabit.platform.support.config.spi.SecretRedaction;
+import org.metabit.platform.support.config.spi.LogSafe;
+import org.metabit.platform.support.config.schema.InvalidValueHandling;
+import org.metabit.platform.support.config.schema.ValidationResult;
 import org.metabit.platform.support.config.interfaces.*;
 import org.metabit.platform.support.config.schema.ConfigSchema;
 import org.metabit.platform.support.config.schema.NullConfigEntrySpecification;
@@ -27,21 +33,27 @@ import java.util.stream.Collectors;
  */
 public class LayeredConfiguration extends AbstractConfiguration implements LayeredConfigurationInterface
 {
-    final String                         configName; // the name this goes by
-    ConfigSchema configSchema; // the scheme the contents are to be validated by
-    final List<ConfigLayerInterface>     configs; // the actual config data. sorted list, sort on insertion.
-    final SourceChangeNotifier           changeNotifier;
-    final SourceChangeChecker            changeChecker;
-    final         ConfigFactory          configFactory; // parent, producing this
-    final         boolean                bootstrapLookup; // untracked snapshot for a module's bootstrap, see getRestrictedConfig()
-    final         ConfigLoggingInterface logger; // logging
-    private final                        ConfigFactoryInstanceContext ctx;
-    private final DefaultLayer           defaultLayer; // permanent default
-    private final                        ConfigEventList events;
-    private final                        boolean descriptionOnCreateFlag;
-    private final                        boolean lenientBooleanFlag; // ConfigFeature.LENIENT_BOOLEAN_CONVERSION
-    private       boolean                closed = false;
-    private final Consumer<ConfigLocation> internalUpdateListener;
+    final String                                configName; // the name this goes by
+    ConfigSchema                                configSchema; // the schema the contents of this configuration are to be validated by
+    final List<ConfigLayerInterface>            configs; // the actual config data. sorted list, sort on insertion.
+    final SourceChangeNotifier                  changeNotifier;
+    final SourceChangeChecker                   changeChecker;
+    final         ConfigFactoryInternal         configFactory; // parent, producing this
+    final         boolean                       bootstrapLookup; // untracked snapshot for a module's bootstrap, see getRestrictedConfig()
+    final         ConfigLoggingInterface        logger; // logging
+    private final ConfigFactoryInstanceContext  ctx;
+    private final DefaultLayer                  defaultLayer; // permanent default
+    private final ConfigEventList               events;
+    private final boolean                       descriptionOnCreateFlag;
+    private final boolean                       lenientBooleanFlag; // ConfigFeature.LENIENT_BOOLEAN_CONVERSION
+    private final boolean                       exceptionOnInvalidFlag; // ConfigFeature.EXCEPTION_ON_INVALID_ENTRY
+    private       boolean                       closed = false;
+    private final Consumer<ConfigLocation>      internalUpdateListener;
+    // rejected values already reported, per location: one report per (location, key) until that location changes (MLIB-172 D1).
+    // A HashMap, because a layer's location may be null; guarded by itself.
+    private final Map<ConfigLocation, Set<String>> reportedRejections = new HashMap<>();
+    private final Consumer<ConfigLocation>      rejectionResetListener = this::forgetReportedRejections;
+    private static final int MAX_REPORTED_VALUE_LENGTH = 200;
 
     /**
      * <p>Constructor for LayeredConfiguration.</p>
@@ -49,10 +61,10 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
      * @param sanitizedConfigName a {@link java.lang.String} object
      * @param configSchema a {@link ConfigSchema} object
      * @param ctx a {@link org.metabit.platform.support.config.impl.ConfigFactoryInstanceContext} object
-     * @param configFactory a {@link org.metabit.platform.support.config.ConfigFactory} object
+     * @param configFactory the factory producing this configuration; null for detached use
      */
     public LayeredConfiguration(String sanitizedConfigName, final ConfigSchema configSchema,
-                                ConfigFactoryInstanceContext ctx, ConfigFactory configFactory)
+                                ConfigFactoryInstanceContext ctx, ConfigFactoryInternal configFactory)
         {
         this(sanitizedConfigName, configSchema, ctx, configFactory, true);
         }
@@ -63,18 +75,19 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
      * @param sanitizedConfigName a {@link java.lang.String} object
      * @param configSchema a {@link ConfigSchema} object
      * @param ctx a {@link org.metabit.platform.support.config.impl.ConfigFactoryInstanceContext} object
-     * @param configFactory a {@link org.metabit.platform.support.config.ConfigFactory} object
+     * @param configFactory the factory producing this configuration; null for detached use
      * @param trackChanges false for snapshot configurations nobody closes, such as bootstrap lookups:
      *                     no change checker thread, no subscription to factory-wide location updates.
      */
     LayeredConfiguration(String sanitizedConfigName, final ConfigSchema configSchema,
-                         ConfigFactoryInstanceContext ctx, ConfigFactory configFactory, boolean trackChanges)
+                         ConfigFactoryInstanceContext ctx, ConfigFactoryInternal configFactory, boolean trackChanges)
         {
         this.logger = ctx.getLogger();
         // this.events = new ConfigEventList();
         this.exceptionOnNullFlag = ctx.getSettings().getBoolean(ConfigFeature.EXCEPTION_ON_MISSING_ENTRY);
         this.descriptionOnCreateFlag = ctx.getSettings().getBoolean(ConfigFeature.DESCRIPTION_ON_CREATE);
         this.lenientBooleanFlag = ctx.getSettings().getBoolean(ConfigFeature.LENIENT_BOOLEAN_CONVERSION);
+        this.exceptionOnInvalidFlag = ctx.getSettings().getBoolean(ConfigFeature.EXCEPTION_ON_INVALID_ENTRY);
         // this.writeCommentsFlag = ctx.getSettings().getBoolean(ConfigFeature.COMMENTS_WRITING);
         this.configName = sanitizedConfigName;
         this.defaultLayer = new DefaultLayer(ctx);
@@ -104,7 +117,7 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
         this.internalUpdateListener = this::handleInternalUpdate;
         if (trackChanges && configFactory != null && ctx.getSourceChangeNotifier() != null)
             {
-            for (ConfigLocation location : configFactory.getSearchList())
+            for (ConfigStorageLocation location : ctx.getSearchList().getEntries())
                 {
                 ctx.getSourceChangeNotifier().subscribeToConfigLocationUpdates(location, internalUpdateListener);
                 }
@@ -120,13 +133,18 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
             return;
             }
         logger.debug("LayeredConfiguration notified about update in location: " + location);
+        forgetReportedRejections(location);
         synchronized (configs)
             {
             // 1. remove old layers from this location
-            configs.removeIf(layer -> location.equals(layer.getSource()));
+            configs.removeIf(layer -> location.equals(layer.getLocation()));
 
-            // 2. try to read new layers from this location
-            location.getStorage().updateConfigurationLayers(configName, location, this);
+            // 2. try to read new layers from this location. Notifications carry the storage-side location.
+            if (location instanceof ConfigStorageLocation)
+                {
+                ConfigStorageLocation storageLocation = (ConfigStorageLocation) location;
+                storageLocation.getStorage().updateConfigurationLayers(configName, storageLocation, this);
+                }
             }
         }
 
@@ -138,7 +156,7 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
 
     /** {@inheritDoc} */
     @Override
-    public void add(ConfigLayerInterface singleConfig, ConfigLocation location)
+    public void add(ConfigLayerInterface singleConfig, ConfigStorageLocation location)
         {
         checkClosed();
         synchronized(configs)
@@ -159,6 +177,10 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
                 }
             configs.add(indexToInsertAt, singleConfig);
             }
+        // a (re-)read layer may carry other values: report its rejected values anew, also after in-place changes.
+        forgetReportedRejections(singleConfig.getLocation());
+        if (!bootstrapLookup && singleConfig.getLocation() != null)
+            { changeNotifier.subscribeToConfigLocationUpdates(singleConfig.getLocation(), rejectionResetListener); }
 
         changeChecker.updateConfigList(configs);
         return;
@@ -180,7 +202,7 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
         // config locations, including default layer.
         synchronized(configs)
             {
-            return configs.stream().map(ConfigLayerInterface::getSource).collect(Collectors.toList());
+            return configs.stream().map(ConfigLayerInterface::getLocation).collect(Collectors.toList());
             }
         }
 
@@ -193,6 +215,7 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
      * @see #getSourceLocations()
      * @see org.metabit.platform.support.config.ConfigFactory#getSearchList()
      */
+    @Override
     public List<ConfigLayerInterface> getLayers()
         {
         checkClosed();
@@ -409,10 +432,79 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
     @Override
     public ConfigEntry getConfigEntryFromFullKey(final String fullKey, EnumSet<ConfigScope> scopes)
         {
-        checkClosed();
+        return resolve(fullKey, scopes).entry;
+        }
+
+    /**
+     * {@inheritDoc}
+     * A rejected value, with nothing valid in its place, gives {@code INVALID_VALUE} instead of {@code NO_MATCHING_ENTRY}.
+     */
+    @Override
+    protected ConfigEntry getEntryWithExceptionCheck(String fullKey)
+        {
+        Resolution resolution = resolve(fullKey, EnumSet.allOf(ConfigScope.class));
+        if (resolution.entry == null && exceptionOnNullFlag)
+            {
+            if (!resolution.rejections.isEmpty())
+                { throw invalidValueException(fullKey, resolution.rejections, InvalidValueHandling.FALLBACK); }
+            throw new ConfigException(ConfigException.ConfigExceptionReason.NO_MATCHING_ENTRY);
+            }
+        return resolution.entry;
+        }
+
+    /** a value one layer delivered and the schema rejected. */
+    private static final class Rejection
+        {
+        final ConfigLayerInterface layer;
+        final ConfigEntry          entry;
+        final ValidationResult     result;
+
+        Rejection(ConfigLayerInterface layer, ConfigEntry entry, ValidationResult result)
+            {
+            this.layer = layer;
+            this.entry = entry;
+            this.result = result;
+            }
+        }
+
+    /** the outcome of a lookup: the entry used (or null), and the values rejected on the way. */
+    private static final class Resolution
+        {
+        final ConfigEntry     entry;
+        final List<Rejection> rejections;
+
+        Resolution(ConfigEntry entry, List<Rejection> rejections)
+            {
+            this.entry = entry;
+            this.rejections = (rejections == null) ? Collections.emptyList() : rejections;
+            }
+        }
+
+    private InvalidValueHandling effectiveHandling(ConfigEntrySpecification spec)
+        {
+        InvalidValueHandling perEntry = spec.getOnInvalid();
+        if (perEntry != null)
+            { return perEntry; }
+        return exceptionOnInvalidFlag ? InvalidValueHandling.FAIL : InvalidValueHandling.FALLBACK;
+        }
+
+    private ConfigEntrySpecification specificationFor(String fullKey)
+        {
         ConfigEntrySpecification spec = configSchema.getSpecification(fullKey);
-        if (spec == null) // schema implementations predating the never-null contract
-            { spec = NullConfigEntrySpecification.INSTANCE; }
+        // schema implementations predating the never-null contract
+        return (spec == null) ? NullConfigEntrySpecification.INSTANCE : spec;
+        }
+
+    private ValidationResult check(String fullKey, ConfigEntry entry)
+        {
+        ValidationResult result = configSchema.validateConfigEntry(fullKey, entry);
+        return (result == null) ? ValidationResult.VALID : result;
+        }
+
+    private Resolution resolve(final String fullKey, EnumSet<ConfigScope> scopes)
+        {
+        checkClosed();
+        ConfigEntrySpecification spec = specificationFor(fullKey);
         if (scopes == null)
             { scopes = EnumSet.allOf(ConfigScope.class); }   // may be limited by feature settings in future.
 
@@ -425,6 +517,8 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
             { changeChecker.checkAndNotify(configs, changeNotifier); }
 
         // iterate through all config layers, starting with the most specific
+        List<Rejection> rejections = null;
+        InvalidValueHandling handling = effectiveHandling(spec);
         for (ConfigLayerInterface configLayer : configs)
             {
             if (scopes != null && !scopes.contains(configLayer.getScope()))
@@ -432,22 +526,281 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
 
             ConfigEntry entry = configLayer.getEntry(fullKey, spec);
 
-            // returns first entry found across config layers
+            // returns first valid entry found across config layers
             if (entry != null)
                 {
-                logger.trace(entry.getKey()+" found in ["+entry.getScope()+"] at location "+configLayer.getSource().toLocationString());
+                logger.trace(entry.getKey()+" found in ["+entry.getScope()+"] at location "+configLayer.getLocation().toLocationString());
                 if (!(spec instanceof NullConfigEntrySpecification))
                     { entry = new SpecifiedConfigEntryWrapper(entry, spec); }
 
-                if (!configSchema.checkConfigEntryValidity(fullKey, entry))
-                    { continue; } // skip
-                // else:  if there is no Scheme, then there is no check.
-                return entry;
+                // if there is no schema, then there is no check.
+                ValidationResult result = check(fullKey, entry);
+                if (!result.isValid())
+                    {
+                    if (rejections == null)
+                        { rejections = new ArrayList<>(2); }
+                    rejections.add(new Rejection(configLayer, entry, result));
+                    if (handling == InvalidValueHandling.FAIL)
+                        {
+                        reportRejections(fullKey, rejections, null, handling);
+                        throw invalidValueException(fullKey, rejections, handling);
+                        }
+                    continue; // FALLBACK: as if not set
+                    }
+                if (rejections != null)
+                    { reportRejections(fullKey, rejections, configLayer, handling); }
+                return new Resolution(entry, rejections);
                 }
             }
 
         // if provided, the defaults exist as a layer, so they'll be checked before the list ends.
-        return null;    // no matching entry found, at all.
+        if (rejections != null)
+            { reportRejections(fullKey, rejections, null, handling); }
+        return new Resolution(null, rejections);    // no valid entry found, at all.
+        }
+
+    /**
+     * {@inheritDoc}
+     * The steps mirror {@link #putGeneric(String, Object, ConfigEntryType, ConfigScope)}; step 3 mirrors
+     * {@code tryToCreateConfigLayer()} without calling the storage.
+     */
+    @Override
+    public ConfigLocation findWriteTarget(final String fullKey, final ConfigScope scope)
+        {
+        checkClosed();
+        if (scope == null)
+            { return null; }
+        List<ConfigLayerInterface> layers = getLayers();
+        // 1: the layer in that scope that holds the key (highest priority first)
+        for (ConfigLayerInterface layer : layers)
+            {
+            if (layer.getScope() == scope && layer.isWriteable() && layer.getEntry(fullKey) != null)
+                { return layer.getLocation(); }
+            }
+        // 2: the first writable layer in that scope
+        for (ConfigLayerInterface layer : layers)
+            {
+            if (layer.getScope() == scope && layer.isWriteable())
+                { return layer.getLocation(); }
+            }
+        // 3: the search location where a new layer would be created
+        for (ConfigStorageLocation location : ctx.getSearchList().getEntries())
+            {
+            if (location.getScope() == scope && location.getStorage().isGenerallyWriteable())
+                { return location; }
+            }
+        return null;
+        }
+
+    /** {@inheritDoc} */
+    @Override
+    public List<ConfigEntry> getEntryTrace(final String fullKey, final EnumSet<ConfigScope> scopes)
+        {
+        checkClosed();
+        ConfigEntrySpecification spec = specificationFor(fullKey);
+        EnumSet<ConfigScope> wanted = (scopes == null) ? EnumSet.allOf(ConfigScope.class) : scopes;
+        List<ConfigEntry> trace = new ArrayList<>();
+        for (ConfigLayerInterface layer : getLayers())
+            {
+            if (!wanted.contains(layer.getScope()))
+                { continue; }
+            ConfigEntry entry = layer.getEntry(fullKey, spec);
+            if (entry == null)
+                { continue; }
+            // the same checks as resolve(), so the trace agrees with what the getters return
+            ConfigEntry candidate = (spec instanceof NullConfigEntrySpecification) ? entry : new SpecifiedConfigEntryWrapper(entry, spec);
+            ValidationResult result = check(fullKey, candidate);
+            if (!result.isValid())
+                { candidate = new SpecifiedConfigEntryWrapper(entry, spec, result); }
+            trace.add(candidate);
+            }
+        return trace;
+        }
+
+    /**
+     * {@inheritDoc}
+     * Checks every key the schema defines and every key a layer holds, in all layers.
+     */
+    @Override
+    public List<ConfigEvent> validate()
+        {
+        checkClosed();
+        Set<String> keys = new TreeSet<>(configSchema.getEntryKeys());
+        keys.addAll(getAllConfigurationKeysFlattened(EnumSet.allOf(ConfigScope.class)));
+        List<ConfigLayerInterface> layers = getLayers();
+        List<ConfigEvent> found = new ArrayList<>();
+        for (String fullKey : keys)
+            {
+            ConfigEntrySpecification spec = specificationFor(fullKey);
+            InvalidValueHandling handling = effectiveHandling(spec);
+            List<Rejection> rejections = new ArrayList<>(1);
+            ConfigLayerInterface usedLayer = null;
+            for (ConfigLayerInterface layer : layers)
+                {
+                ConfigEntry entry = layer.getEntry(fullKey, spec);
+                if (entry == null)
+                    { continue; }
+                if (!(spec instanceof NullConfigEntrySpecification))
+                    { entry = new SpecifiedConfigEntryWrapper(entry, spec); }
+                ValidationResult result = check(fullKey, entry);
+                if (result.isValid())
+                    {
+                    usedLayer = layer;
+                    break;
+                    }
+                rejections.add(new Rejection(layer, entry, result));
+                if (handling == InvalidValueHandling.FAIL)
+                    { break; } // reading the key would throw here; nothing below is used
+                }
+            for (Rejection rejection : rejections)
+                { found.add(report(fullKey, rejection, usedLayer, handling)); }
+            }
+        return found;
+        }
+
+    private void reportRejections(String fullKey, List<Rejection> rejections, ConfigLayerInterface usedLayer, InvalidValueHandling handling)
+        {
+        for (Rejection rejection : rejections)
+            { report(fullKey, rejection, usedLayer, handling); }
+        }
+
+    /**
+     * build the event for one rejected value; log and record it if this (location, key) was not reported since the
+     * location last changed.
+     */
+    private ConfigEvent report(String fullKey, Rejection rejection, ConfigLayerInterface usedLayer, InvalidValueHandling handling)
+        {
+        ConfigEvent event = buildRejectionEvent(fullKey, rejection, usedLayer, handling);
+        boolean isNew;
+        synchronized (reportedRejections)
+            {
+            isNew = reportedRejections.computeIfAbsent(rejection.layer.getLocation(), k -> new HashSet<>()).add(fullKey);
+            }
+        if (isNew)
+            {
+            logger.warn(event.getMessage());
+            EventRecorder.record(event, this, ctx);
+            }
+        return event;
+        }
+
+    private void forgetReportedRejections(ConfigLocation location)
+        {
+        synchronized (reportedRejections)
+            {
+            reportedRejections.remove(location);
+            }
+        }
+
+    private ConfigEvent buildRejectionEvent(String fullKey, Rejection rejection, ConfigLayerInterface usedLayer, InvalidValueHandling handling)
+        {
+        ValidationResult result = rejection.result;
+        ConfigLocation location = rejection.layer.getLocation();
+        ConfigScope scope = rejection.layer.getScope();
+
+        String usedInstead;
+        String usedInsteadLocation = null;
+        String usedInsteadText;
+        if (handling == InvalidValueHandling.FAIL)
+            {
+            usedInstead = "NONE";
+            usedInsteadText = "ON_INVALID is FAIL, so reading the key fails";
+            }
+        else if (usedLayer == null)
+            {
+            usedInstead = "NONE";
+            usedInsteadText = "no valid value remains";
+            }
+        else if (usedLayer == defaultLayer)
+            {
+            usedInstead = "DEFAULT";
+            usedInsteadText = "the schema DEFAULT is used instead";
+            }
+        else
+            {
+            usedInstead = "LOWER_LAYER";
+            usedInsteadLocation = locationText(usedLayer);
+            usedInsteadText = "the value from ["+usedLayer.getScope()+"] "+usedInsteadLocation+" is used instead";
+            }
+
+        String value = valueText(rejection.entry);
+        String message = "configuration \""+LogSafe.text(configName)+"\": the value of key \""+LogSafe.text(fullKey)
+                +"\" in ["+scope+"] "+locationText(rejection.layer)+" is rejected ("+ruleText(result)+"), value "+value
+                +"; "+usedInsteadText+".";
+
+        Map<String, String> attributes = new LinkedHashMap<>();
+        attributes.put("reason", result.getReason().name());
+        if (result.getRule() != null)
+            { attributes.put("rule", result.getRule()); }
+        attributes.put("value", value);
+        attributes.put("usedInstead", usedInstead);
+        if (usedInsteadLocation != null)
+            { attributes.put("usedInsteadLocation", usedInsteadLocation); }
+        attributes.put("onInvalid", handling.name());
+
+        return ConfigEventBuilder.create()
+                .severity(ConfigEvent.Severity.WARNING)
+                .domain(ConfigEvent.Domain.VALIDATION)
+                .kind(ConfigEvent.Kind.VALUE_REJECTED)
+                .detailCode("VALUE_REJECTED_"+result.getReason().name())
+                .message(message)
+                .configName(configName)
+                .keyPath(fullKey)
+                .scope(scope)
+                .location(location)
+                .attributes(attributes)
+                .remediation(ConfigEvent.Remediation.FIX_VALUE)
+                .remediationMessage("Correct the value at the location named, so that it meets the schema, or remove it.")
+                .build();
+        }
+
+    private ConfigException invalidValueException(String fullKey, List<Rejection> rejections, InvalidValueHandling handling)
+        {
+        StringBuilder sb = new StringBuilder();
+        sb.append("the value of key \"").append(LogSafe.text(fullKey)).append("\" in configuration \"")
+          .append(LogSafe.text(configName)).append("\" is rejected");
+        String separator = " at ";
+        for (Rejection rejection : rejections)
+            {
+            sb.append(separator).append('[').append(rejection.layer.getScope()).append("] ")
+              .append(locationText(rejection.layer)).append(" (").append(ruleText(rejection.result)).append(')');
+            separator = ", and at ";
+            }
+        sb.append((handling == InvalidValueHandling.FAIL)
+                ? "; ON_INVALID is FAIL, so neither lower locations nor the DEFAULT are used"
+                : "; no valid value remains");
+        return new ConfigException(ConfigException.ConfigExceptionReason.INVALID_VALUE, sb.toString());
+        }
+
+    private static String locationText(ConfigLayerInterface layer)
+        {
+        ConfigLocation location = layer.getLocation();
+        if (location == null)
+            { return "(unknown location)"; }
+        return LogSafe.text(location.toLocationString());
+        }
+
+    private static String ruleText(ValidationResult result)
+        {
+        String rule = result.getRule();
+        return (rule == null) ? result.getReason().name() : result.getReason().name()+" "+LogSafe.text(rule);
+        }
+
+    /** the value for log, event and nothing else: masked if confidential, escaped, shortened. Never for exceptions. */
+    private static String valueText(ConfigEntry entry)
+        {
+        if (SecretRedaction.isConfidential(entry))
+            { return SecretRedaction.REDACTED; }
+        String raw;
+        try
+            { raw = entry.getValueAsString(); }
+        catch (ConfigCheckedException | RuntimeException e)
+            { return "(not readable as text)"; }
+        if (raw == null)
+            { return "null"; }
+        if (raw.length() > MAX_REPORTED_VALUE_LENGTH)
+            { raw = raw.substring(0, MAX_REPORTED_VALUE_LENGTH)+"…"; }
+        return "\""+LogSafe.text(raw)+"\"";
         }
 
     /**
@@ -511,7 +864,7 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
                 }
             }
         // Potential to create writable layer
-        for (ConfigLocation location : configFactory.getSearchList())
+        for (ConfigStorageLocation location : ctx.getSearchList().getEntries())
             {
             if (location.getStorage().isGenerallyWriteable())
                 { return true; }
@@ -543,7 +896,7 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
         now that we are trying to create one.
         No need to look for existing layers here - we look for writeable storages.
          */
-        for (ConfigLocation location : configFactory.getSearchList())
+        for (ConfigStorageLocation location : ctx.getSearchList().getEntries())
             {
             if (location.getScope() != scopeToCreateLayerAt)
                 continue; // skip the scopes which we don't want
@@ -554,10 +907,10 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
                     continue;
                 }
 
-            ConfigStorageInterface storage = location.getStorage();
+            ConfigStorageInstance storage = location.getStorage();
             if (!storage.isGenerallyWriteable())
                 {
-                logger.debug("config creation: skipped non-writeable ["+storage.getStorageID()+"] "+storage.getStorageName());
+                logger.debug("config creation: skipped non-writeable ["+storage.getProviderID()+"] "+storage.getInstanceID());
                 continue; // skip
                 }
 
@@ -643,7 +996,7 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
                 if (entry != null)
                     {
                     // Update: do not auto-add description on update
-                    ConfigEntry updatedEntry = ConfigEntryFactory.createEntry(fullKey, value, type, this.configSchema, configLayer.getSource());
+                    ConfigEntry updatedEntry = ConfigEntryFactory.createEntryInLayer(fullKey, value, type, this.configSchema, configLayer);
                     configLayer.writeEntry(updatedEntry);
                     return;
                     }
@@ -672,7 +1025,7 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
             {
             if (e.getReason() == ConfigCheckedException.ConfigExceptionReason.NOT_WRITEABLE)
                 {
-                ConfigEventImpl event = ConfigEventImpl.builder()
+                ConfigEvent event = ConfigEventBuilder.create()
                         .severity(ConfigEvent.Severity.WARNING)
                         .domain(ConfigEvent.Domain.WRITE)
                         .kind(ConfigEvent.Kind.REFUSED_NOT_WRITEABLE)
@@ -694,7 +1047,7 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
     private void createAndWriteEntry(ConfigLayerInterface layer, String fullKey, Object value, ConfigEntryType type, ConfigEntrySpecification spec)
             throws ConfigCheckedException
         {
-        ConfigEntry newEntry = ConfigEntryFactory.createEntry(fullKey, value, type, this.configSchema, layer.getSource());
+        ConfigEntry newEntry = ConfigEntryFactory.createEntryInLayer(fullKey, value, type, this.configSchema, layer);
         if (descriptionOnCreateFlag && spec != null)
             {
             String desc = null;
@@ -713,11 +1066,16 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
     @Override
     public SecretValue getSecret(String fullKey) throws ConfigException
         {
-        ConfigEntry entry = this.getConfigEntryFromFullKey(fullKey, EnumSet.allOf(ConfigScope.class));
+        Resolution resolution = resolve(fullKey, EnumSet.allOf(ConfigScope.class));
+        ConfigEntry entry = resolution.entry;
         if (entry == null)
             {
             if (exceptionOnNullFlag)
+                {
+                if (!resolution.rejections.isEmpty())
+                    { throw invalidValueException(fullKey, resolution.rejections, InvalidValueHandling.FALLBACK); }
                 throw new ConfigException(ConfigException.ConfigExceptionReason.NO_CONFIGURATION_FOUND);
+                }
             return null;
             }
         if (entry instanceof SecretConfigEntry)
@@ -878,7 +1236,7 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
         synchronized(configs)
             {
             for (ConfigLayerInterface config : configs)
-                { changeNotifier.subscribeToConfigLocationUpdates(config.getSource(), listener); }
+                { changeNotifier.subscribeToConfigLocationUpdates(config.getLocation(), listener); }
             }
         // Planned: subscribe to dynamically added layers
         }

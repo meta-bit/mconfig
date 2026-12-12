@@ -2,15 +2,18 @@ package org.metabit.platform.support.config.impl.format.yaml.snakeyaml;
 
 import org.junit.jupiter.api.Test;
 import org.metabit.platform.support.config.*;
-import org.metabit.platform.support.config.impl.ConfigLocationImpl;
 import org.metabit.platform.support.config.interfaces.ConfigLayerInterface;
-import org.metabit.platform.support.config.interfaces.ConfigStorageInterface;
-import org.metabit.platform.support.config.impl.logging.ConsoleLogging;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
+import org.metabit.platform.support.config.interfaces.ConfigStorageInstance;
+import org.metabit.platform.support.config.interfaces.FactorySettings;
+import org.metabit.platform.support.config.spi.ConfigLoggers;
+import org.metabit.platform.support.config.spi.ConfigStorageLocations;
 import org.mockito.Mockito;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -54,10 +57,7 @@ public class YAMLwithSnakeYAMLFormatTest
     public void testReadYAML() throws Exception
         {
         YAMLwithSnakeYAMLFormat format = new YAMLwithSnakeYAMLFormat();
-        org.metabit.platform.support.config.impl.ConfigFactorySettings settings = new org.metabit.platform.support.config.impl.ConfigFactorySettings();
-        ConsoleLogging logger = new ConsoleLogging("YAMLFormatTest");
-        logger.setLevel("DEBUG");
-        format.testComponent(settings, logger);
+        format.testComponent(FactorySettings.of(Map.of()), ConfigLoggers.console());
 
         String yaml = "foo: bar\n" +
                       "nested:\n" +
@@ -66,11 +66,11 @@ public class YAMLwithSnakeYAMLFormatTest
                       "bool: true";
         
         ByteArrayInputStream inputStream = new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8));
-        ConfigStorageInterface mockStorage = Mockito.mock(ConfigStorageInterface.class);
-        Mockito.when(mockStorage.getStorageName()).thenReturn("mock");
-        Mockito.when(mockStorage.getStorageID()).thenReturn("mock");
+        ConfigStorageInstance mockStorage = Mockito.mock(ConfigStorageInstance.class);
+        Mockito.when(mockStorage.getInstanceID()).thenReturn("mock");
+        Mockito.when(mockStorage.getProviderID()).thenReturn("mock");
 
-        ConfigLocation location = new ConfigLocationImpl(ConfigScope.SESSION, mockStorage, format, null);
+        ConfigStorageLocation location = ConfigStorageLocations.of(ConfigScope.SESSION, mockStorage, format, null);
         
         ConfigLayerInterface layer = format.readStream(inputStream, location);
         
@@ -86,10 +86,10 @@ public class YAMLwithSnakeYAMLFormatTest
     public void yaml11BooleanLiteralsKeepTheirMeaning() throws Exception
         {
         YAMLwithSnakeYAMLFormat format = new YAMLwithSnakeYAMLFormat();
-        format.testComponent(new org.metabit.platform.support.config.impl.ConfigFactorySettings(), new ConsoleLogging("YAMLFormatTest"));
+        format.testComponent(FactorySettings.of(Map.of()), ConfigLoggers.console());
         String yaml = "a: yes\nb: On\nc: NO\nd: off\ne: True\nf: 'yes'\n";
-        ConfigStorageInterface mockStorage = Mockito.mock(ConfigStorageInterface.class);
-        ConfigLocation location = new ConfigLocationImpl(ConfigScope.SESSION, mockStorage, format, null);
+        ConfigStorageInstance mockStorage = Mockito.mock(ConfigStorageInstance.class);
+        ConfigStorageLocation location = ConfigStorageLocations.of(ConfigScope.SESSION, mockStorage, format, null);
 
         ConfigLayerInterface layer = format.readStream(new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)), location);
 

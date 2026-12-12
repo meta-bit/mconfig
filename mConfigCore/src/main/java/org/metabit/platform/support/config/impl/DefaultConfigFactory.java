@@ -1,11 +1,13 @@
 package org.metabit.platform.support.config.impl;
 
 import org.metabit.platform.support.config.*;
+import org.metabit.platform.support.config.spi.LogSafe;
 import org.metabit.platform.support.config.interfaces.BootstrapConfigContext;
-import org.metabit.platform.support.config.interfaces.ConfigFactoryComponent;
 import org.metabit.platform.support.config.interfaces.ConfigLoggingInterface;
-import org.metabit.platform.support.config.interfaces.ConfigSecretsProviderInterface;
-import org.metabit.platform.support.config.interfaces.ConfigStorageInterface;
+import org.metabit.platform.support.config.interfaces.BlobSink;
+import org.metabit.platform.support.config.interfaces.ConfigStorageInstance;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
+import org.metabit.platform.support.config.interfaces.LayeredConfigurationInterface;
 import org.metabit.platform.support.config.schema.ConfigSchema;
 import org.metabit.platform.support.config.schema.NullConfigSchema;
 import org.metabit.platform.support.config.schema.provider.ConfigSchemaProvider;
@@ -19,7 +21,7 @@ import java.util.*;
  *
  * @version $Id: $Id
  */
-public class DefaultConfigFactory implements ConfigFactory, BootstrapConfigContext
+public class DefaultConfigFactory implements ConfigFactoryInternal, BootstrapConfigContext, ConfigFactoryDiagnostics
 {
     public     ConfigFactoryInstanceContext                ctx;
     private       ConfigEventList                             events; // can be re-initialized at init time.
@@ -27,8 +29,8 @@ public class DefaultConfigFactory implements ConfigFactory, BootstrapConfigConte
     private final Map<String, WeakReference<Configuration>>   instantiatedConfigs;
     private final List<WeakReference<Configuration>>          uncachedConfigs; // getConfig() with a schema differing from the cached instance's
     private       ConfigLoggingInterface                      logger;
-    private       Map<String, ConfigSecretsProviderInterface> activeSecretsProviders;
     private       boolean                                     closed;
+    private final Set<String>                                 schemaLookedUp = java.util.concurrent.ConcurrentHashMap.newKeySet(); // names asked of the providers (MLIB-184)
 
 
     /**
@@ -39,8 +41,31 @@ public class DefaultConfigFactory implements ConfigFactory, BootstrapConfigConte
         this.events = new ConfigEventList(1000);
         this.instantiatedConfigs = new HashMap<>();
         this.uncachedConfigs = new ArrayList<>();
-        this.activeSecretsProviders = new HashMap<>();
         this.closed = false;
+        }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * INCOMPLETE until {@code build()} has finished, e.g. when asked from a factory hook or {@code postInit()}.
+     */
+    @Override
+    public ModuleReport getModuleReport()
+        {
+        final ConfigFactoryInstanceContext c = ctx;
+        if (c == null) // not initialised yet
+            { return new ModuleReport(ModuleReport.Status.INCOMPLETE, Collections.emptyList(), Collections.emptyList(), Collections.emptyList()); }
+        return c.getReportRecorder().snapshot(c.getStorageProviders().keySet(), c.getStorageOrder());
+        }
+
+    /** {@inheritDoc} */
+    @Override
+    public org.metabit.platform.support.config.interfaces.FactorySettings getEffectiveSettings()
+        {
+        final ConfigFactoryInstanceContext c = ctx;
+        if (c == null)
+            { throw new IllegalStateException("the factory is not initialised yet"); }
+        return c.getSettings().readOnly();
         }
 
     /** {@inheritDoc} */
@@ -76,59 +101,57 @@ public class DefaultConfigFactory implements ConfigFactory, BootstrapConfigConte
             ctx.setSourceChangeNotifier(new SourceChangeNotifier(ctx));
             }
 
-        // check sources and storages are OK.
-        if (ctx.getConfigStorages() == null || ctx.getConfigStorages().isEmpty())
-            {
-            logger.warn("No config storages provided during initialization");
-            }
-
         // work our way through the settings we handle
         final ConfigFactorySettings settings = ctx.getSettings();
 
-        // init.
-        // we need a pass-by-reference here. java.lang.ref is concerned with GC; AtomicReference with atomicity. We need neither
-        // AtomicReference<ConfigFactoryInstanceContext> ctxref= new AtomicReference<>(ctx);
-        // ConfigFactoryInstanceContext[] ctxref = new ConfigFactoryInstanceContext[1];
-        // ctxref[0] = ctx;
-
-        // ----- the loop for the search path init went missing ----
-
-
-        // Initialize all discovered storages.
-        // Post-initialization, we will sort the search list to respect STORAGE_TYPE_PRIORITIES.
-        Map<String, ConfigStorageInterface> discoveredStorages = ctx.getConfigStorages();
-        List<String> priorityList = settings.getStrings(ConfigFeature.STORAGE_TYPE_PRIORITIES);
         // STORAGE_TYPE_ALLOW_ALL_STORAGES=false is applied by the builder: excluded storages never get here.
-
-        // Initialize all discovered storages.
-        // We sort them by priority so that bootstrap sources (like files/env) are initialized before networked ones (like zookeeper).
-        List<ConfigStorageInterface> sortedDiscoveredStorages = new ArrayList<>(discoveredStorages.values());
-        Collections.sort(sortedDiscoveredStorages, (a, b) -> {
-            int pA = priorityList.indexOf(a.getStorageID());
-            int pB = priorityList.indexOf(b.getStorageID());
-            if (pA == -1) pA = Integer.MAX_VALUE;
-            if (pB == -1) pB = Integer.MAX_VALUE;
-            return pA - pB; // Lower index (higher priority) first
-        });
-
-        // Initialize all discovered storages.
-        for (ConfigStorageInterface storage : sortedDiscoveredStorages)
+        // a context made without the builder (tests) has no categories: the list alone, then storage ID, as before 0.9.0
+        List<String> priorityList = settings.getStrings(ConfigFeature.STORAGE_TYPE_PRIORITIES);
+        StorageOrder storageOrder = (ctx.getStorageOrder() != null) ? ctx.getStorageOrder() : new StorageOrder(Collections.emptyMap(), priorityList);
+        StorageInstances instances = ctx.getStorageInstances();
+        if (instances == null) // a context made without the builder (tests): no storages
             {
-            storage.init(ctx);
+            instances = new StorageInstances();
+            ctx.setStorageInstances(instances);
+            }
+        if (instances.entries().isEmpty())
+            { logger.warn("No config storages provided during initialization"); }
+
+        // the default instances, in the order the builder created them (StorageOrder): init(), then their default
+        // locations. Instances for sources the application added follow in the builder, after this method.
+        for (StorageInstances.Entry entry : new ArrayList<>(instances.entries()))
+            {
+            if (!entry.defaultInstance)
+                { continue; }
+            boolean usable = entry.instance.init(ctx);
+            if (!usable)
+                {
+                ctx.getLogger().warn("storage instance "+LogSafe.text(entry.instance.getInstanceID())+" not used: its init() refused");
+                ctx.getReportRecorder().instance(entry.instance.getProviderID(), entry.instance.getInstanceID(), true, false, "its init() refused");
+                instances.remove(entry);
+                closeQuietly(entry.instance);
+                continue;
+                }
+            ctx.getReportRecorder().instance(entry.instance.getProviderID(), entry.instance.getInstanceID(), true, true, null);
+            List<ConfigStorageLocation> defaults = entry.instance.getDefaultLocations();
+            for (ConfigStorageLocation location : (defaults != null) ? defaults : Collections.<ConfigStorageLocation>emptyList())
+                {
+                if ((location == null) || (location.getStorage() != entry.instance))
+                    {
+                    ctx.getLogger().warn("storage instance "+LogSafe.text(entry.instance.getInstanceID())+": a default location that is not its own was ignored");
+                    continue;
+                    }
+                ctx.getSearchList().insertAtScopeEnd(location, location.getScope());
+                }
             }
 
-        // Initialize optional components
-        ServiceLoader<ConfigFactoryComponent> factoryComponents = ServiceLoader.load(ConfigFactoryComponent.class, ctx.getClassLoader());
-        for (ConfigFactoryComponent component : factoryComponents)
-            {
-            component.initialize(ctx);
-            }
+        // factory hooks (ConfigFactoryHook) are loaded and initialised once, by the builder, after this method.
 
         // Post-initialization: sort the search list to respect STORAGE_TYPE_PRIORITIES.
         // Higher scope ordinal comes first.
         // Within the same scope, later-added layers in LayeredConfiguration have higher priority.
         // Since getConfig loads from start to end of searchList, we want higher priority storages LATER in the list.
-        List<ConfigLocation> searchListEntries = ctx.getSearchList().getEntries();
+        List<ConfigStorageLocation> searchListEntries = ctx.getSearchList().getEntries();
         Collections.sort(searchListEntries, (a, b)->
             {
             if (a.getScope() != b.getScope())
@@ -136,64 +159,85 @@ public class DefaultConfigFactory implements ConfigFactory, BootstrapConfigConte
                 return b.getScope().ordinal()-a.getScope().ordinal(); // Higher scope first
                 }
 
-            // If we don't have a priority list, maintain stable order.
-            if (priorityList == null) return 0;
+            // the same storage: keep the order its locations were added in (stable sort)
+            String idA = a.getStorage().getProviderID();
+            String idB = b.getStorage().getProviderID();
+            if (java.util.Objects.equals(idA, idB)) return 0;
 
-            int pA = priorityList.indexOf(a.getStorage().getStorageID());
-            int pB = priorityList.indexOf(b.getStorage().getStorageID());
-
-            // If not in list, use a very large index (lowest priority)
-            if (pA == -1) pA = Integer.MAX_VALUE;
-            if (pB == -1) pB = Integer.MAX_VALUE;
-
-            // Higher priority (lower index in priorityList) should be LATER in the searchList
-            return pB-pA;
+            // higher rank (StorageOrder: explicit list, category, storage ID) goes LATER in the search list
+            return storageOrder.compare(idB, idA);
             });
+        // locations added from now on (addSource(), factory hooks) are inserted at their rank, not at the end of
+        // their scope, which used to rank them highest regardless of category and STORAGE_TYPE_PRIORITIES (MLIB-169, A)
+        ctx.getSearchList().rankLaterInsertions(storageOrder);
 
         // debug output
         if (ctx.getSettings().getBoolean(ConfigFeature.QUIET) == Boolean.FALSE)
             {
             logger = ctx.getLogger();
+            Set<String> instanceIDs = new TreeSet<>();
+            for (ConfigStorageInstance instance : instances.instances())
+                { instanceIDs.add(String.valueOf(instance.getInstanceID())); }
             logger.info("mConfig initialised, using logger "+logger.getServiceModuleName()
-                    +", storages "+new TreeSet<>(ctx.getConfigStorages().keySet())
+                    +", storages "+instanceIDs
                     +", formats "+new TreeSet<>(ctx.getConfigFormats().keySet()));
             // debug-dump the settings here @DEBUG during development
             logger.debug("settings");
             ctx.getSettings().forEach((key, value)->
                     logger.debug(String.format("\t%s\t%s\t: %s", key, value.getClass().getCanonicalName(), value)));
             logger.debug("we're on "+ctx.getSettings().getObject(ConfigFeature.CURRENT_PLATFORM_OS, OperatingSystem.class));
-            logger.debug("config storages");
-            ctx.getConfigStorages().forEach((key, value)->
-                    logger.debug(String.format("\t%s\t%s", key, value.getClass().getSimpleName())));
+            logger.debug("config storage instances");
+            for (ConfigStorageInstance instance : instances.instances())
+                { logger.debug(String.format("\t%s\t%s", LogSafe.text(String.valueOf(instance.getInstanceID())), instance.getClass().getSimpleName())); }
             logger.debug("config formats");
             ctx.getConfigFormats().forEach((key, value)->
-                    logger.debug(String.format("\t%s\t%s", key, value.getClass().getSimpleName())));
-            logger.debug("config secrets providers");
-            ctx.getConfigSecretsProviders().forEach((key, value)->
                     logger.debug(String.format("\t%s\t%s", key, value.getClass().getSimpleName())));
             logger.debug("search list");
             ctx.getSearchList().getEntries().forEach((value)->
                     logger.debug("\t"+value.toLocationString()));
             }
 
+        // the modules' bootstrap schemas first: any schema of the application for the same name replaces them (MLIB-183)
+        final ModuleBootstrapSchemas bootstrapSchemas = ctx.getBootstrapSchemas();
+        bootstrapSchemas.register(ctx);
+
         // process discovered schemas
         try {
-            java.util.ServiceLoader<ConfigSchemaProvider> schemaProviders = java.util.ServiceLoader.load(ConfigSchemaProvider.class, ctx.getClassLoader());
-            for (ConfigSchemaProvider provider : schemaProviders)
+            for (ConfigSchemaProvider provider : ctx.getSchemaProviders())
                 {
                 Map<String, ConfigSchema> discovered = provider.discoverSchemas(ctx);
-                discovered.forEach((name, schema) -> ctx.getSchemaRepository().registerSchema(name, schema));
+                discovered.forEach((name, schema) ->
+                    {
+                    bootstrapSchemas.noteReplacement(name, "found by "+provider.getClass().getSimpleName(), ctx);
+                    ctx.getSchemaRepository().registerSchema(name, schema);
+                    });
                 }
         } catch (Error | Exception t) {
             // If the provider package or service loader fails, we continue without discovered schemas.
             if (logger != null) logger.debug("Discovery of schemas skipped or failed.");
         }
 
+        // an application schema for a module's bootstrap configuration that the listing missed (MLIB-184)
+        for (String owned : bootstrapSchemas.ownedNames())
+            {
+            schemaLookedUp.add(owned);
+            ConfigSchema found = findSchemaByName(owned);
+            if (found != null)
+                {
+                bootstrapSchemas.noteReplacement(owned, "found by name", ctx);
+                ctx.getSchemaRepository().registerSchema(owned, found);
+                }
+            }
+
         // process manually provided schemas from settings
         Map<String, ConfigSchema> manualSchemas = (Map<String, ConfigSchema>) settings.getObject(ConfigFeature.CONFIG_SCHEMA_LIST, Map.class);
         if (manualSchemas != null)
             {
-            manualSchemas.forEach((name, schema) -> ctx.getSchemaRepository().registerSchema(name, schema));
+            manualSchemas.forEach((name, schema) ->
+                {
+                bootstrapSchemas.noteReplacement(name, "set by the application", ctx);
+                ctx.getSchemaRepository().registerSchema(name, schema);
+                });
             }
 
         return true;
@@ -208,7 +252,11 @@ public class DefaultConfigFactory implements ConfigFactory, BootstrapConfigConte
         Map<String, ConfigSchema> schemas = ConfigSchema.fromJSON(jsonFormattedConfigSchema, this.ctx);
         if ((configName == null) || (configName.isEmpty()))
             {
-            schemas.forEach((name, schema) -> ctx.getSchemaRepository().registerSchema(name, schema));
+            schemas.forEach((name, schema) ->
+                {
+                ctx.getBootstrapSchemas().noteReplacement(name, "added by the application", ctx);
+                ctx.getSchemaRepository().registerSchema(name, schema);
+                });
             }
         else
             {
@@ -216,6 +264,7 @@ public class DefaultConfigFactory implements ConfigFactory, BootstrapConfigConte
             if (schemas.size() != 1)
                 throw new ConfigCheckedException(new IllegalArgumentException("content must be exactly one schema for a given name"));
             String sanitizedName = ConfigNameSanitizer.sanitize(configName);
+            ctx.getBootstrapSchemas().noteReplacement(sanitizedName, "added by the application", ctx);
             ctx.getSchemaRepository().registerSchema(sanitizedName, schemas.values().iterator().next());
             }
         return;
@@ -227,7 +276,7 @@ public class DefaultConfigFactory implements ConfigFactory, BootstrapConfigConte
         if (closed)
             { throw new ConfigException("ConfigFactory was closed."); }
         java.util.Set<ConfigDiscoveryInfo> allConfigs = new java.util.HashSet<>();
-        for (ConfigLocation location : this.ctx.getSearchList().getEntries())
+        for (ConfigStorageLocation location : this.ctx.getSearchList().getEntries())
             {
             allConfigs.addAll(location.getStorage().listAvailableConfigurations(location));
             }
@@ -291,28 +340,27 @@ public class DefaultConfigFactory implements ConfigFactory, BootstrapConfigConte
             ctx.getSourceChangeNotifier().exit();
             }
 
-        if (ctx != null && ctx.getConfigStorages() != null)
+        // every instance, default or added, the last created first; then the credentials in their specs are erased
+        if (ctx != null && ctx.getStorageInstances() != null)
             {
-            List<ConfigStorageInterface> storages = new ArrayList<>(ctx.getConfigStorages().values());
-            storages.addAll(ctx.getAddedSourceStorages());
-            for (ConfigStorageInterface storage : storages)
-                {
-                try
-                    {
-                    storage.exit();
-                    }
-                catch (Exception e)
-                    {
-                    if (logger != null)
-                        {
-                        logger.warn("close() failed for storage "+storage.getStorageID());
-                        }
-                    }
-                }
+            ctx.getStorageInstances().closeAll(logger);
             }
 
         this.closed = true;
         return;
+        }
+
+    private void closeQuietly(ConfigStorageInstance instance)
+        {
+        try
+            {
+            instance.close();
+            }
+        catch (RuntimeException e)
+            {
+            if (logger != null)
+                { logger.warn("close() failed for storage instance "+LogSafe.text(String.valueOf(instance.getInstanceID()))); }
+            }
         }
 
     @Override
@@ -333,13 +381,49 @@ public class DefaultConfigFactory implements ConfigFactory, BootstrapConfigConte
         return (config == null) || ((config instanceof LayeredConfiguration) && ((LayeredConfiguration) config).isClosed());
         }
 
+    /**
+     * the registered schema of a configuration; if none is registered, the schema providers are asked once for it by
+     * name (MLIB-184): a schema the listing missed, e.g. in a JAR without directory entries, is still found.
+     */
+    private ConfigSchema schemaFor(final String sanitizedConfigName)
+        {
+        ConfigSchema schema = ctx.getSchemaRepository().getSchema(sanitizedConfigName);
+        if ((schema != NullConfigSchema.INSTANCE) || !schemaLookedUp.add(sanitizedConfigName))
+            { return schema; }
+        ConfigSchema found = findSchemaByName(sanitizedConfigName);
+        if (found == null)
+            { return schema; }
+        ctx.getSchemaRepository().registerSchema(sanitizedConfigName, found);
+        return found;
+        }
+
+    /** asks each schema provider for the schema of that name; the first answer wins. */
+    private ConfigSchema findSchemaByName(final String sanitizedConfigName)
+        {
+        for (ConfigSchemaProvider provider : ctx.getSchemaProviders())
+            {
+            try
+                {
+                ConfigSchema found = provider.findSchema(sanitizedConfigName, ctx);
+                if (found != null)
+                    { return found; }
+                }
+            catch (RuntimeException | LinkageError e)
+                {
+                if (logger != null)
+                    { logger.warn("schema lookup for "+LogSafe.text(sanitizedConfigName)+" failed in "+provider.getClass().getSimpleName()+": "+e.getClass().getSimpleName()); }
+                }
+            }
+        return null;
+        }
+
     /** {@inheritDoc} */
     @Override
     public Configuration getConfig(final String configName)
             throws ConfigException
         {
         // find associated schema
-        final ConfigSchema schema = this.ctx.getSchemaRepository().getSchema(ConfigNameSanitizer.sanitize(configName));
+        final ConfigSchema schema = schemaFor(ConfigNameSanitizer.sanitize(configName));
         return this.getConfig(configName, schema);
         }
 
@@ -373,13 +457,13 @@ public class DefaultConfigFactory implements ConfigFactory, BootstrapConfigConte
 
         // 3. go through the search list. For each entry, check with the location's ConfigStorage whether the combination SearchListEntry + configName yields results.
         // this is for finding existing BLOBs.
-        for (ConfigLocation searchLocation : ctx.getSearchList().getEntries())
+        for (ConfigStorageLocation searchLocation : ctx.getSearchList().getEntries())
             {
             // filtered at collection, like getRestrictedConfig(): reads, writes and getSourceLocations() then agree.
             if (!scopes.contains(searchLocation.getScope()))
                 continue; // skip the scopes which we don't want
-            ConfigStorageInterface storage = searchLocation.getStorage();
-            storage.updateBlobConfigurations(sanitizedConfigName, searchLocation, blobConfig);
+            ConfigStorageInstance storage = searchLocation.getStorage();
+            storage.updateBlobConfigurations(sanitizedConfigName, searchLocation, (BlobSink) blobConfig);
             }
         /*
         // 4. check whether an exception is wanted for empty configs
@@ -437,17 +521,63 @@ public class DefaultConfigFactory implements ConfigFactory, BootstrapConfigConte
         return layeredCfg;
         }
 
+    /**
+     * {@inheritDoc}
+     * An open instance with the registered schema is validated in place, so its "reported once" state is shared.
+     * For a configuration not open yet, a temporary instance is read, validated and closed again.
+     * So calling this will use a noticeable amount of memory temporarily. In environments with tight memory constraints
+     * (e.g. embedded) this should be considered carefully.
+     */
+    @Override
+    public List<ConfigEvent> validateAll()
+        {
+        if (closed)
+            { throw new ConfigException("ConfigFactory was closed."); }
+        List<ConfigEvent> rejected = new ArrayList<>();
+        for (String name : new TreeSet<>(ctx.getSchemaRepository().getRegisteredNames()))
+            {
+            ConfigSchema schema = ctx.getSchemaRepository().getSchema(name);
+            if (schema == null || schema.isNullSchema() || name.isEmpty())
+                { continue; }
+            String sanitizedName = ConfigNameSanitizer.sanitize(name);
+            WeakReference<Configuration> ref = instantiatedConfigs.get(sanitizedName);
+            Configuration open = (ref != null) ? ref.get() : null;
+            if (!isGoneOrClosed(open) && open.getConfigSchema() == schema)
+                {
+                rejected.addAll(open.validate());
+                continue;
+                }
+            LayeredConfiguration temporary = new LayeredConfiguration(sanitizedName, schema, ctx, this, false);
+            try
+                {
+                for (ConfigStorageLocation location : ctx.getSearchList().getEntries())
+                    {
+                    ConfigStorageInstance storage = location.getStorage();
+                    storage.updateConfigurationLayers(sanitizedName, location, temporary);
+                    }
+                rejected.addAll(temporary.validate());
+                }
+            finally
+                {
+                try
+                    { temporary.close(); } // erases the layers it read
+                catch (Exception e)
+                    { logger.debug("validateAll: closing the temporary instance of "+LogSafe.text(sanitizedName)+" failed"); }
+                }
+            }
+        return rejected;
+        }
+
     private LayeredConfiguration loadConfiguration(String sanitizedConfigName, ConfigSchema configSchema)
         {
         LayeredConfiguration layeredCfg = new LayeredConfiguration(sanitizedConfigName, configSchema, ctx, this); // which is a facade to the LayeredConfiguration.
         // 3. go through the search list. For each entry, check with the location's ConfigStorage whether the combination SearchListEntry + configName yields results.
-        List<ConfigLocation> searchList = ctx.getSearchList().getEntries();
+        List<ConfigStorageLocation> searchList = ctx.getSearchList().getEntries();
 
-        for (ConfigLocation location : searchList)
+        for (ConfigStorageLocation location : searchList)
             {
-            ConfigStorageInterface storage = location.getStorage();
+            ConfigStorageInstance storage = location.getStorage();
             storage.updateConfigurationLayers(sanitizedConfigName, location, layeredCfg);
-            storage.provideAdditionalLayers(sanitizedConfigName, layeredCfg);
             }
 
         // 4. check whether an exception is wanted for empty configs
@@ -492,14 +622,16 @@ public class DefaultConfigFactory implements ConfigFactory, BootstrapConfigConte
             { throw new ConfigException("ConfigFactory was closed."); }
         String sanitizedConfigName = ConfigNameSanitizer.sanitize(configName);
         // a bootstrap snapshot: not tracked or closed by the factory, so it must not start change checking.
-        LayeredConfiguration layeredCfg = new LayeredConfiguration(sanitizedConfigName, null, ctx, this, false);
-        for (ConfigLocation location : ctx.getSearchList().getEntries())
+        // It gets the registered schema like getConfig(): the module's bootstrap schema gives its defaults, types and
+        // SECRET markings (before MLIB-183 it was read without any schema).
+        ConfigSchema schema = schemaFor(sanitizedConfigName);
+        LayeredConfiguration layeredCfg = new LayeredConfiguration(sanitizedConfigName, schema, ctx, this, false);
+        for (ConfigStorageLocation location : ctx.getSearchList().getEntries())
             {
             if (!scopes.contains(location.getScope()))
                 continue;
-            ConfigStorageInterface storage = location.getStorage();
+            ConfigStorageInstance storage = location.getStorage();
             storage.updateConfigurationLayers(sanitizedConfigName, location, layeredCfg);
-            storage.provideAdditionalLayers(sanitizedConfigName, layeredCfg);
             }
         return layeredCfg;
         }
@@ -512,21 +644,5 @@ public class DefaultConfigFactory implements ConfigFactory, BootstrapConfigConte
         }
 
     // Planned extensions here.
-
-    /** {@inheritDoc} */
-    @Override
-    public void prependSearchEntry(ConfigLocation location, ConfigScope scope)
-        {
-        PolicyLocationGuard.checkApplicationLocation(ctx.getSettings(), scope, "search entry "+location);
-        this.ctx.getSearchList().insertAtScopeStart(location, scope);
-        }
-
-    /** {@inheritDoc} */
-    @Override
-    public void appendSearchEntry(ConfigLocation location, ConfigScope scope)
-        {
-        PolicyLocationGuard.checkApplicationLocation(ctx.getSettings(), scope, "search entry "+location);
-        this.ctx.getSearchList().insertAtScopeEnd(location, scope);
-        }
 }
 //___EOF___

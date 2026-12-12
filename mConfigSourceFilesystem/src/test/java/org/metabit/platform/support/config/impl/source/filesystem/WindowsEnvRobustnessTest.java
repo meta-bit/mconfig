@@ -1,7 +1,6 @@
 package org.metabit.platform.support.config.impl.source.filesystem;
 
 import org.junit.jupiter.api.Test;
-import org.metabit.platform.support.config.impl.ConfigSearchList;
 import org.metabit.platform.support.osdetection.OperatingSystem;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -15,7 +14,7 @@ public class WindowsEnvRobustnessTest {
         // Actually FileConfigStorage.init initializes the logger.
         // But initFileSearchLocations is what we want to test.
         
-        ConfigSearchList searchList = new ConfigSearchList();
+        SearchLocationList searchList = new SearchLocationList();
         
         // This is expected to throw NPE or InvalidPathException if not handled, 
         // because "AppData" etc are missing on Linux.

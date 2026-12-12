@@ -1,10 +1,9 @@
 package org.metabit.platform.support.config.tool;
 
-import org.metabit.platform.support.config.impl.entry.BooleanLiterals;
+import org.metabit.platform.support.config.spi.BooleanLiterals;
 import org.metabit.platform.support.config.*;
-import org.metabit.platform.support.config.impl.LayeredConfiguration;
-import org.metabit.platform.support.config.impl.entry.ConfigEntryFactory;
-import org.metabit.platform.support.config.impl.entry.SecretRedaction;
+import org.metabit.platform.support.config.spi.ConfigEntryFactory;
+import org.metabit.platform.support.config.spi.SecretRedaction;
 import org.metabit.platform.support.config.interfaces.ConfigEntrySpecification;
 import org.metabit.platform.support.config.interfaces.ConfigLayerInterface;
 import org.metabit.platform.support.config.schema.ConfigSchema;
@@ -26,7 +25,7 @@ public class SetCommand implements Callable<Integer>
     @ParentCommand
     private Main main;
 
-    @CommandLine.Parameters(index = "0", arity = "0..1", description = "Shortened syntax: [COMPANY:]APPLICATION[:SUBDIR...]:CONFIGNAME[@KEY] (key=value supported)")
+    @CommandLine.Parameters(index = "0", arity = "0..1", description = "Shortened syntax: [COMPANY:]APPLICATION[:SUBDIR...]:CONFIGNAME[@KEY] (key=value supported); just CONFIGNAME if company and application are set (MCONFIG_COMPANY/MCONFIG_APP or -c/-a)")
     private String shortened;
 
     @CommandLine.Parameters(index = "1", arity = "0..1", description = "Shortened key=value syntax")
@@ -140,7 +139,7 @@ public class SetCommand implements Callable<Integer>
             System.err.println("Error: Missing value. Use --value or key=value syntax.");
             return 1;
             }
-        Main.ConfigContext ctx = new Main.ConfigContext(main, commonOptions);
+        Main.ConfigContext ctx = new Main.ConfigContext(main, commonOptions, true);
         try
             {
             ctx.validate(true, true);

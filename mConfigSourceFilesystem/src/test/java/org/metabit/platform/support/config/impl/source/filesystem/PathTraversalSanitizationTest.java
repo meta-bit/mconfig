@@ -2,7 +2,6 @@ package org.metabit.platform.support.config.impl.source.filesystem;
 
 import org.junit.jupiter.api.Test;
 import org.metabit.platform.support.config.ConfigScope;
-import org.metabit.platform.support.config.impl.ConfigSearchList;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -22,7 +21,7 @@ public class PathTraversalSanitizationTest
     @Test
     public void testDotDotSegmentIsRejected()
         {
-        ConfigSearchList list = new ConfigSearchList();
+        SearchLocationList list = new SearchLocationList();
         Path tempBase;
         try { tempBase = Files.createTempDirectory("mconfig_traversal_test"); }
         catch (Exception e) { fail("Could not create temp dir: " + e.getMessage()); return; }
@@ -38,7 +37,7 @@ public class PathTraversalSanitizationTest
     @Test
     public void testDotDotInMiddleSegmentIsRejected()
         {
-        ConfigSearchList list = new ConfigSearchList();
+        SearchLocationList list = new SearchLocationList();
         Path tempBase;
         try { tempBase = Files.createTempDirectory("mconfig_traversal_test2"); }
         catch (Exception e) { fail("Could not create temp dir: " + e.getMessage()); return; }
@@ -53,7 +52,7 @@ public class PathTraversalSanitizationTest
     @Test
     public void testNormalSegmentsAreAccepted()
         {
-        ConfigSearchList list = new ConfigSearchList();
+        SearchLocationList list = new SearchLocationList();
         Path tempBase;
         try { tempBase = Files.createTempDirectory("mconfig_traversal_test3"); }
         catch (Exception e) { fail("Could not create temp dir: " + e.getMessage()); return; }

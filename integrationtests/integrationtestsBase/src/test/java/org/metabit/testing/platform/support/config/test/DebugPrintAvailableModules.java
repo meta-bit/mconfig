@@ -3,7 +3,8 @@ package org.metabit.testing.platform.support.config.test;
 import org.junit.jupiter.api.Test;
 import org.metabit.platform.support.config.interfaces.ConfigFormatInterface;
 import org.metabit.platform.support.config.interfaces.ConfigLoggingInterface;
-import org.metabit.platform.support.config.interfaces.ConfigStorageInterface;
+import org.metabit.platform.support.config.interfaces.ConfigModuleDescriptor;
+import org.metabit.platform.support.config.interfaces.ConfigModuleInterface;
 
 import java.util.ServiceLoader;
 
@@ -19,11 +20,12 @@ public class DebugPrintAvailableModules
             System.out.printf("\t%s\n", serviceInstance.getServiceModuleName());
             }
 
-        System.out.println("mConfig storages:");
-        ServiceLoader<org.metabit.platform.support.config.interfaces.ConfigStorageInterface> sl2 = ServiceLoader.load(org.metabit.platform.support.config.interfaces.ConfigStorageInterface.class);
-        for (ConfigStorageInterface serviceInstance : sl2)
+        System.out.println("mConfig modules:");
+        ServiceLoader<ConfigModuleInterface> sl2 = ServiceLoader.load(ConfigModuleInterface.class);
+        for (ConfigModuleInterface serviceInstance : sl2)
             {
-            System.out.printf("\t%s\t%s\n", serviceInstance.getStorageID(), serviceInstance.getStorageName());
+            ConfigModuleDescriptor descriptor = serviceInstance.describe();
+            System.out.printf("\t%s\t%s\n", descriptor.getModuleID(), descriptor.getContributions());
             }
 
         System.out.println("mConfig file formats:");

@@ -27,9 +27,9 @@ class UnknownScopePrefixTest
         try (ConfigFactory factory = builder.build())
             {
             List<ConfigLocation> searchList = factory.getSearchList();
-            assertTrue(searchList.stream().noneMatch(l->String.valueOf(l.getStorageInstanceHandle()).contains(MARKER+"-typo")),
+            assertTrue(searchList.stream().noneMatch(l->l.toLocationString().contains(MARKER+"-typo")),
                     "the misspelt entry must not become a path: "+searchList);
-            assertTrue(searchList.stream().anyMatch(l->l.getScope() == ConfigScope.HOST && String.valueOf(l.getStorageInstanceHandle()).contains(MARKER+"-valid")),
+            assertTrue(searchList.stream().anyMatch(l->l.getScope() == ConfigScope.HOST && l.toLocationString().contains(MARKER+"-valid")),
                     "valid entries still count: "+searchList);
             }
         }
@@ -47,7 +47,7 @@ class UnknownScopePrefixTest
             try (ConfigFactory factory = builder.build())
                 {
                 List<ConfigLocation> searchList = factory.getSearchList();
-                assertTrue(searchList.stream().anyMatch(l->l.getScope() == ConfigScope.APPLICATION && String.valueOf(l.getStorageInstanceHandle()).contains(MARKER+"-tr")),
+                assertTrue(searchList.stream().anyMatch(l->l.getScope() == ConfigScope.APPLICATION && l.toLocationString().contains(MARKER+"-tr")),
                         "a lower-case scope name must not depend on the default locale: "+searchList);
                 }
             }

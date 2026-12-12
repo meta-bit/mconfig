@@ -1,0 +1,31 @@
+[
+  {
+    "KEY": "connectString",
+    "TYPE": "STRING",
+    "DESCRIPTION": "ZooKeeper connect string, e.g. zk1:2181,zk2:2181,zk3:2181. No default: without it the ZooKeeper storage stays inactive."
+  },
+  {
+    "KEY": "rootPath",
+    "TYPE": "STRING",
+    "DESCRIPTION": "Root znode for mConfig; the CLUSTER scope reads <rootPath>/cluster, the ORGANIZATION scope <rootPath>/organization.",
+    "DEFAULT": "/mconfig"
+  },
+  {
+    "KEY": "sessionTimeoutMs",
+    "TYPE": "NUMBER",
+    "DESCRIPTION": "ZooKeeper session timeout in milliseconds.",
+    "DEFAULT": "60000"
+  },
+  {
+    "KEY": "retryBaseSleepMs",
+    "TYPE": "NUMBER",
+    "DESCRIPTION": "Base sleep time in milliseconds of the exponential back-off retry policy.",
+    "DEFAULT": "1000"
+  },
+  {
+    "KEY": "retryMaxRetries",
+    "TYPE": "NUMBER",
+    "DESCRIPTION": "Maximum number of retries of the exponential back-off retry policy.",
+    "DEFAULT": "3"
+  }
+]

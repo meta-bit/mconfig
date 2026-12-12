@@ -6,7 +6,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.metabit.platform.support.config.*;
-import org.metabit.platform.support.config.impl.LayeredConfiguration;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -168,9 +167,8 @@ public class TOMLIntegrationTest
 
     private void assertEntryType(Configuration cfg, String key, ConfigEntryType expectedType)
         {
-        assertTrue(cfg instanceof LayeredConfiguration, "Expected LayeredConfiguration");
-        LayeredConfiguration layered = (LayeredConfiguration) cfg;
-        ConfigEntry entry = layered.getConfigEntryFromFullKey(key, EnumSet.allOf(ConfigScope.class));
+        java.util.List<ConfigEntry> trace = cfg.getEntryTrace(key, EnumSet.allOf(ConfigScope.class));
+        ConfigEntry entry = trace.isEmpty() ? null : trace.get(0);
         assertNotNull(entry, "Missing entry for key: " + key);
         assertEquals(expectedType, entry.getType(), "Type mismatch for key: " + key);
         }

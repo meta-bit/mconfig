@@ -79,11 +79,11 @@ class ConfigFeatureTypeTest
                 // SPECIAL_CLASS features are not set via generic setFeature; use special setters if available.
                 switch (f)
                     {
-                    case TESTMODE_PARAMETERS:
+                    case TEST_ENVIRONMENT:
                     {
                     Map<String, String> ok = new HashMap<>();
-                    ok.put("key", "value");
-                    assertDoesNotThrow(()->b.setTestParameters(ok), "Expected setTestParameters to accept Map<String,String>");
+                    ok.put("KEY", "value");
+                    assertDoesNotThrow(()->b.setTestEnvironment(ok), "Expected setTestEnvironment to accept Map<String,String>");
                     break;
                     }
                     case CONFIG_SCHEMA_LIST:
@@ -98,19 +98,6 @@ class ConfigFeatureTypeTest
                     // No public setter exposed; just validate the type reporting API
                     assertTrue(f.isSpecialClassType(org.metabit.platform.support.osdetection.OperatingSystem.class),
                             "CURRENT_PLATFORM_OS should be SPECIAL_CLASS OperatingSystem");
-                    break;
-                    }
-                    case SECRETS_PROVIDER_CONFIG:
-                    {
-                    Map<String, Object> ok = new HashMap<>();
-                    ok.put("key", "value");
-                    assertDoesNotThrow(()->b.setSecretsProviderConfig(ok), "Expected setSecretsProviderConfig to accept Map<String,Object>");
-                    break;
-                    }
-                    case ADDITIONAL_SECRETS_PROVIDERS:
-                    {
-                    Map<String, Object> config = new HashMap<>();
-                    assertDoesNotThrow(()->b.addSecretsProvider("test-provider", config, ConfigScope.APPLICATION), "Expected addSecretsProvider to be accepted");
                     break;
                     }
                     default:
@@ -199,14 +186,17 @@ class ConfigFeatureTypeTest
     @Test
     void testSpecialClassSetterTypeValidation()
         {
-        // TESTMODE_PARAMETERS: accepts Map<String,String> via setTestParameters
+        // TEST_ENVIRONMENT: accepts Map<String,String> via setTestEnvironment; null names or values are refused
         ConfigFactoryBuilder b1 = newBuilder();
         Map<String, String> ok = new HashMap<>();
-        ok.put("key", "value");
-        // Ensure test mode is permitted/active before setting test parameters
+        ok.put("KEY", "value");
         b1.setFeature(PERMIT_TEST_MODE, true);
         b1.setFeature(TEST_MODE, true);
-        assertDoesNotThrow(()->b1.setTestParameters(ok), "setTestParameters should accept a Map<String,String>");
+        assertSame(b1, b1.setTestEnvironment(ok), "setTestEnvironment should accept a Map<String,String> and chain");
+        Map<String, String> nullValue = new HashMap<>();
+        nullValue.put("KEY", null);
+        assertThrows(ConfigException.class, ()->b1.setTestEnvironment(nullValue));
+        assertDoesNotThrow(()->b1.setTestEnvironment(null), "null clears the map");
 
         // CONFIG_SCHEMA_LIST: accepts Map<String, ConfigSchema> via setSchemas
         ConfigFactoryBuilder b2 = newBuilder();
@@ -255,8 +245,6 @@ class ConfigFeatureTypeTest
         assertTrue(AUTOMATIC_CONFIG_LOADING.isBooleanType());
         assertTrue(AUTOMATIC_CONFIG_CREATION.isBooleanType());
         assertTrue(ALLOW_MCONFIG_RUNTIME_SETTINGS.isBooleanType());
-        assertTrue(SECRETS_PROVIDER_ID.isStringType());
-        assertTrue(SECRETS_PROVIDER_CONFIG.isSpecialClassType(Map.class));
         }
 }
 //___EOF___

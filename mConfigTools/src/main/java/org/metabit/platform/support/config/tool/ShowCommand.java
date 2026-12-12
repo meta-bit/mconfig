@@ -16,7 +16,7 @@ public class ShowCommand implements Callable<Integer>
     @ParentCommand
     private Main main;
 
-    @CommandLine.Parameters(index = "0", arity = "0..1", description = "Shortened syntax: [COMPANY:]APPLICATION[:SUBDIR...]:CONFIGNAME")
+    @CommandLine.Parameters(index = "0", arity = "0..1", description = "Shortened syntax: [COMPANY:]APPLICATION[:SUBDIR...]:CONFIGNAME; just CONFIGNAME if company and application are set (MCONFIG_COMPANY/MCONFIG_APP or -c/-a)")
     private String shortened;
 
     @CommandLine.Mixin
@@ -29,7 +29,7 @@ public class ShowCommand implements Callable<Integer>
             {
             main.shortened = shortened;
             }
-        Main.ConfigContext ctx = new Main.ConfigContext(main, commonOptions);
+        Main.ConfigContext ctx = new Main.ConfigContext(main, commonOptions, true);
         try
             {
             ctx.validate(true, false);
@@ -40,8 +40,8 @@ public class ShowCommand implements Callable<Integer>
                     {
                     if (cfg.getConfigSchema().isNullSchema())
                         {
-                        System.out.println("WARNING: No config scheme defined for '"+ctx.configName+"'. Effective configuration may be incomplete or invalid.");
-                        System.out.println("Consider providing a config scheme to enable validation and documentation.");
+                        System.out.println("WARNING: No config schema defined for '"+ctx.configName+"'. Effective configuration may be incomplete or invalid.");
+                        System.out.println("Consider providing a config schema to enable validation and documentation.");
                         System.out.println();
                         }
                     System.out.println("Effective configuration for "+ctx.configName+":");

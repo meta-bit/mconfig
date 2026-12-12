@@ -31,6 +31,24 @@ public class ConfigurationPhaseWrapper extends AbstractConfiguration implements 
         }
 
     @Override
+    public java.util.List<ConfigEvent> validate()
+        {
+        return delegate.validate();
+        }
+
+    @Override
+    public java.util.List<ConfigEntry> getEntryTrace(String fullKey, EnumSet<ConfigScope> scopes)
+        {
+        return delegate.getEntryTrace(fullKey, scopes);
+        }
+
+    @Override
+    public ConfigLocation findWriteTarget(String fullKey, ConfigScope scope)
+        {
+        return delegate.findWriteTarget(fullKey, scope);
+        }
+
+    @Override
     public SecretValue getSecret(String fullKey)
             throws ConfigException
         {

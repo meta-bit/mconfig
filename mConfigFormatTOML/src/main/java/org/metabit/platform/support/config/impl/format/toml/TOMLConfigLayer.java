@@ -4,14 +4,12 @@ import org.metabit.platform.support.config.ConfigCheckedException;
 import org.metabit.platform.support.config.ConfigEntry;
 import org.metabit.platform.support.config.ConfigEntryType;
 import org.metabit.platform.support.config.ConfigFeature;
-import org.metabit.platform.support.config.ConfigLocation;
 import org.metabit.platform.support.config.ConfigScope;
-import org.metabit.platform.support.config.ConfigSource;
-import org.metabit.platform.support.config.impl.ConfigFactorySettings;
-import org.metabit.platform.support.config.impl.ConfigLocationImpl;
-import org.metabit.platform.support.config.impl.entry.ConfigEntryMetadata;
-import org.metabit.platform.support.config.impl.entry.GenericConfigEntryLeaf;
+import org.metabit.platform.support.config.interfaces.FactorySettings;
+import org.metabit.platform.support.config.spi.ConfigEntryMetadata;
+import org.metabit.platform.support.config.spi.GenericConfigEntryLeaf;
 import org.metabit.platform.support.config.interfaces.ConfigLayerInterface;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
 import org.metabit.platform.support.config.impl.format.toml.TomlModel.TomlArray;
 import org.metabit.platform.support.config.impl.format.toml.TomlModel.TomlArrayTable;
 import org.metabit.platform.support.config.impl.format.toml.TomlModel.TomlArrayItem;
@@ -36,20 +34,21 @@ import java.util.Map;
 final class TOMLConfigLayer implements ConfigLayerInterface
 {
     private final TOMLFileFormat format;
-    private final TomlTable      root;
-    private final ConfigSource   source;
-    private final List<String>   globalHeaderComments;
+    private final TomlTable             root;
+    private final ConfigStorageLocation source;
+    private final List<String>          globalHeaderComments;
     private final boolean        writeable;
     private final boolean        writeCache;
     private final boolean        readCommentsFlag;
     private final boolean        writeCommentsFlag;
     private       int            writeChanges;
 
-    TOMLConfigLayer(ConfigFactorySettings settings, ConfigLocation location, TOMLFileFormat format, TomlTable root, Path path)
+    /** @param location the layer's own location, made by the storage; reported as is */
+    TOMLConfigLayer(FactorySettings settings, ConfigStorageLocation location, TOMLFileFormat format, TomlTable root)
         {
         this.format = format;
         this.root = root;
-        this.source = new ConfigLocationImpl(location, this, format, path);
+        this.source = location;
         this.globalHeaderComments = new ArrayList<>();
         this.writeable = location.isWriteable();
         this.writeCache = !settings.getBoolean(ConfigFeature.WRITE_SYNC);
@@ -72,7 +71,7 @@ final class TOMLConfigLayer implements ConfigLayerInterface
             return null;
             }
 
-        ConfigEntryMetadata meta = new ConfigEntryMetadata(source);
+        ConfigEntryMetadata meta = ConfigEntryMetadata.ofLayer(this);
         if (readCommentsFlag)
             {
             attachComments(hierarchicalKey, value, meta);
@@ -249,7 +248,7 @@ final class TOMLConfigLayer implements ConfigLayerInterface
         }
 
     @Override
-    public ConfigSource getSource()
+    public ConfigStorageLocation getLocation()
         {
         return source;
         }

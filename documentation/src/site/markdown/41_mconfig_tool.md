@@ -20,6 +20,35 @@ It is also distributed as a standalone executable in OS packages such as .deb.
 - `search-paths`: List all directories and storage locations where mConfig looks for files.
 - `set`: Set or update a configuration entry. Supports `key=value` pairs or `-K/--key` with `-V/--value`. Requires a target `--scope` unless implied by schema.
 - `monitor`: Monitor a configuration for real-time changes. Keeps running until interrupted.
+- `modules` (since 0.9.0): For debugging and development. Lists the mConfig modules found, what each one
+  contributes (storages, formats, loggers, …), and whether each contribution was used or refused, and why
+  (disabled by `DISABLED_MODULE_IDS`, conflicting capability, failed self-test, not allowed). Also shows the
+  storage order in effect, with each storage's category, and the storage instances: each storage's default
+  instance and those made for sources the application added, used or not, and why. Takes
+  `[COMPANY:]APPLICATION`, like `search-paths`, since a component file can change the decisions. All output formats
+  (`-f JSON`, `CSV`, `YAML`, `TOML`); the reasons are for people to read, not to parse. In normal use you don't need
+  to think about modules.
+
+  ```text
+  $ mconfig modules metabit:demoApp
+  Modules for metabit / demoApp (report complete):
+  Modules and contributions:
+    + core: accepted
+    + source-filesystem storage files: accepted
+    - source-winregistry storage registry: refused (its test() refused to run with the current settings)
+    …
+  Storage order within a scope (highest first):
+    1. RAM-RUNTIME (IN_MEMORY)
+    …
+    5. files (LOCAL)
+    6. JAR (BUNDLED)
+  Storage instances (in start order):
+    + files files default: used
+    …
+  ```
+
+  From code, the same report comes from `ConfigFactoryDiagnostics.of(factory)` (a `ModuleReport`), e.g. for a test
+  that checks a module was really used.
 
 ### Experimental commands
 
@@ -30,12 +59,12 @@ Do not rely on their output in automation yet.
 - `validate`: Validate a configuration against its schema. Checks the effective values only,
   not the values in each layer.
 - `propose-schema`: Generate a draft `ConfigSchema` JSON from an existing configuration.
-  Currently disabled; being rewritten for 0.9.2.
+  Currently disabled; being rewritten for 0.9.6.
 - `kubernetes-rbac`: Print a Role and RoleBinding for the ServiceAccount of a pod that reads its
   configuration through the Kubernetes sources. **The output is a broad template:** it grants read
   on all ConfigMaps and Secrets in the namespace. Restrict it with `resourceNames` to the
   resources you configured before applying it. A generator limited to the configured resources is
-  planned for 0.9.3.
+  planned for 0.9.7.
 
 ### 4.1.2.1 `set` command options:
 - `-V, --value=<value>`: The value to set. Shorthand `-V` is intentionally used for value (not for version).
@@ -93,6 +122,19 @@ Examples:
 - `mconfig :myapp:database show` (app-only)
   Both equivalent to `mconfig --company [""""] --app myapp --config database show`.
 
+If company and application are already given, by `MCONFIG_COMPANY` and `MCONFIG_APP` or by `-c`/`-a`,
+a single word is the configuration name for commands that work on one configuration
+(`show`, `get`, `set`, `monitor`, `validate`); then you specify neither company nor application:
+
+```bash
+export MCONFIG_COMPANY=mycompany MCONFIG_APP=myapp
+mconfig mailer show
+mconfig mailer@smtp/port get
+```
+
+Without both of them, a single word is the application, as before. For `list` and `search-paths`, which
+take no configuration name, a single word is always the application.
+
 ## 4.1.5 Environment Variables
 
 The tool automatically picks up the following environment variables if the corresponding options are not provided:
@@ -108,6 +150,9 @@ Test/CI note: The CLI does not enable Test Mode by default. For isolated tests, 
    ```bash
    mconfig --company mycomp --app myapp list
    ```
+   A search path that cannot be read for lack of access rights is reported on stderr
+   (`Warning: search path not readable (permission denied): ...`), also for a directory below a parent
+   without access rights; the list is incomplete then.
 
 2. Show effective configuration:
    ```bash
@@ -118,12 +163,12 @@ Test/CI note: The CLI does not enable Test Mode by default. For isolated tests, 
 
 3. Get value and metadata for a specific key:
    ```bash
-   mconfig mycomp:myapp:db:password get
+   mconfig mycomp:myapp:db@password get
    ```
 
 4. Change output to JSON for scripting:
    ```bash
-   mconfig mycomp:myapp:settings show -o JSON
+   mconfig mycomp:myapp:settings show -f JSON
    ```
 
 5. See where the values in your configuration are coming from:

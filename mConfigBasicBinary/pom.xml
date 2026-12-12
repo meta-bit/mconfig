@@ -6,7 +6,7 @@
     <parent>
         <groupId>org.metabit.platform.support.config</groupId>
         <artifactId>mconfig</artifactId>
-        <version>0.8.17</version>
+        <version>0.9.0</version>
     </parent>
 
     <artifactId>mconfigbasicbinary</artifactId>
@@ -17,9 +17,6 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.source>9</maven.compiler.source>
         <maven.compiler.target>9</maven.compiler.target>
-        <maven.shade.plugin.version>3.6.0</maven.shade.plugin.version>
-        <maven.compiler.plugin.version>3.14.0</maven.compiler.plugin.version>
-        <maven.javadoc.plugin.version>3.5.0</maven.javadoc.plugin.version>
     </properties>
 
     <dependencies>
@@ -77,7 +74,6 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
-                <version>${maven.compiler.plugin.version}</version>
                 <configuration>
                     <source>${maven.compiler.source}</source>
                     <target>${maven.compiler.target}</target>
@@ -87,7 +83,6 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-javadoc-plugin</artifactId>
-                <version>${maven.javadoc.plugin.version}</version>
                 <configuration>
                     <!-- pulls in javadoc from the modules shaded -->
                     <includeDependencySources>true</includeDependencySources>
@@ -101,11 +96,20 @@
                 </configuration>
             </plugin>
 
+            <!-- this module has no classes of its own, so maven-jar-plugin 3.2+ considers its JAR up to date and keeps the
+                 previously shaded one; shade would then take that as the project artifact and its old classes would win
+                 over the fresh dependencies. Always start from a new, empty JAR (MLIB-169, 2026-11-28). -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <configuration>
+                    <forceCreation>true</forceCreation>
+                </configuration>
+            </plugin>
             <!-- the actual shading -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-shade-plugin</artifactId>
-                <version>${maven.shade.plugin.version}</version>
                 <executions>
                     <execution>
                         <phase>package</phase>
@@ -114,18 +118,22 @@
                         </goals>
                         <configuration>
                             <minimizeJar>false</minimizeJar>
-                            <createDependencyReducedPom>false</createDependencyReducedPom>
+                            <!-- the published POM must not list the bundled modules, or users get every class
+                                 twice: once from this JAR, once from the module JARs (MLIB-93, 2026-11-27) -->
+                            <createDependencyReducedPom>true</createDependencyReducedPom>
+                            <dependencyReducedPomLocation>${project.build.directory}/dependency-reduced-pom.xml</dependencyReducedPomLocation>
+                            <!-- this module has no sources of its own; Maven Central requires a -sources.jar,
+                                 so it is shaded from the bundled modules' source JARs (MLIB-93, 2026-11-28) -->
+                            <createSourcesJar>true</createSourcesJar>
                             <transformers>
                                 <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
-                                <transformer implementation="org.apache.maven.plugins.shade.resource.IncludeResourceTransformer">
-                                    <resource>module-info.class</resource>
-                                    <file>${project.build.outputDirectory}/module-info.class</file>
-                                </transformer>
                             </transformers>
                             <filters>
                                 <filter>
                                     <artifact>*:*</artifact>
                                     <excludes>
+                                        <!-- class path only, by definition (MLIB-93, 2026-11-26): no module-info at all,
+                                             or the shaded JAR would become one of the bundled modules by accident -->
                                         <exclude>module-info.class</exclude>
                                         <exclude>META-INF/maven/**</exclude>
                                     </excludes>

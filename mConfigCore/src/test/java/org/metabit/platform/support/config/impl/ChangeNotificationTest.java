@@ -2,10 +2,11 @@ package org.metabit.platform.support.config.impl;
 
 import org.junit.jupiter.api.Test;
 import org.metabit.platform.support.config.*;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
 import org.metabit.platform.support.config.mockups.MockConfigFactory;
 
-import org.metabit.platform.support.config.source.core.InMemoryLayer;
-import org.metabit.platform.support.config.source.core.InMemoryLayerSource;
+import org.metabit.platform.support.config.spi.InMemoryLayer;
+import org.metabit.platform.support.config.source.core.InMemoryLayerStorage;
 
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -40,7 +41,7 @@ public class ChangeNotificationTest
         // Now change the value
         cfg.put("testkey", "changed", ConfigScope.RUNTIME);
         
-        // InMemoryLayerSource requires manual trigger of change flag for this test
+        // InMemoryLayerStorage requires manual trigger of change flag for this test
         InMemoryLayer layer = null;
         for (org.metabit.platform.support.config.interfaces.ConfigLayerInterface l : layeredCfg.configs)
             {
@@ -51,14 +52,14 @@ public class ChangeNotificationTest
                 }
             }
         assertNotNull(layer);
-        InMemoryLayerSource source = (InMemoryLayerSource) layer.getSource().getStorage();
+        InMemoryLayerStorage source = (InMemoryLayerStorage) layer.getLocation().getStorage();
         source.triggerChangeCheck(null);
         
         // Now run the checker again
         layeredCfg.changeChecker.checkAndNotify(layeredCfg.configs, layeredCfg.changeNotifier);
         
         assertTrue(latch.await(5, TimeUnit.SECONDS), "Notification should be received after change");
-        assertEquals(layer.getSource(), notifiedLocation.get());
+        assertEquals(layer.getLocation(), notifiedLocation.get());
         }
 
     @Test
@@ -75,9 +76,9 @@ public class ChangeNotificationTest
         cfg.unsubscribeFromUpdates(listener);
             
         // Trigger a change
-        // MockConfigFactory manually adds an InMemoryLayerSource to search list
-        ConfigLocation loc = factory.getSearchList().get(0);
-        InMemoryLayerSource source = (InMemoryLayerSource) loc.getStorage();
+        // MockConfigFactory manually adds an InMemoryLayerStorage to search list
+        ConfigStorageLocation loc = factory.ctx.getSearchList().getEntries().get(0);
+        InMemoryLayerStorage source = (InMemoryLayerStorage) loc.getStorage();
         
         assertNotNull(source);
         source.triggerChangeCheck(null);

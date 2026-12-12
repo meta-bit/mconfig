@@ -9,14 +9,13 @@ import tools.jackson.databind.ObjectWriter;
 import tools.jackson.dataformat.yaml.YAMLFactory;
 import org.metabit.platform.support.config.ConfigEvent;
 import org.metabit.platform.support.config.ConfigFeature;
-import org.metabit.platform.support.config.ConfigLocation;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
 import org.metabit.platform.support.config.ConfigParseException;
-import org.metabit.platform.support.config.impl.ConfigFactorySettings;
+import org.metabit.platform.support.config.interfaces.FactorySettings;
 import org.metabit.platform.support.config.interfaces.ConfigFileFormatInterface;
 import org.metabit.platform.support.config.interfaces.ConfigLayerInterface;
 import org.metabit.platform.support.config.interfaces.ConfigLoggingInterface;
 
-import java.io.File;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -30,13 +29,18 @@ import java.util.List;
 public class YAMLwithJacksonFormat implements ConfigFileFormatInterface
 {
     private ConfigLoggingInterface logger;
-    private ConfigFactorySettings  settings;
+    private FactorySettings  settings;
 
     @Override
     public String getFormatID()
         {
         return "YAMLwithJackson";
         }
+
+    /** JSON Pointer (RFC 6901) of the entry in the YAML tree. */
+    @Override
+    public String fragmentFor(String fullKey)
+        { return org.metabit.platform.support.config.spi.UriFragments.jsonPointer(fullKey); }
 
     @Override
     public List<String> getFilenameExtensions()
@@ -45,7 +49,7 @@ public class YAMLwithJacksonFormat implements ConfigFileFormatInterface
         }
 
     @Override
-    public boolean testComponent(ConfigFactorySettings configFactorySettings, ConfigLoggingInterface configLoggingInterface)
+    public boolean testComponent(FactorySettings configFactorySettings, ConfigLoggingInterface configLoggingInterface)
         {
         this.logger = configLoggingInterface;
         this.settings = configFactorySettings;
@@ -53,33 +57,13 @@ public class YAMLwithJacksonFormat implements ConfigFileFormatInterface
         }
 
     @Override
-    public ConfigLayerInterface readFile(File file, ConfigLocation configLocation)
+    public ConfigLayerInterface readStream(InputStream inputStream, ConfigStorageLocation configLocation)
             throws ConfigParseException
         {
         ObjectMapper mapper = new ObjectMapper(new YAMLFactory());
         try
             {
-            return toLayer(mapper, mapper.readTree(file), configLocation, file.toPath());
-            }
-        catch (JacksonException ex)
-            {
-            throw toParseException(ex);
-            }
-        catch (RuntimeException e)
-            {
-            throw readFailure(e);
-            }
-        }
-
-
-    @Override
-    public ConfigLayerInterface readStream(InputStream inputStream, ConfigLocation configLocation)
-            throws ConfigParseException
-        {
-        ObjectMapper mapper = new ObjectMapper(new YAMLFactory());
-        try
-            {
-            return toLayer(mapper, mapper.readTree(inputStream), configLocation, inputStream);
+            return toLayer(mapper, mapper.readTree(inputStream), configLocation);
             }
         catch (JacksonException ex)
             {
@@ -92,7 +76,7 @@ public class YAMLwithJacksonFormat implements ConfigFileFormatInterface
         }
 
     /** empty content gives an empty layer; a configuration needs a mapping or a sequence at top level. */
-    private ConfigLayerInterface toLayer(ObjectMapper mapper, JsonNode rootNode, ConfigLocation configLocation, Object storageInstanceHandle)
+    private ConfigLayerInterface toLayer(ObjectMapper mapper, JsonNode rootNode, ConfigStorageLocation configLocation)
             throws ConfigParseException
         {
         if (rootNode == null || rootNode.isMissingNode() || rootNode.isNull())
@@ -105,7 +89,7 @@ public class YAMLwithJacksonFormat implements ConfigFileFormatInterface
                     .remediation(ConfigEvent.Remediation.FIX_SYNTAX, "Put the configuration into a YAML mapping.")
                     .build();
             }
-        return getYamlJacksonConfigLayer(configLocation, rootNode, storageInstanceHandle);
+        return getYamlJacksonConfigLayer(configLocation, rootNode);
         }
 
     /** a Jackson error, with position and key path; the parser's message goes in as parser detail only. */
@@ -152,7 +136,7 @@ public class YAMLwithJacksonFormat implements ConfigFileFormatInterface
         }
 
     @Override
-    public ConfigLayerInterface createFile(Path fileWithPath, ConfigLocation configLocation)
+    public ConfigLayerInterface createFile(Path fileWithPath, ConfigStorageLocation configLocation)
         {
         try
             {
@@ -174,7 +158,7 @@ public class YAMLwithJacksonFormat implements ConfigFileFormatInterface
                 ObjectWriter writer = mapper.writerWithDefaultPrettyPrinter();
                 writer.writeValue(fileInstance.toFile(), rootNode);
                 }
-            return getYamlJacksonConfigLayer(configLocation, rootNode, fileWithPath);
+            return getYamlJacksonConfigLayer(configLocation.child(this, fileWithPath), rootNode);
             }
         catch (Exception e)
             {
@@ -188,7 +172,7 @@ public class YAMLwithJacksonFormat implements ConfigFileFormatInterface
         if (layer instanceof YAMLJacksonConfigLayer)
             {
             YAMLJacksonConfigLayer yamlLayer = (YAMLJacksonConfigLayer) layer;
-            Path path = (Path) yamlLayer.getSource().getStorageInstanceHandle();
+            Path path = (Path) yamlLayer.getLocation().getHandle();
             JsonNode rootNode = yamlLayer.getRootNode();
             try
                 {
@@ -215,13 +199,13 @@ public class YAMLwithJacksonFormat implements ConfigFileFormatInterface
         }
 
 
-    private YAMLJacksonConfigLayer getYamlJacksonConfigLayer(ConfigLocation configLocation, JsonNode rootNode, Object storageInstanceHandle)
+    private YAMLJacksonConfigLayer getYamlJacksonConfigLayer(ConfigStorageLocation configLocation, JsonNode rootNode)
         {
         switch (rootNode.getNodeType())
             {
             case OBJECT:
             case ARRAY:
-                return new YAMLJacksonConfigLayer(settings, logger, configLocation, this, rootNode, storageInstanceHandle);
+                return new YAMLJacksonConfigLayer(settings, logger, configLocation, rootNode);
             default:
                 logger.warn("YAML toplevel token type "+rootNode.getNodeType()+" not supported");
                 return null;

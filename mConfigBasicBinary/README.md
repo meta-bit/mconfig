@@ -25,12 +25,13 @@
 
 mConfigBasicBinary is the "batteries-included" base distribution of mConfig packaged as a
 single, (signed), shaded JAR. It bundles the core API plus the most common sources
-and formats, while remaining JPMS-friendly (it ships a `module-info.class`).
+and formats. It is meant for the **class path**, for setups where JPMS is not available or not wanted; it
+ships no `module-info.class`. On the module path, use the individual modules (`mconfigbasic`).
 
 ## What it includes
 
 - `mConfigCore` (core API)
-- `mConfigScheme` (schema validation and defaults)
+- `mConfigSchema` (schema validation and defaults)
 - `mConfigSecrets` (secret handling)
 - `mConfigUtil` (utility helpers)
 - `mConfigSourceJAR` (read config from classpath/JAR resources)
@@ -54,13 +55,12 @@ these files as well; see
 
 - Packaging: mConfigBasicBinary is a shaded JAR;
   mConfigBasic is a `pom` that aggregates dependencies.
-- JPMS: mConfigBasicBinary provides the `mConfigBasicBinary` module and re-exports the core
-  modules; with mConfigBasic you must `requires` individual modules in your
-  `module-info.java`.
+- JPMS: mConfigBasicBinary is for the class path only (since 0.9.0; up to 0.8.x it shipped a
+  `module-info.class` that could not resolve on the module path). For JPMS, use mConfigBasic and
+  `requires` the individual modules in your `module-info.java`.
 - Dependency control: mConfigBasic keeps dependencies visible and swappable;
   mConfigBasicBinary intentionally hides them behind one binary.
-- JDK level: mConfigBasicBinary targets JDK 9+ (per its module-info); mConfigBasic
-  follows the parent build defaults (currently JDK 11+).
+- JDK level: like the rest of mConfig (currently JDK 11+).
 
 ## Usage
 

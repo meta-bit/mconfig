@@ -2,13 +2,14 @@ package org.metabit.platform.support.config.impl.format.json.jackson;
 
 import org.junit.jupiter.api.Test;
 import org.metabit.platform.support.config.ConfigEvent;
-import org.metabit.platform.support.config.ConfigLocation;
 import org.metabit.platform.support.config.ConfigParseException;
-import org.metabit.platform.support.config.impl.ConfigFactorySettings;
-import org.metabit.platform.support.config.impl.logging.NullLogging;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
+import org.metabit.platform.support.config.interfaces.FactorySettings;
+import org.metabit.platform.support.config.spi.ConfigLoggers;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
@@ -21,9 +22,9 @@ class JSONParseErrorTest
 {
     private static ConfigParseException parse(JSONwithJacksonFormat format, String content)
         {
-        format.testComponent(new ConfigFactorySettings(), NullLogging.getSingletonInstance());
+        format.testComponent(FactorySettings.of(Map.of()), ConfigLoggers.none());
         return assertThrows(ConfigParseException.class,
-                ()->format.readStream(new ByteArrayInputStream(content.getBytes(StandardCharsets.UTF_8)), mock(ConfigLocation.class)));
+                ()->format.readStream(new ByteArrayInputStream(content.getBytes(StandardCharsets.UTF_8)), mock(ConfigStorageLocation.class)));
         }
 
     @Test
@@ -57,8 +58,8 @@ class JSONParseErrorTest
     void emptyContentGivesAnEmptyLayer() throws Exception
         {
         JSONwithJacksonFormat format = new JSONwithJacksonFormat();
-        format.testComponent(new ConfigFactorySettings(), NullLogging.getSingletonInstance());
-        assertNotNull(format.readStream(new ByteArrayInputStream(new byte[0]), mock(ConfigLocation.class)));
+        format.testComponent(FactorySettings.of(Map.of()), ConfigLoggers.none());
+        assertNotNull(format.readStream(new ByteArrayInputStream(new byte[0]), mock(ConfigStorageLocation.class)));
         }
 }
 //___EOF___

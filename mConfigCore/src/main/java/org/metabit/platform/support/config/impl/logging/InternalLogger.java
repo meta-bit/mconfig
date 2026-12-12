@@ -1,7 +1,7 @@
 package org.metabit.platform.support.config.impl.logging;
 
 import org.metabit.platform.support.config.ConfigFeature;
-import org.metabit.platform.support.config.impl.ConfigFactorySettings;
+import org.metabit.platform.support.config.interfaces.FactorySettings;
 import org.metabit.platform.support.config.interfaces.ConfigLoggingInterface;
 
 import java.io.FileOutputStream;
@@ -42,7 +42,7 @@ public class InternalLogger implements ConfigLoggingInterface
     }
 
     @Override
-    public boolean init(ConfigFactorySettings settings)
+    public boolean init(FactorySettings settings)
     {
         this.logLevel = settings.getInteger(ConfigFeature.LOGLEVEL_NUMBER);
         

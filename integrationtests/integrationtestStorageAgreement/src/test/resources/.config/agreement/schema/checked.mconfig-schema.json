@@ -1,0 +1,13 @@
+[
+  { "KEY": "port",    "TYPE": "NUMBER",   "PATTERN": "[1024, 65535]" },
+  { "KEY": "small",   "TYPE": "NUMBER",   "PATTERN": "uint8" },
+  { "KEY": "ratio",   "TYPE": "NUMBER" },
+  { "KEY": "level",   "TYPE": "ENUM",     "PATTERN": "DEBUG|INFO|WARN|ERROR" },
+  { "KEY": "levels",  "TYPE": "ENUM_SET", "PATTERN": "DEBUG|INFO|WARN|ERROR" },
+  { "KEY": "flag",    "TYPE": "BOOLEAN" },
+  { "KEY": "name",    "TYPE": "STRING",   "PATTERN": "^[a-z][a-z0-9-]*$" },
+  { "KEY": "url",     "TYPE": "URI" },
+  { "KEY": "timeout", "TYPE": "DURATION" },
+  { "KEY": "day",     "TYPE": "DATE" },
+  { "KEY": "hosts",   "TYPE": "MULTIPLE_STRINGS", "ARITY": "1..2" }
+]

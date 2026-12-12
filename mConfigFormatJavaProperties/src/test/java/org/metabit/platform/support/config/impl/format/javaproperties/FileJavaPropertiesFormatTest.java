@@ -1,14 +1,14 @@
 package org.metabit.platform.support.config.impl.format.javaproperties;
 
 import org.junit.jupiter.api.Test;
-import org.metabit.platform.support.config.ConfigLocation;
 import org.metabit.platform.support.config.ConfigScope;
-import org.metabit.platform.support.config.impl.ConfigFactorySettings;
-import org.metabit.platform.support.config.impl.ConfigLocationImpl;
-import org.metabit.platform.support.config.impl.logging.NullLogging;
 import org.metabit.platform.support.config.interfaces.ConfigLayerInterface;
-import org.metabit.platform.support.config.interfaces.ConfigStorageInterface;
+import org.metabit.platform.support.config.interfaces.ConfigStorageInstance;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
+import org.metabit.platform.support.config.interfaces.FactorySettings;
 import org.metabit.platform.support.config.schema.ConfigSchema;
+import org.metabit.platform.support.config.spi.ConfigLoggers;
+import org.metabit.platform.support.config.spi.ConfigStorageLocations;
 
 import java.io.ByteArrayInputStream;
 import java.net.URI;
@@ -17,6 +17,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -40,14 +41,13 @@ public class FileJavaPropertiesFormatTest
     public void testReadStream() throws Exception
         {
         FileJavaPropertiesFormat format = new FileJavaPropertiesFormat();
-        ConfigFactorySettings settings = new ConfigFactorySettings();
-        format.testComponent(settings, NullLogging.getSingletonInstance());
+        format.testComponent(FactorySettings.of(Map.of()), ConfigLoggers.none());
 
         String properties = "foo=bar\n" +
                            "nested/key=value\n";
 
         ByteArrayInputStream inputStream = new ByteArrayInputStream(properties.getBytes(StandardCharsets.UTF_8));
-        ConfigLocation location = new ConfigLocationImpl(ConfigScope.SESSION, new TestStorage(), format, null);
+        ConfigStorageLocation location = ConfigStorageLocations.of(ConfigScope.SESSION, new TestStorage(), format, null);
 
         ConfigLayerInterface layer = format.readStream(inputStream, location);
 
@@ -60,8 +60,7 @@ public class FileJavaPropertiesFormatTest
     public void testCommentsRoundTrip() throws Exception
         {
         FileJavaPropertiesFormat format = new FileJavaPropertiesFormat();
-        ConfigFactorySettings settings = new ConfigFactorySettings();
-        format.testComponent(settings, NullLogging.getSingletonInstance());
+        format.testComponent(FactorySettings.of(Map.of()), ConfigLoggers.none());
 
         String properties = ""
                 + "# top comment\n"
@@ -73,8 +72,10 @@ public class FileJavaPropertiesFormatTest
         try
             {
             Files.writeString(tempFile, properties, StandardCharsets.UTF_8);
-            ConfigLocation location = new ConfigLocationImpl(ConfigScope.SESSION, new TestStorage(), format, tempFile);
-            ConfigLayerInterface layer = format.readFile(tempFile.toFile(), location);
+            ConfigStorageLocation location = ConfigStorageLocations.of(ConfigScope.SESSION, new TestStorage(), format, tempFile);
+            ConfigLayerInterface layer;
+            try (java.io.InputStream in = Files.newInputStream(tempFile))
+                { layer = format.readStream(in, location); }
             assertNotNull(layer);
             format.writeFile(layer);
 
@@ -91,34 +92,28 @@ public class FileJavaPropertiesFormatTest
             }
         }
 
-    private static final class TestStorage implements ConfigStorageInterface
+    private static final class TestStorage implements ConfigStorageInstance
         {
         @Override
-        public String getStorageName()
+        public String getProviderID()
             {
             return "test";
             }
 
         @Override
-        public String getStorageID()
+        public String getInstanceID()
             {
             return "test";
             }
 
         @Override
-        public boolean test(ConfigFactorySettings settings, org.metabit.platform.support.config.interfaces.ConfigLoggingInterface logger)
+        public boolean init(org.metabit.platform.support.config.interfaces.ConfigFactoryContext ctx)
             {
             return true;
             }
 
         @Override
-        public boolean init(org.metabit.platform.support.config.impl.ConfigFactoryInstanceContext ctx)
-            {
-            return true;
-            }
-
-        @Override
-        public void exit()
+        public void close()
             {
             }
 
@@ -129,29 +124,24 @@ public class FileJavaPropertiesFormatTest
             }
 
         @Override
-        public URI getURIforConfigLocation(ConfigLocation configLocation, String key, String optionalFragment)
+        public URI getURIforConfigLocation(ConfigStorageLocation configLocation, String key, String optionalFragment)
             {
             return URI.create("test://properties");
             }
 
         @Override
-        public void updateConfigurationLayers(String sanitizedConfigName, ConfigLocation possibleSource, org.metabit.platform.support.config.interfaces.LayeredConfigurationInterface layeredCfg)
+        public void updateConfigurationLayers(String sanitizedConfigName, ConfigStorageLocation possibleSource, org.metabit.platform.support.config.interfaces.LayeredConfigurationInterface layeredCfg)
             {
             }
 
         @Override
-        public org.metabit.platform.support.config.interfaces.ConfigLayerInterface createConfigurationLayer(String configName, ConfigLocation location, ConfigSchema configScheme, org.metabit.platform.support.config.impl.LayeredConfiguration layeredConfiguration)
+        public org.metabit.platform.support.config.interfaces.ConfigLayerInterface createConfigurationLayer(String configName, ConfigStorageLocation location, ConfigSchema configScheme, org.metabit.platform.support.config.interfaces.LayeredConfigurationInterface layeredConfiguration)
             {
             return null;
             }
 
         @Override
-        public void updateBlobConfigurations(String sanitizedConfigName, ConfigLocation location, org.metabit.platform.support.config.impl.BlobConfiguration blobConfig)
-            {
-            }
-
-        @Override
-        public java.util.Set<org.metabit.platform.support.config.ConfigDiscoveryInfo> listAvailableConfigurations(ConfigLocation location)
+        public java.util.Set<org.metabit.platform.support.config.ConfigDiscoveryInfo> listAvailableConfigurations(ConfigStorageLocation location)
             {
             return Collections.emptySet();
             }

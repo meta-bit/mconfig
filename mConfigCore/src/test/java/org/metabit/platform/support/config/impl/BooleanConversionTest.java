@@ -4,7 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.metabit.platform.support.config.*;
-import org.metabit.platform.support.config.impl.entry.BooleanLiterals;
+import org.metabit.platform.support.config.spi.BooleanLiterals;
 
 
 import static org.junit.jupiter.api.Assertions.*;

@@ -79,16 +79,16 @@ public class ConfigUtil
         }
 
     /**
-     * test a config scheme. allows you to test generated schemes etc.
+     * test a config schema. allows you to test generated schemas etc.
      * before compiling them in.
      *
-     * @param configSchemeInJsonFormat the scheme to be checked
+     * @param configSchemaInJsonFormat the schema to be checked
      * @return true if it is OK, false if it has errors.
      */
-    public boolean testConfigSchema(final String configSchemeInJsonFormat)
+    public boolean testConfigSchema(final String configSchemaInJsonFormat)
         {
         try
-            { return ConfigSchemaFactory.create().testSchemaJSON(configSchemeInJsonFormat); }
+            { return ConfigSchemaFactory.create().testSchemaJSON(configSchemaInJsonFormat); }
         catch (Exception e)
             { return false; }
         }
@@ -108,12 +108,28 @@ public class ConfigUtil
      * @return the Properties object with all entries converted to String
      *
      * @throws UnsupportedOperationException if the configuration has no ConfigSchema
+     * @since 0.9.0
+     */
+    static public java.util.Properties copySchemaDefinedEntriesToJavaProperties(Configuration cfg)
+            throws UnsupportedOperationException
+        {
+        return SchemaEntryExtractor.extract(cfg);
+        }
+
+    /**
+     * misspelt name of {@link #copySchemaDefinedEntriesToJavaProperties(Configuration)}; same behaviour,
+     * secrets included as plain text.
+     *
+     * @param cfg configuration to copy; must have a ConfigSchema
+     * @return the Properties object with all entries converted to String
+     * @throws UnsupportedOperationException if the configuration has no ConfigSchema
+     * @deprecated use {@link #copySchemaDefinedEntriesToJavaProperties(Configuration)}; removed in 0.9.10.
      */
     @Deprecated
     static public java.util.Properties copySchemeDefinedEntriesToJavaProperties(Configuration cfg)
             throws UnsupportedOperationException
         {
-        return SchemeEntryExtractor.extract(cfg);
+        return copySchemaDefinedEntriesToJavaProperties(cfg);
         }
 
 
@@ -136,7 +152,7 @@ public class ConfigUtil
      * <p>
      * (No, nice idea, but trying to deduce from caller package names fails too often. Not a good heuristic.)
      * <p>
-     * If you use mConfig fully, however, with config schemes and defaults,
+     * If you use mConfig fully, however, with config schemas and defaults,
      * then all of this can be detected indeed. But that's different from
      * this call here.
      * <p>
@@ -217,7 +233,7 @@ public class ConfigUtil
      * {@link ConfigException} (CONVERSION_FAILURE) if it cannot be converted.
      * {@code getSecret()} wraps the property as a SecretValue; the first such access is logged (INFO, once per JVM),
      * since the value is an unprotected String in the Properties.
-     * No scheme, empty source locations.
+     * No schema, empty source locations.
      * getAllConfigurationKeysFlattened(scopes): props.stringPropertyNames() (scopes ignored).
      * <p>
      * For in-memory or legacy Properties use; chain with withOverrides/remapped.
@@ -247,17 +263,17 @@ public class ConfigUtil
             }
     }
 
-    private static class SchemeEntryExtractor
+    private static class SchemaEntryExtractor
     {
         static Properties extract(Configuration cfg)
             throws UnsupportedOperationException
             {
-            ConfigSchema scheme = cfg.getConfigSchema();
-            if (scheme == null)
-                throw new UnsupportedOperationException("iteration possible only for configurations with associated schemes");
+            ConfigSchema schema = cfg.getConfigSchema();
+            if (schema == null)
+                throw new UnsupportedOperationException("iteration possible only for configurations with associated schemas");
 
             Properties akku = new Properties();
-            for (String entryName : scheme.getEntryKeys())
+            for (String entryName : schema.getEntryKeys())
                 { akku.put(entryName, cfg.getString(entryName)); }
             return akku;
             }

@@ -50,4 +50,43 @@ class CliParsingTest
         CommandLine.ParseResult tomlSub = tomlResult.subcommand();
         assertEquals(Main.OutputFormat.TOML, tomlSub.matchedOptionValue("-f", null));
         }
+
+    private static Main.ConfigContext context(String shortened, String company, String application, boolean configNameExpected)
+        {
+        Main main = new Main();
+        main.shortened = shortened;
+        CommonOptions opts = new CommonOptions();
+        opts.company = company;
+        opts.application = application;
+        return new Main.ConfigContext(main, opts, configNameExpected);
+        }
+
+    @Test
+    void singleWordIsConfigNameWhenCompanyAndApplicationAreKnown()
+        {
+        Main.ConfigContext ctx = context("mailer", "acme", "shop", true);
+        assertEquals("acme", ctx.company);
+        assertEquals("shop", ctx.application);
+        assertEquals("mailer", ctx.configName);
+
+        Main.ConfigContext withKey = context("mailer@smtp/port", "acme", "shop", true);
+        assertEquals("shop", withKey.application);
+        assertEquals("mailer", withKey.configName);
+        assertEquals("smtp/port", withKey.key);
+        }
+
+    @Test
+    void singleWordStaysApplicationOtherwise()
+        {
+        // list and search-paths take no configuration name
+        assertEquals("mailer", context("mailer", "acme", "shop", false).application);
+        // company or application not known: the word is the application, as before
+        assertEquals("mailer", context("mailer", null, "shop", true).application);
+        assertEquals("mailer", context("mailer", "acme", null, true).application);
+        // more than one segment is unaffected
+        Main.ConfigContext full = context("other:app:cfg", "acme", "shop", true);
+        assertEquals("other", full.company);
+        assertEquals("app", full.application);
+        assertEquals("cfg", full.configName);
+        }
 }

@@ -1,0 +1,3 @@
+[
+  { "KEY": "endpoint", "TYPE": "STRING", "DEFAULT": "x" }
+]

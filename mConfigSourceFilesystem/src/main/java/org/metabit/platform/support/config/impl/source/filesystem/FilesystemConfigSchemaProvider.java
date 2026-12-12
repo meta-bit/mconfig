@@ -1,13 +1,22 @@
 package org.metabit.platform.support.config.impl.source.filesystem;
 
+import org.metabit.platform.support.config.ConfigEvent;
 import org.metabit.platform.support.config.ConfigFeature;
-import org.metabit.platform.support.config.impl.ConfigFactoryInstanceContext;
+import org.metabit.platform.support.config.interfaces.ConfigFactoryContext;
 import org.metabit.platform.support.config.schema.ConfigSchema;
 import org.metabit.platform.support.config.schema.provider.ConfigSchemaProvider;
+import org.metabit.platform.support.config.spi.ConfigEventBuilder;
+import org.metabit.platform.support.config.spi.EventRecorder;
+import org.metabit.platform.support.config.spi.LogSafe;
 import org.metabit.platform.support.osdetection.OperatingSystem;
 import org.metabit.platform.support.osdetection.PlatformDetector;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -18,7 +27,7 @@ public class FilesystemConfigSchemaProvider implements ConfigSchemaProvider
 
     @Override
     @SuppressWarnings("deprecation") // ALLOW_LOCAL_SCHEMA_OVERRIDE is honoured until its replacement in 0.9.0
-    public Map<String, ConfigSchema> discoverSchemas(ConfigFactoryInstanceContext ctx)
+    public Map<String, ConfigSchema> discoverSchemas(ConfigFactoryContext ctx)
         {
         if (!ctx.getSettings().getBoolean(ConfigFeature.ALLOW_LOCAL_SCHEMA_OVERRIDE))
             {
@@ -43,7 +52,9 @@ public class FilesystemConfigSchemaProvider implements ConfigSchemaProvider
                             {
                             try
                                 {
-                                String json = new String(Files.readAllBytes(file.toPath()));
+                                String json = readSchemaFile(file.toPath(), ctx);
+                                if (json == null)
+                                    { continue; } // refused and reported
                                 Map<String, ConfigSchema> schemas = ConfigSchema.fromJSON(json, ctx);
                                 String configName = extractConfigName(file.getName());
 
@@ -58,7 +69,7 @@ public class FilesystemConfigSchemaProvider implements ConfigSchemaProvider
                                 }
                             catch (Exception e)
                                 {
-                                ctx.getLogger().error("Failed to load schema from "+file.getAbsolutePath(), e);
+                                ctx.getLogger().error("Failed to load schema from "+LogSafe.text(file.getAbsolutePath()), e);
                                 }
                             }
                         }
@@ -68,7 +79,63 @@ public class FilesystemConfigSchemaProvider implements ConfigSchemaProvider
         return discovered;
         }
 
-    private List<Path> getSearchPaths(ConfigFactoryInstanceContext ctx)
+    /**
+     * reads a schema file under the same rules as configuration files (MLIB-181): regular files only, at most
+     * {@link ConfigFeature#FILE_MAX_SIZE} bytes, decoded strictly as UTF-8 (JSON's encoding; before 0.9.0 the
+     * platform charset was used).
+     *
+     * @return the text, or null if the file was refused (reported with a WARNING and an event)
+     * @throws IOException if the file cannot be read
+     */
+    static String readSchemaFile(Path path, ConfigFactoryContext ctx) throws IOException
+        {
+        if (!Files.isRegularFile(path))
+            {
+            refuse(path, ctx, "FS_DISCOVERY_NOT_REGULAR_FILE", "not a regular file (a FIFO, socket or device); skipped");
+            return null;
+            }
+        Integer configured = ctx.getSettings().getInteger(ConfigFeature.FILE_MAX_SIZE);
+        long max = (configured != null) ? configured : ((Number) ConfigFeature.FILE_MAX_SIZE.getDefaultValue()).longValue();
+        byte[] bytes;
+        try (BoundedInputStream in = new BoundedInputStream(Files.newInputStream(path), max))
+            {
+            bytes = in.readAllBytes();
+            }
+        catch (BoundedInputStream.LimitExceededException e)
+            {
+            refuse(path, ctx, "FS_DISCOVERY_FILE_TOO_LARGE", "larger than "+ConfigFeature.FILE_MAX_SIZE.name()+" ("+max+" bytes); refused as a whole");
+            return null;
+            }
+        try
+            {
+            return StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(bytes)).toString();
+            }
+        catch (CharacterCodingException e)
+            {
+            refuse(path, ctx, "FS_DISCOVERY_INVALID_ENCODING", "is not valid UTF-8; skipped");
+            return null;
+            }
+        }
+
+    private static void refuse(Path path, ConfigFactoryContext ctx, String detailCode, String reason)
+        {
+        String message = "schema file \""+LogSafe.text(path.toAbsolutePath())+"\" "+reason;
+        if (ctx.getLogger() != null)
+            { ctx.getLogger().warn(message); }
+        EventRecorder.record(ConfigEventBuilder.create()
+                .severity(ConfigEvent.Severity.WARNING)
+                .domain(ConfigEvent.Domain.DISCOVERY)
+                .kind(ConfigEvent.Kind.SOURCE_UNAVAILABLE) // a failure, kept at the default event level
+                .detailCode(detailCode)
+                .message(message)
+                .remediation(ConfigEvent.Remediation.NONE)
+                .build(), ctx);
+        }
+
+    private List<Path> getSearchPaths(ConfigFactoryContext ctx)
         {
         List<Path> paths = new ArrayList<>();
 

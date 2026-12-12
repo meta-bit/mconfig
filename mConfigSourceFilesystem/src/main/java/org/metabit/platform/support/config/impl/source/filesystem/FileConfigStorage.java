@@ -1,17 +1,20 @@
 package org.metabit.platform.support.config.impl.source.filesystem;
 
+import org.metabit.platform.support.config.spi.ConfigEventBuilder;
 import org.metabit.platform.support.config.*;
-import org.metabit.platform.support.config.impl.*;
-import org.metabit.platform.support.config.impl.logging.LogSafe;
+import org.metabit.platform.support.config.spi.ConfigStorageLocations;
+import org.metabit.platform.support.config.spi.EventRecorder;
+import org.metabit.platform.support.config.spi.ParseProblemReporter;
+import org.metabit.platform.support.config.spi.LogSafe;
 import org.metabit.platform.support.config.interfaces.*;
 import org.metabit.platform.support.config.schema.ConfigSchema;
 import org.metabit.platform.support.osdetection.OperatingSystem;
 
+import org.metabit.platform.support.config.spi.PolicyLocationGuard;
 import java.io.File;
 import java.io.IOException;
 import java.net.URI;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -32,8 +35,11 @@ import java.util.regex.Pattern;
  *  - Multiple formats within the same .d folder are supported, respecting the priority list mentioned above.
  *
  */
-public class FileConfigStorage implements ConfigStorageInterface
+public class FileConfigStorage implements ConfigStorageInstance
 {
+    /** the storage ID. */
+    public static final String STORAGE_ID = "files";
+
     private static final EnumMap<OperatingSystem, SearchPathInitializer> SEARCH_PATH_INITIALIZERS = new EnumMap<>(OperatingSystem.class);
 
     static
@@ -45,53 +51,43 @@ public class FileConfigStorage implements ConfigStorageInterface
         }
 
     private ConfigLoggingInterface               logger;
-    private ConfigFactoryInstanceContext         ctx;
+    private ConfigFactoryContext                 ctx;
+    private List<ConfigStorageLocation>          defaultLocations = Collections.emptyList();
     private List<ConfigFileFormatInterface>      fileFormats; // an ordered map would be nicer.
     private ArrayList<ConfigFileFormatInterface> readFormatList;
     private ArrayList<ConfigFileFormatInterface> writeFormatList;
     private FileChangeWatcher                    fileChangeWatcher;
     private boolean                              createMissingPaths;
     private boolean                              testMode;
-    private Set<Path>                            additionalTestDirsList = new HashSet<>();
+    private long                                 maxFileSize = 16L*1024*1024; // FILE_MAX_SIZE, from init()
+    private Set<Path>                           additionalTestDirsList = new HashSet<>();
+
+    /** {@inheritDoc} A subclass serving other directories (MountedDirectoryStorage) has its own ID. */
+    @Override
+    public String getProviderID() { return STORAGE_ID; }
 
     @Override
-    public String getStorageName()
-        {
-        return "FileConfigStorage";
-        }
+    public String getInstanceID() { return getProviderID(); }
 
-    @Override
-    public String getStorageID()
-        {
-        return "files";
-        }
-
-    public boolean test(final ConfigFactorySettings settings, ConfigLoggingInterface logger)
-        {
-        //@TODO test whether the filesystem is accessible for us.
-        //@IMPROVEMENT support multiple filesystems, when/where this makes sense.
-        // return false if it isn't.
-        // FileSystemProvider fsp;
-        // FileSystem         fs;
-        // check settings we're going to use later.
-
-        return true;
-        }
+    // always active: provided by SingleInstanceStorageProvider without a test (FilesystemModule).
+    //@TODO test whether the filesystem is accessible for us.
+    //@IMPROVEMENT support multiple filesystems, when/where this makes sense.
 
     /**
-     * initialize; specifically: fill the search list with standardized and
-     * usual paths to search for configurations in, specific to the
-     * Operating System we're running on.
+     * initialize; specifically: collect the standardized and usual paths to search for configurations in, specific
+     * to the Operating System we're running on, as this instance's default locations.
      * <br/>
      * Previous versions checked for path existence and omitted non-existent ones.
      * Corrected: relevant content may turn up later, while the program is running.
-     * Paths stay a valid ConfigLocation in the search list, even though there is no instance in the Layers.
-     * This is a situation where the difference between ConfigLocation and ConfigSource is important.
+     * Paths stay a valid search location in the search list, even though there is no layer for them yet.
+     * This is a situation where the difference between a search location and a layer location is important.
      *
-     * @param ctx internal context
-     * @return whether the search list remained empty, or not.
+     * @param ctx the factory's context
+     * @return false only if the file watcher could not be created; no accessible directory is not a reason to
+     * refuse, as added sources and other storages may still need this instance.
      */
-    public boolean init(ConfigFactoryInstanceContext ctx)
+    @Override
+    public boolean init(ConfigFactoryContext ctx)
         {
         this.ctx = ctx;
         this.logger = ctx.getLogger();
@@ -105,9 +101,11 @@ public class FileConfigStorage implements ConfigStorageInterface
             logger.error("could not create file watcher", e);
             return false;
             }
-        ConfigFactorySettings settings = ctx.getSettings();
-        this.createMissingPaths = settings.getBoolean(ConfigFeature.CREATE_MISSING_PATHS);
-        this.testMode = settings.getBoolean(ConfigFeature.TEST_MODE);
+        FactorySettings settings = ctx.getSettings();
+        this.createMissingPaths = Boolean.TRUE.equals(settings.getBoolean(ConfigFeature.CREATE_MISSING_PATHS));
+        this.testMode = Boolean.TRUE.equals(settings.getBoolean(ConfigFeature.TEST_MODE));
+        Integer maxSize = settings.getInteger(ConfigFeature.FILE_MAX_SIZE);
+        this.maxFileSize = (maxSize != null) ? maxSize : ((Number) ConfigFeature.FILE_MAX_SIZE.getDefaultValue()).longValue();
 
         Map<String, ConfigFileFormatInterface> formatMap = new HashMap<>(); //@CHECK permanent field?
         // attach fileformats
@@ -123,10 +121,15 @@ public class FileConfigStorage implements ConfigStorageInterface
                 }
             });
 
-        // init search list
-        ConfigSearchList searchList = ctx.getSearchList();
+        // the search locations are collected in a list of this instance's own, in the order the OS-specific helpers
+        // produce; the factory takes them over (getDefaultLocations()) and ranks them with all others
+        SearchLocationList searchList = new SearchLocationList();
         // fill search list for test mode, or for normal operation
-        if (settings.getBoolean(ConfigFeature.TEST_MODE))
+        if (!registersStandardSearchLocations())
+            {
+            // a storage for directories another module adds (MountedDirectoryStorage): no search locations of its own
+            }
+        else if (testMode)
             {
             String companyName = settings.getString(ConfigFeature.COMPANY_NAME);
             String applicationName = settings.getString(ConfigFeature.APPLICATION_NAME);
@@ -168,19 +171,38 @@ public class FileConfigStorage implements ConfigStorageInterface
 
         // map format preferences for reading and writing from settings to ordered lists
         List<String> fileFormatReadPreferenceList = settings.getStrings(ConfigFeature.FILE_FORMAT_READING_PRIORITIES);
-        boolean fallbackFlag = settings.getBoolean(ConfigFeature.FILE_FORMAT_READING_ALLOW_ALL_FORMATS);
+        boolean fallbackFlag = Boolean.TRUE.equals(settings.getBoolean(ConfigFeature.FILE_FORMAT_READING_ALLOW_ALL_FORMATS));
         readFormatList = new ArrayList<ConfigFileFormatInterface>();
         initFormatPreferenceList(fileFormatReadPreferenceList, readFormatList, formatMap, fallbackFlag);
 
         logger.debug("Read formats: "+readFormatList.stream().map(ConfigFormatInterface::getFormatID).collect(java.util.stream.Collectors.joining(",")));
 
         List<String> fileFormatWritePreferenceList = settings.getStrings(ConfigFeature.FILE_FORMAT_WRITING_PRIORITIES);
-        fallbackFlag = settings.getBoolean(ConfigFeature.FILE_FORMAT_WRITING_ALLOW_ALL_FORMATS);
+        fallbackFlag = Boolean.TRUE.equals(settings.getBoolean(ConfigFeature.FILE_FORMAT_WRITING_ALLOW_ALL_FORMATS));
         writeFormatList = new ArrayList<ConfigFileFormatInterface>();
         initFormatPreferenceList(fileFormatWritePreferenceList, writeFormatList, formatMap, fallbackFlag);
 
-        // done.
-        return (!searchList.isEmpty());
+        this.defaultLocations = Collections.unmodifiableList(new ArrayList<>(searchList.getEntries()));
+        return true;
+        }
+
+    /** {@inheritDoc} The operating system's configuration directories (or the test directories), with their scopes. */
+    @Override
+    public List<ConfigStorageLocation> getDefaultLocations()
+        {
+        return defaultLocations;
+        }
+
+    /**
+     * whether {@link #init(ConfigFactoryContext)} collects the operating system's
+     * configuration directories (or the test directories). A subclass serving only directories that another module
+     * adds returns false.
+     *
+     * @return true for the file storage itself
+     */
+    protected boolean registersStandardSearchLocations()
+        {
+        return true;
         }
 
 
@@ -206,19 +228,6 @@ public class FileConfigStorage implements ConfigStorageInterface
         }
 
     /**
-     * clone the instance.
-     *
-     * @return a clone
-     */
-    @Override
-    public ConfigStorageInterface clone()
-            throws CloneNotSupportedException
-        {
-        ConfigStorageInterface configStorageInterface = (ConfigStorageInterface) super.clone();
-        return configStorageInterface;
-        }
-
-    /**
      * has this storage the possibility to be written to at all?
      * it still depends on the individual Configuration, but some storage locations are not writeable at all.
      *
@@ -229,7 +238,7 @@ public class FileConfigStorage implements ConfigStorageInterface
         { return true; } // files can be writeable; it makes sense to try in the specific cases.
 
     /**
-     * get URI for ConfigLocation within this ConfigStorage.
+     * get URI for ConfigStorageLocation within this ConfigStorage.
      *
      * @param configLocation   the location to convert
      * @param key              entry key within the location
@@ -237,11 +246,11 @@ public class FileConfigStorage implements ConfigStorageInterface
      * @return URI formatted from the parameters
      */
     @Override
-    public URI getURIforConfigLocation(ConfigLocation configLocation, String key, String optionalFragment)
+    public URI getURIforConfigLocation(ConfigStorageLocation configLocation, String key, String optionalFragment)
         {
         if (configLocation.getStorage() != this)
             throw new ConfigException(ConfigException.ConfigExceptionReason.CODE_LOGIC_ERROR);
-        Path path = (Path) configLocation.getStorageInstanceHandle();
+        Path path = (Path) configLocation.getHandle();
         if (key != null && !key.isEmpty())
             {
             path = path.resolve(key);
@@ -249,7 +258,7 @@ public class FileConfigStorage implements ConfigStorageInterface
         String uristring = path.toAbsolutePath().toUri().toString();
         if (optionalFragment != null && !optionalFragment.isEmpty())
             {
-            uristring += "#"+URLEncoder.encode(optionalFragment, StandardCharsets.UTF_8);
+            uristring += "#"+org.metabit.platform.support.config.spi.UriFragments.encode(optionalFragment);
             }
         return URI.create(uristring);
         }
@@ -263,7 +272,7 @@ public class FileConfigStorage implements ConfigStorageInterface
      * @param layeredCfg          layered config collection to collect this into. -- abstract to ConfigCollection?
      */
     @Override
-    public void updateConfigurationLayers(String sanitizedConfigName, ConfigLocation location, LayeredConfigurationInterface layeredCfg)
+    public void updateConfigurationLayers(String sanitizedConfigName, ConfigStorageLocation location, LayeredConfigurationInterface layeredCfg)
         {
         // 1. test entry to match with this source.
         if (location.getStorage() != this)
@@ -273,7 +282,7 @@ public class FileConfigStorage implements ConfigStorageInterface
             }
         // 2. go looking.
         // we may cast, because "this" = us is who set the storage instance handle in the first place, so we know what type it is.
-        Path locationPath = (Path) location.getStorageInstanceHandle();
+        Path locationPath = (Path) location.getHandle();
         // das ist eine URI! String locationPath2 = source.toLocationString();
         // shouldn't this be in the location, and be returned by location.get
         // iterate through all locations
@@ -292,7 +301,7 @@ public class FileConfigStorage implements ConfigStorageInterface
                 ConfigLayerInterface cfg = attemptToReadConfigOrReturnNull(locationPath, filename, location, fileFormat, layeredCfg);
                 if (cfg != null)
                     {
-                    // layeredCfg does not store the location, it checks the scope only; so we don't need to derive the actual ConfigLocation here.
+                    // layeredCfg does not store the location, it checks the scope only; so we don't need to derive the actual ConfigStorageLocation here.
                     layeredCfg.add(cfg, location);
                     }
                 else // else add watch to get it when it turns up later?
@@ -319,7 +328,7 @@ public class FileConfigStorage implements ConfigStorageInterface
             if (!dotDDir.canRead())
                 {
                 logger.warn("unreadable .d directory found at "+LogSafe.text(dotDPath.toAbsolutePath()));
-                ConfigEventImpl event = ConfigEventImpl.builder()
+                ConfigEvent event = ConfigEventBuilder.create()
                         .severity(ConfigEvent.Severity.WARNING)
                         .domain(ConfigEvent.Domain.DISCOVERY)
                         .kind(ConfigEvent.Kind.SKIPPED_PERMISSION_DENIED)
@@ -339,7 +348,8 @@ public class FileConfigStorage implements ConfigStorageInterface
                     }
                 return;
                 }
-            File[] files = dotDDir.listFiles(File::isFile);
+            // everything but directories: a FIFO or device named like a fragment is reported when read (MLIB-181)
+            File[] files = dotDDir.listFiles(f->!f.isDirectory());
             if (files != null && files.length > 0)
                 {
                 Arrays.sort(files, Comparator.comparing(File::getName));
@@ -356,7 +366,7 @@ public class FileConfigStorage implements ConfigStorageInterface
                         logger.warn("skipped .d fragment with control characters in its name: \""+LogSafe.text(fragment.getAbsolutePath())+"\"");
                         if (this.ctx != null)
                             {
-                            EventRecorder.record(ConfigEventImpl.builder()
+                            EventRecorder.record(ConfigEventBuilder.create()
                                     .severity(ConfigEvent.Severity.WARNING)
                                     .domain(ConfigEvent.Domain.DISCOVERY)
                                     .kind(ConfigEvent.Kind.SKIPPED_UNREADABLE)
@@ -415,7 +425,7 @@ public class FileConfigStorage implements ConfigStorageInterface
      * @return newly instantiated layer interface, or null
      */
     @Override
-    public ConfigLayerInterface createConfigurationLayer(String configName, ConfigLocation location, ConfigSchema configScheme, LayeredConfiguration layeredCfg)
+    public ConfigLayerInterface createConfigurationLayer(String configName, ConfigStorageLocation location, ConfigSchema configScheme, LayeredConfigurationInterface layeredCfg)
         {
         // 1. test entry to match with this source.
         if (location.getStorage() != this)
@@ -424,7 +434,7 @@ public class FileConfigStorage implements ConfigStorageInterface
             return null;
             }
         // 2. go looking.
-        Path locationPath = (Path) location.getStorageInstanceHandle();
+        Path locationPath = (Path) location.getHandle();
 
         // Use all available file formats for creation, giving preference to writeFormatList
         List<ConfigFileFormatInterface> formatsToTry = new ArrayList<>(writeFormatList);
@@ -440,15 +450,16 @@ public class FileConfigStorage implements ConfigStorageInterface
             for (final String extension : extensions)
                 {
                 final String expectedFilename = configName + extension;
-                // Check if we already have a matching writeable layer loaded from this search location
-                for (ConfigLayerInterface existing : layeredCfg.getLayers())
+                // Check if we already have a matching writeable layer loaded from this search location.
+                List<ConfigLayerInterface> loaded = layeredCfg.getLayers();
+                for (ConfigLayerInterface existing : loaded)
                     {
                     if (existing.getScope() == location.getScope() && existing.isWriteable())
                         {
-                        ConfigLocation source = existing.getSource();
+                        ConfigStorageLocation source = existing.getLocation();
                         if (source.getStorage() == this)
                             {
-                            Path actualFile = (Path) source.getStorageInstanceHandle();
+                            Path actualFile = (Path) source.getHandle();
                             if (actualFile.getParent().equals(locationPath) && actualFile.getFileName().toString().equals(expectedFilename))
                                 {
                                 return existing;
@@ -463,7 +474,7 @@ public class FileConfigStorage implements ConfigStorageInterface
                     // Re-set the source for the created layer to have a more precise location
                     // For single-file configurations, the derived location handle should point to the directory, 
                     // so that further relative resolutions (like in RawWriteTest) work correctly.
-                    ConfigLocation derivedLocation = location.derive(locationPath);
+                    ConfigStorageLocation derivedLocation = location.derive(locationPath);
                     layeredCfg.add(cfg, derivedLocation);
                     return cfg;
                     }
@@ -480,7 +491,7 @@ public class FileConfigStorage implements ConfigStorageInterface
      * @param blobConfig          the blob config we're working on
      */
     @Override
-    public void updateBlobConfigurations(String sanitizedConfigName, ConfigLocation searchLocation, BlobConfiguration blobConfig)
+    public void updateBlobConfigurations(String sanitizedConfigName, ConfigStorageLocation searchLocation, BlobSink blobConfig)
         {
         // 1. test entry to match with this source.
         if (searchLocation.getStorage() != this)
@@ -490,7 +501,7 @@ public class FileConfigStorage implements ConfigStorageInterface
             }
         // 2. go looking.
         // we may cast, because "this" = us is who set the storage instance handle in the first place, so we know what type it is.
-        Path locationPath = (Path) searchLocation.getStorageInstanceHandle();
+        Path locationPath = (Path) searchLocation.getHandle();
         blobConfig.addPath(searchLocation, locationPath);
 
         // iterate through all locations
@@ -518,7 +529,7 @@ public class FileConfigStorage implements ConfigStorageInterface
                         }
                     boolean writeable = file.toFile().canWrite();
                     // the location of the file itself, not where we were searching
-                    ConfigLocation actualLocation = searchLocation.derive(file);
+                    ConfigStorageLocation actualLocation = searchLocation.derive(file);
                     blobConfig.addFile(actualLocation, file, writeable);
                     }
                 }
@@ -531,18 +542,34 @@ public class FileConfigStorage implements ConfigStorageInterface
         }
 
     @Override
-    public java.util.Set<ConfigDiscoveryInfo> listAvailableConfigurations(ConfigLocation location)
+    public java.util.Set<ConfigDiscoveryInfo> listAvailableConfigurations(ConfigStorageLocation location)
         {
         Set<ConfigDiscoveryInfo> foundConfigs = new HashSet<>();
-        Object handle = location.getStorageInstanceHandle();
+        Object handle = location.getHandle();
         if (handle instanceof Path)
             {
             Path directory = (Path) handle;
             File dirFile = directory.toFile();
-            if (dirFile.isDirectory() && dirFile.canRead())
+            if (!dirFile.isDirectory())
+                {
+                // a missing directory is normal; one hidden by a parent without access rights is not
+                if (isAccessDenied(directory))
+                    {
+                    reportUnreadableSearchPath(location, directory);
+                    }
+                }
+            else if (!dirFile.canRead() || !dirFile.canExecute())
+                {
+                reportUnreadableSearchPath(location, directory);
+                }
+            else
                 {
                 File[] files = dirFile.listFiles();
-                if (files != null)
+                if (files == null)
+                    {
+                    reportUnreadableSearchPath(location, directory);
+                    }
+                else
                     {
                     for (File file : files)
                         {
@@ -592,6 +619,57 @@ public class FileConfigStorage implements ConfigStorageInterface
         return foundConfigs;
         }
 
+    /**
+     * tell a directory hidden by missing access rights from one that does not exist.
+     * File.isDirectory() returns false for both.
+     *
+     * @param directory the directory to check
+     * @return true if the operating system denied access to it (or to a parent directory)
+     */
+    private static boolean isAccessDenied(Path directory)
+        {
+        try
+            {
+            java.nio.file.Files.readAttributes(directory, java.nio.file.attribute.BasicFileAttributes.class);
+            return false;
+            }
+        catch (java.nio.file.AccessDeniedException e)
+            {
+            return true;
+            }
+        catch (IOException|SecurityException e)
+            {
+            return false; // does not exist, or another problem than access rights
+            }
+        }
+
+    /**
+     * report a search path directory that cannot be listed for lack of access rights,
+     * so discovery does not silently look empty.
+     *
+     * @param location  the location of the directory
+     * @param directory the directory
+     */
+    private void reportUnreadableSearchPath(ConfigStorageLocation location, Path directory)
+        {
+        String path = LogSafe.text(directory.toAbsolutePath());
+        logger.info("search path not readable (permission denied): "+path);
+        if (this.ctx != null)
+            {
+            EventRecorder.record(ConfigEventBuilder.create()
+                    .severity(ConfigEvent.Severity.WARNING)
+                    .domain(ConfigEvent.Domain.DISCOVERY)
+                    .kind(ConfigEvent.Kind.SKIPPED_PERMISSION_DENIED)
+                    .detailCode("FS_SEARCH_PATH_PERMISSION_DENIED")
+                    .message("search path not readable (permission denied)")
+                    .location(location)
+                    .scope(location.getScope())
+                    .remediation(ConfigEvent.Remediation.CHECK_PERMISSIONS)
+                    .remediationMessage("Check read and access permissions for "+path+" and its parent directories")
+                    .build(), this.ctx);
+            }
+        }
+
     @Override
     public boolean hasChangedSincePreviousCheck(Object storageInstanceHandle)
         {
@@ -606,7 +684,7 @@ public class FileConfigStorage implements ConfigStorageInterface
             fileChangeWatcher.processFileChangeEvent((Path) storageInstanceHandle);
         }
 
-    private ConfigLayerInterface attemptToCreateConfigOrReturnNull(Path fileLocation, String fileName, ConfigLocation location, ConfigFileFormatInterface fileformat, LayeredConfigurationInterface layeredCfg)
+    private ConfigLayerInterface attemptToCreateConfigOrReturnNull(Path fileLocation, String fileName, ConfigStorageLocation location, ConfigFileFormatInterface fileformat, LayeredConfigurationInterface layeredCfg)
         {
         try
             {
@@ -659,7 +737,7 @@ public class FileConfigStorage implements ConfigStorageInterface
             }
         }
 
-    private void prependToSearchlistScope(ConfigFactorySettings settings, ConfigFeature additionalUserDirectories, ConfigSearchList searchList, ConfigScope defaultScope)
+    private void prependToSearchlistScope(FactorySettings settings, ConfigFeature additionalUserDirectories, SearchLocationList searchList, ConfigScope defaultScope)
         {
         String subpath = settings.getString(ConfigFeature.SUB_PATH);
         if (subpath == null) subpath = ""; // avoid nullPtr errors
@@ -711,7 +789,8 @@ public class FileConfigStorage implements ConfigStorageInterface
         return;
         }
 
-    public void exit()
+    @Override
+    public void close()
         {
         // clean up directory handles and file handles, insofar in use.
         if (fileChangeWatcher == null)
@@ -735,7 +814,7 @@ public class FileConfigStorage implements ConfigStorageInterface
      * @param layeredCfg the configuration the layer is read for; context for reporting a parse problem
      * @return the layer, or null if the file is missing, unreadable or cannot be parsed (a parse problem is reported)
      */
-    private ConfigLayerInterface attemptToReadConfigOrReturnNull(final Path fileLocation, String fileName, final ConfigLocation location, ConfigFileFormatInterface fileformat, LayeredConfigurationInterface layeredCfg)
+    private ConfigLayerInterface attemptToReadConfigOrReturnNull(final Path fileLocation, String fileName, final ConfigStorageLocation location, ConfigFileFormatInterface fileformat, LayeredConfigurationInterface layeredCfg)
         {
         try
             {
@@ -748,9 +827,19 @@ public class FileConfigStorage implements ConfigStorageInterface
                 logger.trace("failed attempt to access file :\""+LogSafe.text(filePath.toAbsolutePath())+"\"");
                 return null;
                 }
-            if (file.isFile() == false)
+            if (file.isDirectory())
                 {
                 logger.warn("strange behaviour: directory specified as config file:\""+LogSafe.text(filePath.toAbsolutePath())+"\"");
+                return null;
+                }
+            // regular files only, after following links (MLIB-181): opening a FIFO blocks, a device such as /dev/zero
+            // never ends, and neither is configuration. A file swapped for one of these between this check and the
+            // open is not caught; whoever can do that controls the configuration anyway.
+            if (!Files.isRegularFile(filePath))
+                {
+                reportRefusedFile(location, fileformat, filePath, layeredCfg, "FS_DISCOVERY_NOT_REGULAR_FILE",
+                        "not a regular file (a FIFO, socket or device); skipped",
+                        "Replace "+LogSafe.text(filePath.toAbsolutePath())+" with a regular file, or remove it.");
                 return null;
                 }
             if (file.canRead() == false)
@@ -758,9 +847,33 @@ public class FileConfigStorage implements ConfigStorageInterface
                 logger.warn("config file exists, but cannot be read :\""+LogSafe.text(filePath.toAbsolutePath())+"\"");
                 return null;
                 }
-            // OK, all ready - now let's try to read the file. Which is another thing, depending on the file format.
+            // the storage opens the file, the format only parses the stream (since 0.9.0); the layer's location
+            // carries the file's path, for writing back and change checks
             logger.trace("attempting to read config file "+LogSafe.text(file.getAbsolutePath()));
-            return fileformat.readFile(file, location);
+            try (BoundedInputStream in = new BoundedInputStream(Files.newInputStream(filePath), maxFileSize))
+                {
+                try
+                    {
+                    ConfigLayerInterface layer = fileformat.readStream(in, location.child(fileformat, filePath));
+                    if (!in.isLimitExceeded()) // a format may have caught the exception and kept what it had
+                        { return layer; }
+                    }
+                catch (ConfigParseException | RuntimeException ex)
+                    {
+                    if (!in.isLimitExceeded()) // a format may wrap the exception of the bounded stream
+                        { throw ex; }
+                    }
+                // the whole file is refused, never a partial layer
+                reportRefusedFile(location, fileformat, filePath, layeredCfg, "FS_DISCOVERY_FILE_TOO_LARGE",
+                        "larger than "+ConfigFeature.FILE_MAX_SIZE.name()+" ("+in.getMax()+" bytes); refused as a whole",
+                        "Make the file smaller, or raise "+ConfigFeature.FILE_MAX_SIZE.name()+" in code.");
+                return null;
+                }
+            }
+        catch (IOException ex)
+            {
+            logger.warn("config file could not be read: \""+LogSafe.text(fileLocation)+"\" + \""+LogSafe.text(fileName)+"\"");
+            return null;
             }
         catch (ConfigParseException ex)
             {
@@ -780,7 +893,36 @@ public class FileConfigStorage implements ConfigStorageInterface
             }
         }
 
-    public boolean initTestModeFileSearchLocations(ConfigSearchList searchList, final String companyName, final String applicationName, String subDir, EnumMap<ConfigScope, List<String>> additionalTestDirs)
+    /**
+     * a file that is refused before or while reading (MLIB-181): WARNING and a DISCOVERY event, naming the file,
+     * never its content.
+     */
+    private void reportRefusedFile(ConfigStorageLocation location, ConfigFileFormatInterface fileformat, Path filePath,
+                                   LayeredConfigurationInterface layeredCfg, String detailCode, String reason, String remediation)
+        {
+        String message = "config file \""+LogSafe.text(filePath.toAbsolutePath())+"\" "+reason;
+        logger.warn(message);
+        if (this.ctx == null)
+            { return; }
+        ConfigEvent event = ConfigEventBuilder.create()
+                .severity(ConfigEvent.Severity.WARNING)
+                .domain(ConfigEvent.Domain.DISCOVERY)
+                .kind(ConfigEvent.Kind.SOURCE_UNAVAILABLE) // lower layers supply the values instead; kept at the default event level
+                .detailCode(detailCode)
+                .message(message)
+                .configName((layeredCfg == null) ? null : layeredCfg.getConfigName())
+                .location(location.child(fileformat, filePath))
+                .scope(location.getScope())
+                .remediation(ConfigEvent.Remediation.NONE)
+                .remediationMessage(remediation)
+                .build();
+        if (layeredCfg != null)
+            { EventRecorder.record(event, layeredCfg, this.ctx); }
+        else
+            { EventRecorder.record(event, this.ctx); }
+        }
+
+    public boolean initTestModeFileSearchLocations(SearchLocationList searchList, final String companyName, final String applicationName, String subDir, EnumMap<ConfigScope, List<String>> additionalTestDirs)
         {
         int successes = 0;
 
@@ -871,7 +1013,7 @@ public class FileConfigStorage implements ConfigStorageInterface
     /**
      * Initializes the file search locations for application configuration files based on the operating system
      * conventions.
-     * It populates the provided {@code ConfigSearchList} with default paths *locations*.
+     * It populates the provided {@code SearchLocationList} with default paths *locations*.
      * These are not checked for existence at this time; if they come into existence later, fine.
      *
      * @param searchList      the list of configuration locations to populate with default system paths.
@@ -884,7 +1026,7 @@ public class FileConfigStorage implements ConfigStorageInterface
      * @return {@code true} if at least one configuration directory was successfully added to the search list;
      *         {@code false} if no configuration directories could be added.
      */
-    public boolean initFileSearchLocations(ConfigSearchList searchList, final OperatingSystem os, final String companyName, final String applicationName, String subDir)
+    public boolean initFileSearchLocations(SearchLocationList searchList, final OperatingSystem os, final String companyName, final String applicationName, String subDir)
         {
         if (subDir == null)
             subDir = "";
@@ -955,11 +1097,11 @@ public class FileConfigStorage implements ConfigStorageInterface
 
 
     @Override
-    public boolean isPreferredTestLocation(ConfigLocation location)
+    public boolean isPreferredTestLocation(ConfigStorageLocation location)
         {
         if (location == null || location.getStorage() != this)
             return false;
-        Object handle = location.getStorageInstanceHandle();
+        Object handle = location.getHandle();
         if (handle instanceof Path)
             {
             return additionalTestDirsList.contains((Path) handle);
@@ -975,7 +1117,7 @@ public class FileConfigStorage implements ConfigStorageInterface
     /**
      * Safely adds a directory to the search list.
      * This implements the internal logic where the Storage itself is responsible
-     * for validating its locations and creating the ConfigLocation instances.
+     * for validating its locations and creating the ConfigStorageLocation instances.
      * <p>
      * <b>Design intent:</b> directories are registered even if they do not exist at
      * initialisation time. Config directories are often created lazily (e.g. a user
@@ -995,7 +1137,7 @@ public class FileConfigStorage implements ConfigStorageInterface
      * @param atEnd      true to append at the end of the scope, false to prepend
      * @return true if the directory was accessible and added
      */
-    public boolean addDirectoryToSearchListIfAccessible(ConfigSearchList searchList, final Path path, final ConfigScope scope, boolean atEnd)
+    public boolean addDirectoryToSearchListIfAccessible(SearchLocationList searchList, final Path path, final ConfigScope scope, boolean atEnd)
         {
         if (LogSafe.containsUnsafeCharacters(String.valueOf(path)))
             {
@@ -1017,13 +1159,14 @@ public class FileConfigStorage implements ConfigStorageInterface
                     }
                 if (!tmp.canRead())
                     {
-                    logger.info("config directory "+LogSafe.text(path)+" is not readable");
+                    // not added; still reported, so discovery does not look silently empty
+                    reportUnreadableSearchPath(ConfigStorageLocations.of(scope, this, null, path), path);
                     return false;
                     }
                 }
 
             // Create the location with a direct reference to 'this' instance
-            ConfigLocation location = new ConfigLocationImpl(scope, this, null, path);
+            ConfigStorageLocation location = ConfigStorageLocations.of(scope, this, null, path);
 
             if (atEnd)
                 { searchList.insertAtScopeEnd(location, scope); }
@@ -1032,7 +1175,7 @@ public class FileConfigStorage implements ConfigStorageInterface
 
             // CRITICAL: if the path doesn't exist yet, we must NOT let it be a write target 
             // unless CREATE_MISSING_PATHS is enabled.
-            // Since ConfigLocation doesn't have a direct 'setWriteable', we'll rely on 
+            // Since ConfigStorageLocation doesn't have a direct 'setWriteable', we'll rely on 
             // the storage's 'attemptToCreateConfigOrReturnNull' to check 'createMissingPaths'.
             
             return true;
@@ -1061,7 +1204,7 @@ public class FileConfigStorage implements ConfigStorageInterface
      * @param scope      the scope for the new location
      * @param more       additional path components
      */
-    void addPathToSearchList(ConfigSearchList searchList, String basePath, ConfigScope scope, String... more)
+    void addPathToSearchList(SearchLocationList searchList, String basePath, ConfigScope scope, String... more)
         {
         // guard clauses / parameter validation: skip null/blank segments
         List<String> segments = new ArrayList<>();
@@ -1143,7 +1286,7 @@ public class FileConfigStorage implements ConfigStorageInterface
      * @param scope      the scope this path is to be in
      * @param segments   additional sub-path segments
      */
-    void addAbsolutePathToSearchList(ConfigSearchList searchList, String rawPath, ConfigScope scope, String... segments)
+    void addAbsolutePathToSearchList(SearchLocationList searchList, String rawPath, ConfigScope scope, String... segments)
         {
         if (rawPath == null || rawPath.isEmpty())
             { return; }

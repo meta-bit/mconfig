@@ -17,8 +17,7 @@ class DiagnosticsSnippets
         // 1. every location searched, in resolution order
         for (ConfigLocation loc : factory.getSearchList())
             {
-            System.out.printf("%-12s %-10s %s%n",
-                    loc.getScope(), loc.getStorage().getStorageID(), loc.toLocationString());
+            System.out.printf("%-12s %s%n", loc.getScope(), loc.toLocationString());
             }
 
         // 2. every configuration actually discovered
@@ -47,6 +46,12 @@ class DiagnosticsSnippets
         if (entry != null)
             {
             System.out.printf("server/port: scope=%s, location=%s%n", entry.getScope(), entry.getLocation());
+            }
+
+        // 7. every entry for that key, highest priority first: what overrides what, rejected values included
+        for (ConfigEntry candidate : cfg.getEntryTrace("server/port"))
+            {
+            System.out.printf("%-12s %s  %s%n", candidate.getScope(), candidate.getURI(), candidate.getValidationResult());
             }
         // snippet:end diagnostics
         }

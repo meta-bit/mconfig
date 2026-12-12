@@ -1,7 +1,6 @@
 package org.metabit.platform.support.config.impl.source.filesystem;
 
 import org.metabit.platform.support.config.ConfigScope;
-import org.metabit.platform.support.config.impl.ConfigSearchList;
 
 /**
  * Initializes Android search paths for config discovery.
@@ -26,7 +25,7 @@ class AndroidSearchPaths implements SearchPathInitializer
     private final LinuxSearchPaths linuxSearchPaths = new LinuxSearchPaths();
 
     @Override
-    public void initSearchPaths(ConfigSearchList searchList, String companyName, String applicationName, String subDir, FileConfigStorage storage)
+    public void initSearchPaths(SearchLocationList searchList, String companyName, String applicationName, String subDir, FileConfigStorage storage)
         {
         // 1. Internal Storage - /data/user/0/<package>/files/ (or /data/data/<package>/files/)
         // We attempt to find the package name or use the applicationName as a fallback.

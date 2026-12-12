@@ -1,0 +1,9 @@
+[
+  { "KEY": "bad.length",     "TYPE": "NUMBER", "PATTERN": "[22, 256]", "DEFAULT": 34 },
+  { "KEY": "database.type",  "TYPE": "ENUM",   "PATTERN": "embedded|mariadb|postgres", "DEFAULT": "embedded" },
+  { "KEY": "nodef.length",   "TYPE": "NUMBER", "PATTERN": "[22, 256]" },
+  { "KEY": "strict.length",  "TYPE": "NUMBER", "PATTERN": "[22, 256]", "DEFAULT": 34, "ON_INVALID": "FAIL" },
+  { "KEY": "lenient.length", "TYPE": "NUMBER", "PATTERN": "[22, 256]", "DEFAULT": 34, "ON_INVALID": "fallback" },
+  { "KEY": "db.password",    "TYPE": "STRING", "PATTERN": "[A-Za-z0-9]{12,}", "SECRET": true },
+  { "KEY": "flag",           "TYPE": "BOOLEAN", "DEFAULT": false }
+]

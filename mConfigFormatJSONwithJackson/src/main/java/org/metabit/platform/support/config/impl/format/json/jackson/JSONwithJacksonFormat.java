@@ -2,10 +2,10 @@ package org.metabit.platform.support.config.impl.format.json.jackson;
 
 import org.metabit.platform.support.config.ConfigEvent;
 import org.metabit.platform.support.config.ConfigFeature;
-import org.metabit.platform.support.config.ConfigLocation;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
 import org.metabit.platform.support.config.ConfigParseException;
-import org.metabit.platform.support.config.impl.ConfigFactoryInstanceContext;
-import org.metabit.platform.support.config.impl.ConfigFactorySettings;
+import org.metabit.platform.support.config.interfaces.ConfigFactoryContext;
+import org.metabit.platform.support.config.interfaces.FactorySettings;
 import org.metabit.platform.support.config.interfaces.ConfigFileFormatInterface;
 import org.metabit.platform.support.config.interfaces.ConfigLayerInterface;
 import org.metabit.platform.support.config.interfaces.ConfigLoggingInterface;
@@ -16,7 +16,6 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
-import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -30,15 +29,20 @@ import java.util.List;
 public class JSONwithJacksonFormat implements ConfigFileFormatInterface
 {
     protected ConfigLoggingInterface       logger;
-    protected ConfigFactorySettings        settings;
-    protected ConfigFactoryInstanceContext ctx;
-    protected ObjectMapper                 mapper;
+    protected FactorySettings      settings;
+    protected ConfigFactoryContext ctx;
+    protected ObjectMapper         mapper;
 
     @Override
     public String getFormatID()
         {
         return "JSONwithJackson";
         }
+
+    /** JSON Pointer (RFC 6901) of the entry; also for the JSON5 and TOML subclasses. */
+    @Override
+    public String fragmentFor(String fullKey)
+        { return org.metabit.platform.support.config.spi.UriFragments.jsonPointer(fullKey); }
 
     @Override
     public List<String> getFilenameExtensions()
@@ -47,7 +51,7 @@ public class JSONwithJacksonFormat implements ConfigFileFormatInterface
         }
 
     @Override
-    public boolean testComponent(ConfigFactorySettings configFactorySettings, ConfigLoggingInterface configLoggingInterface)
+    public boolean testComponent(FactorySettings configFactorySettings, ConfigLoggingInterface configLoggingInterface)
         {
         this.logger = configLoggingInterface;
         this.settings = configFactorySettings;
@@ -63,7 +67,7 @@ public class JSONwithJacksonFormat implements ConfigFileFormatInterface
         }
 
     @Override
-    public void initialize(ConfigFactoryInstanceContext ctx)
+    public void initialize(ConfigFactoryContext ctx)
         {
         this.ctx = ctx;
         }
@@ -74,31 +78,12 @@ public class JSONwithJacksonFormat implements ConfigFileFormatInterface
         }
 
     @Override
-    public ConfigLayerInterface readFile(File file, ConfigLocation configLocation)
+    public ConfigLayerInterface readStream(InputStream inputStream, ConfigStorageLocation configLocation)
             throws ConfigParseException
         {
         try
             {
-            return toLayer(mapper.readTree(file), configLocation, file.toPath());
-            }
-        catch (JacksonException ex)
-            {
-            throw toParseException(ex);
-            }
-        catch (RuntimeException e)
-            {
-            throw readFailure(e);
-            }
-        }
-
-
-    @Override
-    public ConfigLayerInterface readStream(InputStream inputStream, ConfigLocation configLocation)
-            throws ConfigParseException
-        {
-        try
-            {
-            return toLayer(mapper.readTree(inputStream), configLocation, inputStream);
+            return toLayer(mapper.readTree(inputStream), configLocation);
             }
         catch (JacksonException ex)
             {
@@ -111,7 +96,7 @@ public class JSONwithJacksonFormat implements ConfigFileFormatInterface
         }
 
     /** empty content gives an empty layer; JSON allows any value at top level, a configuration needs object or array. */
-    private ConfigLayerInterface toLayer(JsonNode rootNode, ConfigLocation configLocation, Object storageInstanceHandle)
+    private ConfigLayerInterface toLayer(JsonNode rootNode, ConfigStorageLocation configLocation)
             throws ConfigParseException
         {
         if (rootNode == null || rootNode.isMissingNode())
@@ -124,7 +109,7 @@ public class JSONwithJacksonFormat implements ConfigFileFormatInterface
                     .remediation(ConfigEvent.Remediation.FIX_SYNTAX, "Put the configuration into a JSON object.")
                     .build();
             }
-        return getJsonJacksonConfigLayer(configLocation, rootNode, storageInstanceHandle);
+        return getJsonJacksonConfigLayer(configLocation, rootNode);
         }
 
     /** name of the syntax in reports and detail codes; subclasses for other Jackson formats override it. */
@@ -181,7 +166,7 @@ public class JSONwithJacksonFormat implements ConfigFileFormatInterface
         }
 
     @Override
-    public ConfigLayerInterface createFile(Path fileWithPath, ConfigLocation configLocation)
+    public ConfigLayerInterface createFile(Path fileWithPath, ConfigStorageLocation configLocation)
         {
         try
             {
@@ -194,7 +179,7 @@ public class JSONwithJacksonFormat implements ConfigFileFormatInterface
             JsonNode rootNode = mapper.createObjectNode();
             saveJson(rootNode, fileInstance);
             // no separate flush
-            return getJsonJacksonConfigLayer(configLocation, rootNode, fileWithPath);
+            return getJsonJacksonConfigLayer(configLocation.child(this, fileWithPath), rootNode);
             }
         catch (Exception e)
             {
@@ -209,7 +194,7 @@ public class JSONwithJacksonFormat implements ConfigFileFormatInterface
         if (layer instanceof JSONJacksonConfigLayer)
             {
             JSONJacksonConfigLayer jsonLayer = (JSONJacksonConfigLayer) layer;
-            Path path = (Path) jsonLayer.getSource().getStorageInstanceHandle();
+            Path path = (Path) jsonLayer.getLocation().getHandle();
             JsonNode rootNode = jsonLayer.getRootNode();
             try
                 {
@@ -239,13 +224,13 @@ public class JSONwithJacksonFormat implements ConfigFileFormatInterface
             }
         }
 
-    private JSONJacksonConfigLayer getJsonJacksonConfigLayer(ConfigLocation configLocation, JsonNode rootNode, Object storageInstanceHandle)
+    private JSONJacksonConfigLayer getJsonJacksonConfigLayer(ConfigStorageLocation configLocation, JsonNode rootNode)
         {
         switch (rootNode.getNodeType())
             {
             case OBJECT:
             case ARRAY:
-                return new JSONJacksonConfigLayer(settings, logger, configLocation, this, rootNode, storageInstanceHandle);
+                return new JSONJacksonConfigLayer(settings, logger, configLocation, rootNode);
             default:
                 logger.warn("JSON toplevel token type "+rootNode.getNodeType()+" not supported");
                 return null;

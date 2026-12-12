@@ -5,5 +5,7 @@ module metabit.mconfig.mapper
 
     exports org.metabit.platform.support.config.mapper;
 
-    uses org.metabit.platform.support.config.interfaces.ConfigFormatInterface;
+    // saveTo() finds the installed formats without a factory, through the module descriptors
+    uses org.metabit.platform.support.config.interfaces.ConfigModuleInterface;
+
 }

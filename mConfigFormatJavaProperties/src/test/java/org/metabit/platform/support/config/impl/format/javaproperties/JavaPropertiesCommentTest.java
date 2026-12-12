@@ -2,12 +2,13 @@ package org.metabit.platform.support.config.impl.format.javaproperties;
 
 import org.junit.jupiter.api.Test;
 import org.metabit.platform.support.config.*;
-import org.metabit.platform.support.config.impl.ConfigFactorySettings;
-import org.metabit.platform.support.config.impl.ConfigLocationImpl;
-import org.metabit.platform.support.config.impl.logging.NullLogging;
 import org.metabit.platform.support.config.interfaces.ConfigLayerInterface;
-import org.metabit.platform.support.config.interfaces.ConfigStorageInterface;
+import org.metabit.platform.support.config.interfaces.ConfigStorageInstance;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
+import org.metabit.platform.support.config.interfaces.FactorySettings;
 import org.metabit.platform.support.config.schema.ConfigSchema;
+import org.metabit.platform.support.config.spi.ConfigLoggers;
+import org.metabit.platform.support.config.spi.ConfigStorageLocations;
 
 import java.io.ByteArrayInputStream;
 import java.net.URI;
@@ -15,7 +16,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -25,9 +28,9 @@ public class JavaPropertiesCommentTest
     public void testReadComments() throws Exception
         {
         FileJavaPropertiesFormat format = new FileJavaPropertiesFormat();
-        ConfigFactorySettings settings = new ConfigFactorySettings();
-        settings.setBoolean(ConfigFeature.COMMENTS_READING, true);
-        format.testComponent(settings, NullLogging.getSingletonInstance());
+        Map<ConfigFeature, Object> values = new HashMap<>();
+        values.put(ConfigFeature.COMMENTS_READING, true);
+        format.testComponent(FactorySettings.of(values), ConfigLoggers.none());
 
         String properties = ""
                 + "# leading comment line 1\n"
@@ -35,7 +38,7 @@ public class JavaPropertiesCommentTest
                 + "foo=bar\n";
 
         ByteArrayInputStream inputStream = new ByteArrayInputStream(properties.getBytes(StandardCharsets.UTF_8));
-        ConfigLocation location = new ConfigLocationImpl(ConfigScope.SESSION, new TestStorage(), format, null);
+        ConfigStorageLocation location = ConfigStorageLocations.of(ConfigScope.SESSION, new TestStorage(), format, null);
 
         ConfigLayerInterface layer = format.readStream(inputStream, location);
         ConfigEntry entry = layer.getEntry("foo");
@@ -48,21 +51,21 @@ public class JavaPropertiesCommentTest
     public void testWriteComments() throws Exception
         {
         FileJavaPropertiesFormat format = new FileJavaPropertiesFormat();
-        ConfigFactorySettings settings = new ConfigFactorySettings();
-        settings.setBoolean(ConfigFeature.COMMENTS_WRITING, true);
-        format.testComponent(settings, NullLogging.getSingletonInstance());
+        Map<ConfigFeature, Object> values = new HashMap<>();
+        values.put(ConfigFeature.COMMENTS_WRITING, true);
+        format.testComponent(FactorySettings.of(values), ConfigLoggers.none());
 
         Path tempFile = Files.createTempFile("mConfigPropsCommentWriteTest", ".properties");
         try
             {
-            ConfigLocation location = new ConfigLocationImpl(ConfigScope.SESSION, new TestStorage(), format, tempFile);
-            JavaPropertiesConfigLayer layer = new JavaPropertiesConfigLayer(settings, location, format, tempFile);
+            ConfigStorageLocation location = ConfigStorageLocations.of(ConfigScope.SESSION, new TestStorage(), format, tempFile);
+            JavaPropertiesConfigLayer layer = new JavaPropertiesConfigLayer(FactorySettings.of(values), location, format);
 
             ConfigEntry entry = layer.getEntry("newKey");
             assertNull(entry);
 
             // Create entry with comment
-            ConfigEntry newEntry = new org.metabit.platform.support.config.impl.entry.GenericConfigEntryLeaf("newKey", "newValue", ConfigEntryType.STRING, new org.metabit.platform.support.config.impl.entry.ConfigEntryMetadata((ConfigSource)location));
+            ConfigEntry newEntry = new org.metabit.platform.support.config.spi.GenericConfigEntryLeaf("newKey", "newValue", ConfigEntryType.STRING, new org.metabit.platform.support.config.spi.ConfigEntryMetadata((ConfigStorageLocation)location));
             newEntry.setComment("this is a programmatic comment");
             layer.writeEntry(newEntry);
             layer.flush();
@@ -81,9 +84,9 @@ public class JavaPropertiesCommentTest
     public void testMultiLineComments() throws Exception
         {
         FileJavaPropertiesFormat format = new FileJavaPropertiesFormat();
-        ConfigFactorySettings settings = new ConfigFactorySettings();
-        settings.setBoolean(ConfigFeature.COMMENTS_READING, true);
-        format.testComponent(settings, NullLogging.getSingletonInstance());
+        Map<ConfigFeature, Object> values = new HashMap<>();
+        values.put(ConfigFeature.COMMENTS_READING, true);
+        format.testComponent(FactorySettings.of(values), ConfigLoggers.none());
 
         String properties = ""
                 + "# Line 1\n"
@@ -91,7 +94,7 @@ public class JavaPropertiesCommentTest
                 + "foo=bar\n";
 
         ByteArrayInputStream inputStream = new ByteArrayInputStream(properties.getBytes(StandardCharsets.UTF_8));
-        ConfigLocation location = new ConfigLocationImpl(ConfigScope.SESSION, new TestStorage(), format, null);
+        ConfigStorageLocation location = ConfigStorageLocations.of(ConfigScope.SESSION, new TestStorage(), format, null);
 
         ConfigLayerInterface layer = format.readStream(inputStream, location);
         ConfigEntry entry = layer.getEntry("foo");
@@ -102,9 +105,9 @@ public class JavaPropertiesCommentTest
     public void testGlobalHeaderComments() throws Exception
         {
         FileJavaPropertiesFormat format = new FileJavaPropertiesFormat();
-        ConfigFactorySettings settings = new ConfigFactorySettings();
-        settings.setBoolean(ConfigFeature.COMMENTS_READING, true);
-        format.testComponent(settings, NullLogging.getSingletonInstance());
+        Map<ConfigFeature, Object> values = new HashMap<>();
+        values.put(ConfigFeature.COMMENTS_READING, true);
+        format.testComponent(FactorySettings.of(values), ConfigLoggers.none());
 
         String properties = ""
                 + "# Global Header\n"
@@ -113,7 +116,7 @@ public class JavaPropertiesCommentTest
                 + "foo=bar\n";
 
         ByteArrayInputStream inputStream = new ByteArrayInputStream(properties.getBytes(StandardCharsets.UTF_8));
-        ConfigLocation location = new ConfigLocationImpl(ConfigScope.SESSION, new TestStorage(), format, null);
+        ConfigStorageLocation location = ConfigStorageLocations.of(ConfigScope.SESSION, new TestStorage(), format, null);
 
         JavaPropertiesConfigLayer layer = (JavaPropertiesConfigLayer) format.readStream(inputStream, location);
         assertEquals(List.of("# Global Header"), layer.internalGetGlobalHeaderComments());
@@ -124,10 +127,10 @@ public class JavaPropertiesCommentTest
     public void testAppendProgrammaticComment() throws Exception
         {
         FileJavaPropertiesFormat format = new FileJavaPropertiesFormat();
-        ConfigFactorySettings settings = new ConfigFactorySettings();
-        settings.setBoolean(ConfigFeature.COMMENTS_WRITING, true);
-        settings.setBoolean(ConfigFeature.COMMENTS_READING, false); // Scenario B: Preserve-Only
-        format.testComponent(settings, NullLogging.getSingletonInstance());
+        Map<ConfigFeature, Object> values = new HashMap<>();
+        values.put(ConfigFeature.COMMENTS_WRITING, true);
+        values.put(ConfigFeature.COMMENTS_READING, false); // Scenario B: Preserve-Only
+        format.testComponent(FactorySettings.of(values), ConfigLoggers.none());
 
         Path tempFile = Files.createTempFile("mConfigPropsAppendTest", ".properties");
         try
@@ -135,8 +138,10 @@ public class JavaPropertiesCommentTest
             String initial = "# Existing Comment\nkey=value\n";
             Files.writeString(tempFile, initial);
 
-            ConfigLocation location = new ConfigLocationImpl(ConfigScope.SESSION, new TestStorage(), format, tempFile);
-            JavaPropertiesConfigLayer layer = (JavaPropertiesConfigLayer) format.readFile(tempFile.toFile(), location);
+            ConfigStorageLocation location = ConfigStorageLocations.of(ConfigScope.SESSION, new TestStorage(), format, tempFile);
+            JavaPropertiesConfigLayer layer;
+            try (java.io.InputStream in = Files.newInputStream(tempFile))
+                { layer = (JavaPropertiesConfigLayer) format.readStream(in, location); }
 
             ConfigEntry entry = layer.getEntry("key");
             entry.setComment("New Comment");
@@ -152,19 +157,17 @@ public class JavaPropertiesCommentTest
             }
         }
 
-    private static final class TestStorage implements ConfigStorageInterface
+    private static final class TestStorage implements ConfigStorageInstance
         {
-        @Override public String getStorageName() { return "test"; }
-        @Override public String getStorageID() { return "test"; }
-        @Override public boolean test(ConfigFactorySettings settings, org.metabit.platform.support.config.interfaces.ConfigLoggingInterface logger) { return true; }
-        @Override public boolean init(org.metabit.platform.support.config.impl.ConfigFactoryInstanceContext ctx) { return true; }
-        @Override public void exit() { }
+        @Override public String getProviderID() { return "test"; }
+        @Override public String getInstanceID() { return "test"; }
+        @Override public boolean init(org.metabit.platform.support.config.interfaces.ConfigFactoryContext ctx) { return true; }
+        @Override public void close() { }
         @Override public boolean isGenerallyWriteable() { return true; }
-        @Override public URI getURIforConfigLocation(ConfigLocation configLocation, String key, String optionalFragment) { return URI.create("test://properties"); }
-        @Override public void updateConfigurationLayers(String sanitizedConfigName, ConfigLocation possibleSource, org.metabit.platform.support.config.interfaces.LayeredConfigurationInterface layeredCfg) { }
-        @Override public org.metabit.platform.support.config.interfaces.ConfigLayerInterface createConfigurationLayer(String configName, ConfigLocation location, ConfigSchema configScheme, org.metabit.platform.support.config.impl.LayeredConfiguration layeredConfiguration) { return null; }
-        @Override public void updateBlobConfigurations(String sanitizedConfigName, ConfigLocation location, org.metabit.platform.support.config.impl.BlobConfiguration blobConfig) { }
-        @Override public java.util.Set<org.metabit.platform.support.config.ConfigDiscoveryInfo> listAvailableConfigurations(ConfigLocation location) { return Collections.emptySet(); }
+        @Override public URI getURIforConfigLocation(ConfigStorageLocation configLocation, String key, String optionalFragment) { return URI.create("test://properties"); }
+        @Override public void updateConfigurationLayers(String sanitizedConfigName, ConfigStorageLocation possibleSource, org.metabit.platform.support.config.interfaces.LayeredConfigurationInterface layeredCfg) { }
+        @Override public org.metabit.platform.support.config.interfaces.ConfigLayerInterface createConfigurationLayer(String configName, ConfigStorageLocation location, ConfigSchema configScheme, org.metabit.platform.support.config.interfaces.LayeredConfigurationInterface layeredConfiguration) { return null; }
+        @Override public java.util.Set<org.metabit.platform.support.config.ConfigDiscoveryInfo> listAvailableConfigurations(ConfigStorageLocation location) { return Collections.emptySet(); }
         @Override public boolean hasChangedSincePreviousCheck(Object storageInstanceHandle) { return false; }
         @Override public void triggerChangeCheck(Object storageInstanceHandle) { }
         }

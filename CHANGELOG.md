@@ -2,6 +2,418 @@
 
 Condensed per release. Behaviour changes are listed one by one; check them before upgrading.
 
+### 0.9.0
+
+0.9.0 is the base of the 0.9 line. It contains every incompatible change planned for 0.9, so that 0.9.1 and later
+releases of the line up to at least 0.9.10 stay compatible with it; removals announced for later are marked with their release (0.9.10).
+(0.8.18 was not released; its content is in this release.) Who is affected, and what to change step by step: the
+documentation page "4.8 Migrating to 0.9" (`documentation/src/site/markdown/48_migrating_to_0_9.md`).
+
+**Overview**
+
+0.8 grew feature by feature. 0.9.0 puts the parts on a common footing before 1.0, along seven decisions; the
+sections below are grouped by them where it helps.
+
+1. **Modules announce themselves.** Every module describes itself (its settings, what it contributes, which job it
+   does) before the factory starts. *Why:* modules used to be discovered as their classes happened to load; settings
+   were silently ignored, the module path behaved differently from the class path, and nobody could see which parts
+   were active. *Decisions:* a part that can't start is left out with a warning instead of stopping the application;
+   two modules doing the same job are both refused rather than one chosen silently; `mconfig modules` shows every
+   decision.
+2. **Each component configures itself.** mConfig settings come from the component's own file; a module's connection
+   settings (Vault, AWS, ZooKeeper, Kubernetes) are ordinary configuration of the application, with defaults in a
+   schema the module bundles. *Why:* several libraries using mConfig in one process must not configure each other.
+3. **A schema is a contract.** What a schema promises is enforced, or the schema is refused; never silently ignored.
+   Rejected values are reported, "invalid" is told apart from "missing", and the whole configuration can be checked at
+   start-up. *Why:* a value silently replaced by a default is worse than an error.
+4. **Deployment sources rank where operators expect them.** Environment variables and mounted Kubernetes volumes are
+   session configuration from the deployment; within a scope, storages rank by kind (secret store > deployment >
+   local files > bundled). *Why:* what the pod spec or the CI job sets should win over a file left on a disk.
+5. **Secrets stay secret, values stay traceable.** Secret values are `SecretValue` everywhere, never `String` tokens,
+   and are wiped at close; secret stores share one interface. Where a value comes from always stays visible. *Why:*
+   accidental disclosure is the realistic risk, and a value you can't trace you can't correct.
+6. **Outside data is bounded.** Size limits, regular files only, UTF-8, strict INI, checked Kubernetes names. A limit
+   can be tightened from outside, loosened only in code. *Why:* files and the environment can come from anyone; code
+   is the application's own decision.
+7. **A clear public API.** Stable module names, internal packages no longer exported, a stability level for every
+   package, reproducible builds. *Why:* users need to know what they can rely on. Compatibility within the line is
+   planned up to 0.9.10 at least; if feedback brings important suggestions for the API, they go in before 1.0.
+
+**New**
+
+*Validation and tracing*
+* **Validation at start-up:** `factory.validateAll()` (every configuration with a known schema, opened or not) and
+  `Configuration.validate()` return the `VALUE_REJECTED` events of all values, without throwing: refuse to start on
+  invalid configuration instead of finding out on first use. A schema entry with `"ON_INVALID": "FAIL"` (JSON Schema:
+  `x-mconfig-on-invalid`; or `EXCEPTION_ON_INVALID_ENTRY=true` for entries without it) makes reading a rejected value
+  throw `INVALID_VALUE` at once, without falling back; the default stays `FALLBACK`. `ValidationResult` gives reason
+  and rule, never the value. The `mConfigUtil` views don't validate; validate their source.
+* **Where does a value come from?** `Configuration.getEntryTrace(key)` lists every entry for a key, highest priority
+  first, schema default last, including rejected values (`ConfigEntry.getValidationResult()`).
+  `Configuration.findWriteTarget(key, scope)` says where `put(key, value, scope)` would write, without writing.
+* **Entry URIs point at the entry:** for JSON, JSON5, YAML and TOML files `ConfigEntry.getURI()` ends with a JSON
+  Pointer fragment (`…/net.json#/server/port`). Fragments are encoded per RFC 3986 (`/` and `~` stay readable, a space
+  is `%20`).
+* **Schema file edition:** a schema may carry `"EDITION": <integer>` (absent = 1). This release reads edition 1 and
+  refuses a higher one, so that a future incompatible schema format is refused by older readers, not misread.
+
+*Formats and sources*
+* **Lists in JSON, YAML and TOML (Jackson) files** are read as one `MULTIPLE_STRINGS` entry (`getListOfStrings()`),
+  each element in its text form (`[80, 443]` → `"80"`, `"443"`). Arrays of objects or arrays are not readable and not
+  listed.
+* **`FilesSource.directory(path).scope(scope).build()`** adds a directory of configuration files with
+  `addSource(…)`, read and written like the standard directories; it need not exist yet.
+* **Module `mconfigsourcemountedsecrets`:** secret directories with one file per key (Kubernetes Secret volumes, and
+  any platform that mounts secrets this way).
+
+*Diagnostics and tools*
+* **Diagnostics:** `ConfigFactoryDiagnostics.of(factory)` reports every decision about modules and their contributions
+  (accepted or refused, and why), the storage order within each scope, and the storage instances; `mconfig modules`
+  shows it on the command line. For people, not for parsing (stability: evolving).
+* **CLI:** with company and application given (`MCONFIG_COMPANY` / `MCONFIG_APP` or `-c` / `-a`), a single word is the
+  configuration name (`mconfig mailer show`). `mconfig list` warns about search-path directories it can't read; the
+  storage records them as `DISCOVERY/SKIPPED_PERMISSION_DENIED` events.
+
+*Project*
+* **API stability in the Javadoc:** every exported package says how far you can rely on it: stable, evolving,
+  experimental or internal ("Versions" page).
+* **Reproducible builds:** the same sources give byte-identical JARs.
+* **Documentation:** new pages "1.6 Configuring mConfig" (mConfig settings vs. module bootstrap configurations),
+  "4.6 Glossary" and "4.8 Migrating to 0.9"; "Invalid values" in "Configuration Schemas"; search paths in "How it
+  Works" corrected.
+
+**Security**
+
+*Outside data*
+* Size limits on outside input: configuration and schema files (`FILE_MAX_SIZE`, 16 MiB; lowered from anywhere,
+  raised only in code), Kubernetes values and mounted secrets (at most 1 MiB, lowering only).
+* YAML (SnakeYAML) is read with `SafeConstructor`, so a file can't instantiate classes, now or with future parser
+  changes (CodeQL "unsafe deserialization"; reading was not exploitable before).
+* Text from outside mConfig is escaped in all log lines, including the component file and the schema export (CWE-117).
+
+*Kubernetes*
+* Namespace and resource names go into an API request only if they follow the Kubernetes naming rules; an invalid
+  namespace from the ServiceAccount file is ignored with a WARNING (`default` is used). API responses are read with a
+  bound (3 MiB, JDK-client module); a refused Secret value is wiped. Certificate checks stay on unless
+  `KUBERNETES_TRUST_ALL_CERTIFICATES` is set in code (CWE-295).
+
+*Vault*
+* Failed logins and start-ups log error type and HTTP status only, never the driver's text, which may quote Vault's
+  response.
+
+**Upgrading**
+
+Most applications need no code change: recompile, and read "Configuration and deployment" below, as some changes
+alter which value is used without any change in your code. Who is affected, with a checklist and a search command for
+your sources: "4.8 Migrating to 0.9".
+
+**Upgrading: configuration and deployment**
+
+*Deployment sources*
+* **Environment variables override configuration in every factory.**
+  *If environment variables are enabled* by including the respective mconfig module, with `mconfigsourceenvvar` (included in
+  `mconfigstandard` and the CLI), 
+  then `<APP>_<CONFIG>_<KEY>` sets a value in the SESSION scope. 
+  Escaping: `/` in the key becomes `_`,  a literal `_` becomes `__` (`…_MAX__CONNECTIONS` for `max_connections`).
+  Within SESSION: values set in code > environment variables > SESSION files. 
+  Earlier releases read environment variables only for a source added in code.
+  **Check** what your deployments, CI jobs and containers export with the application's prefix: it now applies. In test
+  mode the real environment is read too, plus the variables a test supplies with `setTestEnvironment()` (these win per
+  name); `ENVVAR_REAL_ENVIRONMENT_IN_TEST_MODE=false` (`EnvVarFeatures.REAL_ENVIRONMENT_IN_TEST_MODE`) leaves the real
+  environment out, and an INFO line names the variables used.
+* **Linux: `/etc/<app>/` is read**, as the lowest HOST location: the traditional place for distribution-packaged
+  software. 
+  `$XDG_CONFIG_DIRS/<app>`, `/etc/opt/[<company>/]<app>/` and `/usr/local/etc/<app>/` override it; a new HOST
+  file is created there if the directory exists and is writable. A plain `/etc/` is never searched. **Check** for
+  files in `/etc/<app>/`: 0.8.12 to 0.8.17 did not read this directory, so they apply again.
+* **Within a scope, storages rank by the kind of source:** `IN_MEMORY` > `SECRET_STORE_LOCAL` > `SECRET_STORE_SHARED` >
+  `DEPLOYMENT` > `LOCAL` > `SHARED` > `BUNDLED`; so a secret store outranks deployment values, which outrank local
+  files. Scope still ranks first. The default `STORAGE_TYPE_PRIORITIES` is
+  `RAM,aws-secrets,vault,envvar,kubernetes,kubernetes-fabric8,kubernetes-mounts,files,registry,registryjni,zookeeper,JAR`;
+  a list you set ranks first, other storages follow by kind. It matters only where storages share a scope; Kubernetes
+  values, for example, now rank as a deployment source, above files. Reasons and table: "How it works".
+* **Locations added with `addSource()` or by factory hooks take their rank in their scope**; among equal ranks the
+  one added later wins. Earlier releases put them above everything in their scope: a file location added in SESSION now
+  ranks below the environment variables.
+* **`put(key, value, SESSION)` of a key that no SESSION file contains stays in memory**; the in-memory layer ranks above
+  the files of its scope. A key a writable SESSION file already contains is updated in that file, and an environment
+  variable for it still wins. For an in-memory override that always wins, write to `RUNTIME`.
+
+*mConfig settings*
+* **mConfig settings come from code, runtime settings and the component file**
+  `.config/<company>/<app>/mconfig.properties`, which applies only to the factories of that company and application.
+ 
+  Removed: The global `.config/metabit/mConfig/mconfig.properties` was applied to every factory in the process, other components'
+  included; it is no longer read (deprecated since 0.8.15), and each copy found gets a WARNING. 
+
+  Move its settings to the component file. Unknown names in the component file get a WARNING, so a typing error shows.  
+  Module settings (`VAULT_…`, `KUBERNETES_…`, `ENVVAR_…`, …) in the component file or runtime settings now take effect reliably.
+* **Renamed and removed mConfig settings.** Renamed to their module's prefix: `REGISTRY_BASE_PATH` →
+  `WINDOWS_REGISTRY_BASE_PATH`, `AWS_BYPASS_TEST` → `AWS_SECRETS_BYPASS_TEST`, `AWS_BOOTSTRAP_CONFIG_NAME` →
+  `AWS_SECRETS_BOOTSTRAP_CONFIG_NAME`, `KUBERNETES_MAX_KEY_SIZE` → `KUBERNETES_MAX_VALUE_SIZE`. Removed, as they had
+  no effect: `DEFAULT_ON_MISSING_ENTRY`, `ADDITIONAL_MODULE_PATHS`, `TESTMODE_PARAMETERS`,
+  `KUBERNETES_ALLOW_ENV_SECRETS`. Removed with the move to bootstrap configurations: see below. An old name in the
+  component file or runtime settings gets the unknown-name WARNING, as does any unknown `MCONFIG_RUNTIME_…` runtime
+  setting.
+
+*Schemas and validation*
+* **A schema is a contract, like code.** 
+  If invalid, it is refused as a whole (`ConfigSchemaException`, naming every offending entry).
+  It is refused if it promises something mConfig does not enforce, so a protection can't silently be missing: 
+ `FLAGS` with `READ_ONLY`, `WRITE_ONLY`, `SENSITIVE`, or `SECRET` without `"SECRET": true`; an entry key that looks like a typing
+  error of a known one (`SECERT`, `DEFUALT`); any key containing `SECRET` (`IS_SECRET`); `SENSITIVE`, `READ_ONLY` or
+  `WRITE_ONLY` written as a property.
+ For secrets write `"SECRET": true`. 
+ Other unknown keys get a WARNING, so schemas written for newer versions still load;
+ keys starting with `x-` or `$` are annotations.
+ Legacy: Check your schemas - 0.8.15  to 0.8.17 only warned.
+
+* Schema hierarchy: **A schema on the class path applies to the configurations of its own directory level:** `.config/<company>/<app>/`,
+  `.config/<app>/`, `.config/`, the most specific first, as for configuration files. It is also looked up by exact name
+  when its configuration is opened, so it is found in JARs without directory entries and on the module path. **Move**
+  a schema that sits under another company's or application's directory next to its configuration: it no longer
+  applies there. (Earlier releases applied any `<name>.mconfig-schema.json` below `.config/` to every component, the
+  class-path order deciding between them.)
+* **A configured value the schema rejects is reported:** a WARNING and a `VALIDATION/VALUE_REJECTED` event with key,
+  scope, location, reason, rule and what is used instead (the value itself is `[REDACTED]` for secrets and never in
+  exception messages), once per location and key. Lower layers or the schema `DEFAULT` apply as before. If nothing
+  valid remains, reading throws `ConfigException` with the reason `INVALID_VALUE`, naming the rejected locations, so
+  "invalid" and "missing" can be told apart. **Check** code that catches `NO_MATCHING_ENTRY` (or, for `getSecret()`,
+  `NO_CONFIGURATION_FOUND`) for such keys. In `SCHEMA_STRICT_MODE`, reading a key the schema does not define is
+  reported the same way (`UNDEFINED_KEY`).
+
+*Files and formats*
+* **Files are read up to `FILE_MAX_SIZE` (default 16 MiB), and only regular files.** A larger configuration or schema
+  file is refused as a whole, with a WARNING naming it and a `SOURCE_UNAVAILABLE` event (`FS_DISCOVERY_FILE_TOO_LARGE`);
+  lower layers supply its values. The limit holds while reading, so a growing file or a link to an endless device
+  can't exceed it. A FIFO, socket or device file named like a configuration file is skipped the same way
+  (`FS_DISCOVERY_NOT_REGULAR_FILE`). To read larger files, raise `FILE_MAX_SIZE` in code; runtime settings and the
+  component file may only lower it, so whoever controls only files or the environment can't loosen the protection.
+  JAR resources are not limited.
+* **INI files are strict and round-trip safe.** A malformed line (unclosed `[section`, a line without `=`, an empty
+  key) makes the whole file invalid: a WARNING with the line number (never the line's content), and the file is left
+  out, so a half-read file can't go unnoticed. Values are written in double quotes where needed (line breaks, `;` or
+  `#`), git-config style, and read back unchanged. **Check** hand-written files: a value starting with `"` is read as a
+  quoted value (`name = "My App"` gives `My App`; inside quotes `\n`, `\t`, `\"`, `\\` are escapes), and text after
+  the closing quote makes the file invalid.
+* **INI, YAML (SnakeYAML) and filesystem schema files are UTF-8**, whatever the platform charset; a leading byte order
+  mark is ignored. INI and TOML content that is not valid UTF-8 is refused with a WARNING, from any source. **Convert**
+  files that earlier releases wrote in a non-UTF-8 platform charset (e.g. Windows cp1252) with non-ASCII content.
+* **YAML with SnakeYAML: unquoted `yes`, `no`, `on`, `off` keep their text** (`getString()` gives `NO`), as in the
+  Jackson YAML format, avoiding the "Norway problem"; `getBoolean()` still reads them as `true` / `false`. Only `true` and `false` are Boolean
+  entries.
+
+*Modules*
+* **Two modules that do the same job are not used together:** with both Kubernetes modules, or both Windows registry
+  modules on the class path, mConfig uses **neither**, with a WARNING naming the fix and a `SOURCE_UNAVAILABLE` event
+  (`MODULE_CAPABILITY_CONFLICT`); `build()` still succeeds. Remove one, or list one by module ID in
+  `DISABLED_MODULE_IDS` (`source-kubernetes`, `source-kubernetes-fabric8`, `source-winregistry`,
+  `source-winregistry-jni`). Earlier releases ran both side by side.
+* **A format or storage that can't start no longer stops the factory**, e.g. a Jackson 3 format on Java 11 or a
+  module with a missing dependency: it is left out with a WARNING showing the cause and a `SOURCE_UNAVAILABLE` event
+  (`CONTRIBUTION_UNAVAILABLE`). Only a failure in core fails `build()`.
+
+**Module connection settings (Vault, AWS Secrets Manager, ZooKeeper, Kubernetes)**
+
+*Bootstrap configurations*
+* A module that connects to an external system reads its connection settings from a **bootstrap configuration of the
+  application** (`vault`, `aws`, `zookeeper`, `kubernetes`; renamable with `*_BOOTSTRAP_CONFIG_NAME`), resolved through
+  the usual scopes and storages like any configuration. The module bundles its schema, so defaults and types apply
+  wherever the configuration comes from; an application's own schema of the same name replaces it, with a WARNING.
+  mConfig settings remain only for module-wide switches (bootstrap configuration name, `*_BYPASS_TEST`, size limits).
+  Keys have no module prefix, group with `/` (in properties files a dot is part of the key), are camelCase, and
+  durations carry their unit. Old keys are ignored. Renamed:
+  * Vault (`vault.properties`): `auth.kubernetes.role` → `auth/kubernetes/role`, `auth.kubernetes.mount` →
+    `auth/kubernetes/mount`, `auth.kubernetes.tokenPath` → `auth/kubernetes/tokenPath` (default: the standard
+    ServiceAccount token path), `auth.allowInsecureTransport` → `auth/allowInsecureTransport`, `pollInterval` →
+    `pollIntervalMs`. Vault no longer takes the Kubernetes module's token path.
+  * AWS Secrets Manager (`aws.properties`): `pollInterval` → `pollIntervalMs`. Without `region`, the AWS SDK's default
+    region chain applies.
+  * ZooKeeper (`zookeeper.*`): `zookeeper/connectString` → `connectString`, likewise `rootPath`, `sessionTimeoutMs`,
+    `retryBaseSleepMs`, `retryMaxRetries`. The settings `ZOOKEEPER_CONNECT_STRING`, `ZOOKEEPER_ROOT_PATH`,
+    `ZOOKEEPER_SESSION_TIMEOUT_MS`, `ZOOKEEPER_RETRY_BASE_SLEEP_MS`, `ZOOKEEPER_RETRY_MAX_RETRIES` are removed.
+  * Kubernetes, both modules (`kubernetes.*`): `apiEndpoint`, `namespace`, `configDirs`, `secretsDirs`
+    (comma-separated), `serviceAccount/tokenPath`, `serviceAccount/namespacePath`, `serviceAccount/caCertPath`,
+    `allowInsecureTransport`. They replace the settings `KUBERNETES_API_ENDPOINT`, `KUBERNETES_NAMESPACE`,
+    `KUBERNETES_CONFIG_DIR_PATHS`, `KUBERNETES_SECRETS_DIR_PATHS`, `KUBERNETES_SA_TOKEN_PATH`,
+    `KUBERNETES_SA_NAMESPACE_PATH`, `KUBERNETES_SA_CA_CERT_PATH`, `KUBERNETES_ALLOW_INSECURE_TRANSPORT` and the
+    runtime settings `MCONFIG_RUNTIME_KUBERNETES_…`, which are removed. Kept as settings: `KUBERNETES_BYPASS_TEST`,
+    `KUBERNETES_MAX_VALUE_SIZE`, `KUBERNETES_TRUST_ALL_CERTIFICATES`, and the new `KUBERNETES_BOOTSTRAP_CONFIG_NAME`.
+    In a pod, set keys as environment variables (`<APP>_KUBERNETES_APIENDPOINT`, …). Whether the module runs is
+    decided by the standard ServiceAccount token path (or `KUBERNETES_BYPASS_TEST`).
+
+*Kubernetes*
+* **Kubernetes mounted volumes are SESSION scope**, as they come from the pod spec, like environment variables. Local
+  files in USER, HOST or APPLICATION (also values written by `mconfig set`) don't shadow them;
+  `ADDITIONAL_RUNTIME_DIRECTORIES` gives a local directory precedence. Within SESSION: Secret volume > environment
+  variable > ConfigMap volume. Earlier releases read them as CLUSTER scope.
+* **Kubernetes Secret volumes hold one file per key:** `<secrets dir>/<config>/<key>`; the path below the
+  configuration's directory is the key, unchanged (`db.password` and `db/password` differ). Every value is a secret,
+  never parsed, wiped when the factory closes, at most 1 MiB (`MOUNTED_SECRETS_MAX_VALUE_SIZE`, lowering only).
+  **Move** configuration files that lie directly in the secrets directory (`/etc/secrets/network.properties`): they are
+  not read. Details: README of `mConfigSourceMountedSecrets`, the new module that both Kubernetes modules now use.
+* **Kubernetes value size:** `KUBERNETES_MAX_VALUE_SIZE` can only be lowered, with a ceiling of 1 MiB, also from code;
+  a larger value is ignored with a WARNING.
+* **Kubernetes certificates:** `allowInsecureTransport` only permits sending the ServiceAccount token over `http`.
+  Accepting any certificate needs `KUBERNETES_TRUST_ALL_CERTIFICATES`, settable in code only; tests against an `https`
+  mock server with a self-signed certificate need its CA file (`serviceAccount/caCertPath`) or that setting.
+
+**Upgrading: code**
+
+*Builder and test mode*
+* **Recompile:** `ConfigFactoryBuilder.setTestMode()` and `setTestConfigPaths()` return the builder, so they chain like
+  `setFeature()`; source-compatible, but not binary-compatible. Instead of `setTestParameters()`, use
+  `setTestEnvironment(Map)`: it supplies environment variables to a test.
+
+*Locations*
+* **`ConfigLocation` is read-only** now: `getScope()`, `isWriteable()`, `toLocationString()`, `getURI()`, `toString()`;
+  it tells where a value comes from, it is not a handle to change storages through. `ConfigSource` is removed.
+  `ConfigFactory` no longer has `prependSearchEntry()`, `appendSearchEntry()`, `initialize()`,
+  `evaluateRequirements()` or `notifyConfigurationClosed()`. Code that only reads locations is not affected.
+
+*Sources and secrets*
+* **Vault and AWS sources are added with spec builders:** `VaultSource.at(address)` / `VaultSource.configured()` with
+  `.token(SecretValue | char[])`, `.engine()`, `.kvVersion()`, `.path()`, `.scope()`, `.name()`;
+  `AwsSource.inRegion(region)` / `AwsSource.configured()` with `.secret()`, `.scope()`, `.name()`; then
+  `addSource(…)`. They replace `VaultConfigSource.builder()` and `AwsSecretsManagerConfigSource.builder()`. A Vault
+  token is never a `String`; a token given in code is erased when the factory closes, so such a source serves one
+  factory. Settings given in code win over the bootstrap configuration key by key; sources with equal settings share
+  one connection; invalid settings fail `build()` with `ARGUMENT_INVALID`, without showing values.
+* **Secrets providers:** `addSecretsProvider()`, `setSecretsProviderConfig()`, `ConfigSecretsProviderInterface` and the
+  settings `SECRETS_PROVIDER_ID`, `SECRETS_PROVIDER_CONFIG`, `ADDITIONAL_SECRETS_PROVIDERS` are removed. A secrets
+  provider comes as a module (see "For module authors"); its instances are added with `addSource(SourceSpec)`.
+  mConfig ships no secrets provider.
+* **A schema-`SECRET` entry always holds a `SecretValue`**, with or without `mconfigsecrets`; Vault, AWS and the
+  Kubernetes modules no longer need that module.
+
+*Removed and moved*
+* **Removed constants:** `ConfigFeature.DEFAULT_ON_MISSING_ENTRY` (schema `DEFAULT` values apply as before),
+  `ADDITIONAL_MODULE_PATHS`, `ConfigFeature.SettingLevel.ANY` and `SettingLevel.allowsGlobalFile()` (the default
+  level is `COMPONENT`),
+  `WinRegistryFeatures.REGISTRY_BASE_PATH` and `WinRegistryJNIFeatures.REGISTRY_BASE_PATH`, and the Kubernetes and
+  ZooKeeper constants of the removed settings. Deprecated, removed in 0.9.10: `ConfigFeatureRegistry` and `ConfigUtil.copySchemeDefinedEntriesToJavaProperties()` (now `copySchemaDefinedEntriesToJavaProperties()`).
+* **Kubernetes settings classes are public API:** `….config.source.kubernetes.KubernetesFeatures` and
+  `….source.kubernetes.fabric8.KubernetesFabric8Features` (formerly in internal packages); `EnvVarFeatures` is exported.
+
+*Packaging*
+* **Module path (JPMS):** module names follow `metabit.mconfig.<kind>.<name>`, e.g. `metabit.mconfig.format.raw`,
+  `metabit.mconfig.format.json.jackson`, `metabit.mconfig.format.yaml.snakeyaml`, `metabit.mconfig.logging.slf4j`,
+  `metabit.mconfig.source.envvar`, `metabit.mconfig.source.vault`, `metabit.mconfig.source.winregistry`,
+  `metabit.mconfig.tools`; full list on the migration page. Adapt `requires` lines. Internal packages (`config.impl`
+  and below, `config.source.core`, the implementation packages of formats and of `mConfigSchema` / `mConfigUtil`) are
+  no longer exported; replacements are on the migration page. Class-path users are not affected.
+* **`mconfigbasicbinary` is for the class path only:** it bundles several modules in one JAR, so it carries no
+  `module-info`; for the module path use `mconfigbasic` (type `pom`). Its POM no longer lists the bundled modules,
+  which put every class on the class path twice.
+* **`mconfigloggingslf4j` has the groupId `org.metabit.platform.support.config`**, like all other modules (up to 0.8.17:
+  `…config.logging`). Through `mconfigstandard` nothing changes.
+
+**For module authors**
+
+*Module descriptor*
+* **A module announces itself through a descriptor:** implement `ConfigModuleInterface.describe()`, returning a
+  `ConfigModuleDescriptor` (module ID, capabilities with their setting prefix, settings, contributions), and register
+  only `ConfigModuleInterface` (`META-INF/services` and `provides`). Storages, formats, loggers, factory hooks, schema
+  providers and secrets providers are contributions of the descriptor (`.storage(id, category, supplier)`,
+  `.format(…)`, `.logger(…)`, `.factoryHook(…)`, `.schemaProvider(…)`, `.schemaFactory(…)`, `.secretsProvider(…)`),
+  created through suppliers, so `describe()` has no side effects. Per-kind service files are not read; one without a
+  module service file next to it gets a WARNING naming the migration page. This way mConfig knows a module's settings
+  before `build()`, on the class path and the module path alike, and can refuse a module as a whole.
+* A module that breaks the module rules (a setting outside its prefix, overlapping prefixes, a core setting name, one
+  setting defined differently by two modules) is refused with a WARNING. Each factory knows the settings of the modules
+  it accepted; a refused or disabled module's settings are unknown there. `DISABLED_MODULE_IDS` takes module IDs (the
+  JPMS name without `metabit.mconfig.`, dots as hyphens: `source-vault`, `format-yaml-jackson`, …) and leaves all of a
+  module's contributions out; storage and format IDs still work for single contributions.
+* **Bootstrap configuration:** `.bootstrapConfig(nameSetting, "/META-INF/mconfig/<module ID>.mconfig-schema.json")`
+  declares the module's own configuration and its schema; mConfig loads the schema through the module's class and
+  applies it from the first read in `postInit()`. A missing schema is reported (`SCHEMA_ERROR`).
+
+*Storages, formats, locations and hooks*
+* **Storages** implement `ConfigStorageProvider` / `ConfigStorageInstance`; `ConfigStorageInterface` and
+  `addSource(ConfigStorageLocation)` are removed. Sources are added as `SourceSpec`, and the factory creates or shares
+  the instance. Each storage declares its kind (`StorageCategory`), which decides its rank within a scope.
+* **Formats** parse streams: `readStream(stream, location)`; `readFile()` is removed. The storage opens the content and
+  makes the layer's location (`location.child(format, handle)`); the format reports that location as is. As since
+  0.8.17, a format throws `ConfigParseException` instead of returning `null` and does not log; the storage reports through
+  `ParseProblemReporter`, which keeps text that may quote a secret out of logs.
+* **Locations:** the storage-facing part of a location is `ConfigStorageLocation` (`getStorage()`, `getHandle()`,
+  `getStorageFormat()`, `getParent()`, `child()`, `derive()`), immutable. Two locations are equal when storage and
+  handle are equal, so a file found at two scopes is one place. Layers hold their location (`getLocation()`).
+  `LayeredConfigurationInterface.getLayers()` is new; implementations must add it.
+* **Schemas:** `ConfigSchemaProvider.findSchema(configName, ctx)` looks up one configuration's schema by name when it
+  is opened.
+* **Factory hooks:** `ConfigFactoryComponent` is now `ConfigFactoryHook`, `getComponentID()` is `getHookID()`
+  ("component" means a program or library using mConfig).
+
+*Secrets providers*
+* **Secrets providers** implement `ConfigSecretsProvider` / `ConfigSecretsInstance` (core) and are contributed with
+  `.secretsProvider(id, category, supplier)`; the module depends on `mconfigsecrets`, which turns each provider into a
+  storage. Without it the provider is refused (`SECRETS_ADAPTER_MISSING`). For every provider mConfig then enforces:
+  lookups per configuration name, no silent writes, one instance per spec, locations naming provider and instance,
+  closing with the factory, and failed lookups reported as `SOURCE_UNAVAILABLE` instead of "absent". A default
+  instance is read in the scope of its category (`SECRET_STORE_LOCAL`: USER, `SECRET_STORE_SHARED`: CLOUD) unless the
+  provider overrides `defaultScope(spec, category)`. Whole configurations belong in the storage SPI; single secrets on
+  request in the secrets SPI.
+
+*Settings and helpers*
+* **Settings of a module:** `ConfigFeatureBase` takes a `SettingLevel`, so module settings can be restricted to code;
+  `ConfigFeature.SettingOverride` (`REPLACE`, `USE_MINIMUM`, `USE_MAXIMUM`) says which way runtime settings or the
+  component file may move a value against code, so limits that protect against outside data can only be tightened from
+  there; `.runtimeSetting(name, feature)` declares an `MCONFIG_RUNTIME_<name>` alias; `.deprecatedAlias(…)` keeps an
+  old name working after a rename.
+* **Public helpers in `config.spi`** (stability: evolving), moved from internal packages with unchanged names:
+  `GenericConfigEntryLeaf`, `ConfigEntryMetadata`, `AbstractConfigEntry`, `ConfigEntryFactory`, `BasicSecretValue`,
+  `BooleanLiterals`, `SecretRedaction`, `LogSafe`, `ParseProblemReporter`, `EventRecorder`, `UriFragments`,
+  `SecretConfigEntry`, `SecretConfigEntryLeaf`, `InMemoryLayer`, `PolicyLocationGuard`. They take public interfaces
+  (`ConfigFactoryContext`, `LayeredConfigurationInterface`). New: `ConfigStorageLocations.of(…)` and `.detached(…)`,
+  `ConfigEventBuilder.create()`, `ConfigLoggers.none()` / `.console()`, `ConfigToolContexts` (a context to run a
+  format, schema or storage outside a factory), `FactorySettings.of()`, `ConfigFactoryDiagnostics.settingsOf(factory)`
+  (a factory's effective settings, read-only).
+
+**Fixed**
+
+*Core*
+* Default list settings (`FILE_FORMAT_READING_PRIORITIES`, `FILE_FORMAT_WRITING_PRIORITIES`,
+  `STORAGE_TYPE_PRIORITIES`, …) apply in the first factory of a JVM too. From 0.8.10 to 0.8.17 they were empty there,
+  so a new file could be written in whichever format came first (e.g. `.ini` instead of `.properties`).
+* Secret entries: `putValue()` / `putString()` store the new value (before, the old one was written back);
+  `getValueAsString()` decodes UTF-8.
+* Factory hooks are initialised once per factory (before: twice); the filesystem schema exporter also runs on the
+  module path; storages finish starting in a defined order; the spurious "No config storages provided" log line is
+  gone.
+
+*Vault and AWS Secrets Manager*
+* Vault starts with the defaults of its bundled schema (`engine`, `kvVersion`, poll interval), its bootstrap `token`
+  is a secret from the first read, and the bundled schemas are found on the module path and follow a renamed bootstrap
+  configuration. Before, Vault failed to start unless every key was set.
+* AWS Secrets Manager: a JSON secret with nested objects or arrays, or invalid JSON, is kept whole under the key
+  `value`, as documented; before, nested members with the same name overwrote each other, and a broken secret was
+  partly read.
+
+*Kubernetes*
+* Fabric8 module: Secret values read through the API are the decoded secret; before, `getSecret()` returned the
+  Base64 text. ConfigMaps are read exactly as by the JDK-client module (`binaryData`, keys with a format extension
+  parsed), so switching between the two modules doesn't change the configuration.
+* JDK-client module: a ConfigMap's `binaryData` keys are binary entries (`getBytes()`); watches for handles spelled
+  `secrets/…` or in mixed case report changes.
+
+**Dependencies**: Jackson 3.3.0, SnakeYAML 2.7, `json-schema-validator` 3.0.9, jnr-ffi 2.3.7, AWS SDK 2.60.1 (it brings
+Apache HttpClient 5 instead of 4); unchanged: slf4j 2.0.20, Fabric8 6.13.5 with Jackson 2.18.12, ZooKeeper 3.9.7 with
+Netty 4.1.140.Final. No known vulnerabilities in the dependencies at release. Java 11 for the core and the file-based
+modules (`mconfigbasic`), Java 17 for the Jackson-based modules.
+
+**Known issues**
+* **File format precedence** (to be resolved before 1.0; present in earlier releases): every format whose extension
+  matches reads a configuration file, so with both YAML (or both TOML) modules a file is read twice; and within one
+  directory a format later in `FILE_FORMAT_READING_PRIORITIES` ranks higher (default: `app.properties` overrides
+  `app.toml`, `.ini` overrides all). Intended: the first listed format wins, and only one format reads a file. Until
+  then keep one file per configuration per directory, and one module per format.
+* **Change detection** (fixes planned for 0.9.1; mostly present in earlier releases): with several `Configuration`
+  instances on one source, a change may reach only one of them; entry subscribers may not be notified; Vault and AWS
+  Secrets Manager re-read on every poll interval; ZooKeeper reports one spurious change after start; the JDK-client
+  Kubernetes watch is not renewed after the API server closes it; a rotated Kubernetes Secret volume is seen only when
+  the configuration is read anew. Details: documentation "Updates", 3.2.3.
+
 ### 0.8.17
 First public release since 0.8.13. It also carries the changes of 0.8.14, 0.8.15 and 0.8.16, which were not published on their own; read all four sections.
 
@@ -41,7 +453,7 @@ First public release since 0.8.13. It also carries the changes of 0.8.14, 0.8.15
 * CLI: `--debug` had no effect, since the bundled slf4j logger ignores `LOGLEVEL_NUMBER`. It now routes mConfig's own log output to stderr at trace level; command output on stdout is unchanged.
 
 **Known issues**
-* change detection (MLIB-129, to be fixed in 0.8.18; present in all earlier releases): where several `Configuration` instances watch the same source, only the first to check may see a change, so the others are not reloaded and their subscribers not notified; the Fabric8 Kubernetes storage stops detecting changes to a ConfigMap or Secret after its watch closed with an error, until a configuration using it is opened again; subscribers are not notified of configuration files created after they subscribed. See "Known issues" in the Updates documentation.
+* change detection (MLIB-129, to be fixed in 0.9.1, first planned for 0.8.18, which was not released; present in all earlier releases): where several `Configuration` instances watch the same source, only the first to check may see a change, so the others are not reloaded and their subscribers not notified; the Fabric8 Kubernetes storage stops detecting changes to a ConfigMap or Secret after its watch closed with an error, until a configuration using it is opened again; subscribers are not notified of configuration files created after they subscribed. See "Known issues" in the Updates documentation.
 
 **Deprecated**
 * `ConfigFeature.ALLOW_LOCAL_SCHEMA_OVERRIDE`: replaced in 0.9.0 by an allowlist of schema sources. It keeps working in 0.8.x.

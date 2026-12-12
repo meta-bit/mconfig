@@ -136,6 +136,11 @@ class RuntimeSnippets
         // snippet:start write-schema-scope
         cfg.put("server/password", secretText);             // no scope argument
         // snippet:end write-schema-scope
+
+        // snippet:start write-target
+        ConfigLocation target = cfg.findWriteTarget("server/port", ConfigScope.USER);   // dry run; null: not writable
+        // snippet:end write-target
+        System.out.println(target);
         }
 
     ConfigFactory createMissing()

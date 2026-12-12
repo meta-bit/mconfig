@@ -2,7 +2,7 @@ package org.metabit.platform.support.config.impl;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.metabit.platform.support.config.ConfigLocation;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
 import org.metabit.platform.support.config.ConfigScope;
 import org.metabit.platform.support.config.mockups.MockConfigLocation;
 
@@ -24,7 +24,7 @@ class ConfigSearchListTest
         searchList = new ConfigSearchList();
         }
 
-    private ConfigLocation mockLocation(ConfigScope scope, String description)
+    private ConfigStorageLocation mockLocation(ConfigScope scope, String description)
         {
         return new MockConfigLocation(scope, description);
         }
@@ -39,15 +39,15 @@ class ConfigSearchListTest
     @Test
     void testInsertAtScopeStartPriorityOrdering()
         {
-        ConfigLocation machine = mockLocation(ConfigScope.HOST, "HOST");
-        ConfigLocation user = mockLocation(ConfigScope.USER, "USER");
-        ConfigLocation product = mockLocation(ConfigScope.PRODUCT, "PRODUCT");
+        ConfigStorageLocation machine = mockLocation(ConfigScope.HOST, "HOST");
+        ConfigStorageLocation user = mockLocation(ConfigScope.USER, "USER");
+        ConfigStorageLocation product = mockLocation(ConfigScope.PRODUCT, "PRODUCT");
 
         searchList.insertAtScopeStart(machine, ConfigScope.HOST);
         searchList.insertAtScopeStart(user, ConfigScope.USER);
         searchList.insertAtScopeStart(product, ConfigScope.PRODUCT);
 
-        List<ConfigLocation> entries = searchList.getEntries();
+        List<ConfigStorageLocation> entries = searchList.getEntries();
         assertEquals(3, entries.size());
         assertEquals(ConfigScope.USER, entries.get(0).getScope());
         assertEquals(ConfigScope.HOST, entries.get(1).getScope());
@@ -57,15 +57,15 @@ class ConfigSearchListTest
     @Test
     void testInsertAtScopeEndPriorityOrdering()
         {
-        ConfigLocation machine = mockLocation(ConfigScope.HOST, "HOST");
-        ConfigLocation user = mockLocation(ConfigScope.USER, "USER");
-        ConfigLocation product = mockLocation(ConfigScope.PRODUCT, "PRODUCT");
+        ConfigStorageLocation machine = mockLocation(ConfigScope.HOST, "HOST");
+        ConfigStorageLocation user = mockLocation(ConfigScope.USER, "USER");
+        ConfigStorageLocation product = mockLocation(ConfigScope.PRODUCT, "PRODUCT");
 
         searchList.insertAtScopeEnd(machine, ConfigScope.HOST);
         searchList.insertAtScopeEnd(user, ConfigScope.USER);
         searchList.insertAtScopeEnd(product, ConfigScope.PRODUCT);
 
-        List<ConfigLocation> entries = searchList.getEntries();
+        List<ConfigStorageLocation> entries = searchList.getEntries();
         assertEquals(3, entries.size());
         assertEquals(ConfigScope.USER, entries.get(0).getScope());
         assertEquals(ConfigScope.HOST, entries.get(1).getScope());
@@ -75,9 +75,9 @@ class ConfigSearchListTest
     @Test
     void testPrependAndAppendWithinSameScope()
         {
-        ConfigLocation user1 = mockLocation(ConfigScope.USER, "USER1");
-        ConfigLocation user2 = mockLocation(ConfigScope.USER, "USER2");
-        ConfigLocation user3 = mockLocation(ConfigScope.USER, "USER3");
+        ConfigStorageLocation user1 = mockLocation(ConfigScope.USER, "USER1");
+        ConfigStorageLocation user2 = mockLocation(ConfigScope.USER, "USER2");
+        ConfigStorageLocation user3 = mockLocation(ConfigScope.USER, "USER3");
 
         // First one in USER scope
         searchList.insertAtScopeStart(user1, ConfigScope.USER);
@@ -88,7 +88,7 @@ class ConfigSearchListTest
         // Append to USER scope -> should be after user1 (and user2)
         searchList.insertAtScopeEnd(user3, ConfigScope.USER);
 
-        List<ConfigLocation> entries = searchList.getEntries();
+        List<ConfigStorageLocation> entries = searchList.getEntries();
         assertEquals(3, entries.size());
         assertEquals("USER2", entries.get(0).toString());
         assertEquals("USER1", entries.get(1).toString());
@@ -98,11 +98,11 @@ class ConfigSearchListTest
     @Test
     void testComplexMixedOrdering()
         {
-        ConfigLocation session = mockLocation(ConfigScope.SESSION, "SESSION");
-        ConfigLocation user1 = mockLocation(ConfigScope.USER, "USER1");
-        ConfigLocation user2 = mockLocation(ConfigScope.USER, "USER2");
-        ConfigLocation machine = mockLocation(ConfigScope.HOST, "HOST");
-        ConfigLocation product = mockLocation(ConfigScope.PRODUCT, "PRODUCT");
+        ConfigStorageLocation session = mockLocation(ConfigScope.SESSION, "SESSION");
+        ConfigStorageLocation user1 = mockLocation(ConfigScope.USER, "USER1");
+        ConfigStorageLocation user2 = mockLocation(ConfigScope.USER, "USER2");
+        ConfigStorageLocation machine = mockLocation(ConfigScope.HOST, "HOST");
+        ConfigStorageLocation product = mockLocation(ConfigScope.PRODUCT, "PRODUCT");
 
         searchList.insertAtScopeEnd(product, ConfigScope.PRODUCT); // [P]
         searchList.insertAtScopeStart(user1, ConfigScope.USER);    // [U1, P]
@@ -110,7 +110,7 @@ class ConfigSearchListTest
         searchList.insertAtScopeStart(session, ConfigScope.SESSION); // [S, U1, M, P]
         searchList.insertAtScopeEnd(user2, ConfigScope.USER);      // [S, U1, U2, M, P]
 
-        List<ConfigLocation> entries = searchList.getEntries();
+        List<ConfigStorageLocation> entries = searchList.getEntries();
         assertEquals(5, entries.size());
         assertEquals(ConfigScope.SESSION, entries.get(0).getScope());
         assertEquals(ConfigScope.USER, entries.get(1).getScope());

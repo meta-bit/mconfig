@@ -6,16 +6,36 @@
     <parent>
         <groupId>org.metabit.platform.support.config</groupId>
         <artifactId>mconfig</artifactId>
-        <version>0.8.17</version>
+        <version>0.9.0</version>
     </parent>
     <name>mConfig :: Source :: Environment Variables</name>
     <description>mConfig module to obtain configuration information from OS/runtime environment</description>
+    <artifactId>mconfigsourceenvvar</artifactId>
+    <properties>
+        <maven.compiler.source>11</maven.compiler.source>
+        <maven.compiler.target>11</maven.compiler.target>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>org.metabit.platform.support.config</groupId>
             <artifactId>mconfigcore</artifactId>
             <version>${project.version}</version>
             <scope>compile</scope>
+        </dependency>
+        <!-- EnvVarFactoryIntegrationTest: a SESSION file to check the order code > env > files -->
+        <dependency>
+            <groupId>org.metabit.platform.support.config</groupId>
+            <artifactId>mconfigsourcefilesystem</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.metabit.platform.support.config</groupId>
+            <artifactId>mconfigformatjavaproperties</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
@@ -29,11 +49,24 @@
         </dependency>
 
     </dependencies>
-    <artifactId>mconfigsourceenvvar</artifactId>
-    <properties>
-        <maven.compiler.source>11</maven.compiler.source>
-        <maven.compiler.target>11</maven.compiler.target>
-        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    </properties>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <!-- the SESSION scope reads ./.config of the working directory; keep it below target/ -->
+                    <workingDirectory>${project.build.directory}/test-cwd</workingDirectory>
+                    <!-- real environment variables for EnvVarFactoryIntegrationTest -->
+                    <environmentVariables>
+                        <DEMOAPP_NETWORK_SERVER_HOST>0.0.0.0</DEMOAPP_NETWORK_SERVER_HOST>
+                        <DEMOAPP_NETWORK_MAX__CONNECTIONS>42</DEMOAPP_NETWORK_MAX__CONNECTIONS>
+                        <ENVOPTOUTAPP_NETWORK_SERVER_HOST>0.0.0.0</ENVOPTOUTAPP_NETWORK_SERVER_HOST>
+                    </environmentVariables>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
 
 </project>

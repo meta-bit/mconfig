@@ -1,6 +1,7 @@
 package org.metabit.platform.support.config.impl.entry;
 
 import org.metabit.platform.support.config.*;
+import org.metabit.platform.support.config.spi.AbstractConfigEntry;
 
 /**
  * A ConfigEntry implementation representing a map node in the configuration tree.

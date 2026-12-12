@@ -13,13 +13,12 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-module org.metabit.platform.support.config.source.vault {
+module metabit.mconfig.source.vault {
     requires metabit.mconfig.core;
-    requires metabit.mconfig.secrets;
     requires vault.java.driver;
     
     exports org.metabit.platform.support.config.source.vault;
 
-    provides org.metabit.platform.support.config.interfaces.ConfigStorageInterface 
-        with org.metabit.platform.support.config.source.vault.VaultConfigStorage;
+    provides org.metabit.platform.support.config.interfaces.ConfigModuleInterface
+        with org.metabit.platform.support.config.source.vault.VaultModule;
 }

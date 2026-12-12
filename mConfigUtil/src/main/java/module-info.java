@@ -1,6 +1,5 @@
-import org.metabit.platform.support.config.util.loggers.StdErrLogger;
-import org.metabit.platform.support.config.util.loggers.JavaSystemLogger;
-import org.metabit.platform.support.config.interfaces.ConfigLoggingInterface;
+import org.metabit.platform.support.config.interfaces.ConfigModuleInterface;
+import org.metabit.platform.support.config.util.loggers.UtilLoggersModule;
 
 module metabit.mconfig.util
     {
@@ -8,9 +7,7 @@ module metabit.mconfig.util
     requires java.logging;
 
     exports org.metabit.platform.support.config.util;
-    exports org.metabit.platform.support.config.util.impl;
+    // util.impl is internal (MLIB-93): the views are reached through ConfigUtil
 
-    uses ConfigLoggingInterface;
-
-    provides ConfigLoggingInterface with StdErrLogger, JavaSystemLogger;
+    provides ConfigModuleInterface with UtilLoggersModule;
     }

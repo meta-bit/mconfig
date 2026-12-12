@@ -88,6 +88,13 @@ public class BlobConfigurationFacade extends AbstractConfiguration implements Co
         return events;
         }
 
+    /** {@inheritDoc} A blob has no schema entries to check against: always empty. */
+    @Override
+    public List<ConfigEvent> validate()
+        {
+        return java.util.Collections.emptyList();
+        }
+
     @Override
     public void put(String fullKey, List<String> value, ConfigScope scope)
             throws ConfigException

@@ -1,9 +1,9 @@
 package org.metabit.platform.support.config.schema;
 
 import org.metabit.platform.support.config.*;
-import org.metabit.platform.support.config.impl.entry.BooleanLiterals;
-import org.metabit.platform.support.config.impl.entry.ConfigEntryMetadata;
-import org.metabit.platform.support.config.impl.entry.GenericConfigEntryLeaf;
+import org.metabit.platform.support.config.spi.BooleanLiterals;
+import org.metabit.platform.support.config.spi.ConfigEntryMetadata;
+import org.metabit.platform.support.config.spi.GenericConfigEntryLeaf;
 import org.metabit.platform.support.config.interfaces.ConfigEntrySpecification;
 import org.metabit.platform.support.config.schema.impl.*;
 
@@ -42,6 +42,8 @@ public class ConfigSchemaEntry implements ConfigEntrySpecification
     private EmailValidator                                                    emailValidator;
     private DurationValidator                                                 durationValidator;
     private SizeValidator                                                     sizeValidator;
+    private String                                                            patternText; // PATTERN as written in the schema, for reports
+    private InvalidValueHandling                                              onInvalid; // ON_INVALID; null = not set
 
     /**
      * <p>Constructor for ConfigSchemaEntry.</p>
@@ -103,34 +105,49 @@ public class ConfigSchemaEntry implements ConfigEntrySpecification
      * <p>validateEntry.</p>
      *
      * @param entry a {@link org.metabit.platform.support.config.ConfigEntry} object
-     * @return a boolean
+     * @return true if the entry passes; see {@link #validate(ConfigEntry)} for the reason when it does not.
      */
     public boolean validateEntry(final ConfigEntry entry)
         {
-        if (entry == null) return false;
+        return validate(entry).isValid();
+        }
+
+    /**
+     * validate an entry against this schema entry, with the reason if it fails.
+     *
+     * @param entry the entry to check
+     * @return {@link ValidationResult#VALID}, or the reason and the rule the value broke. The value is never part of it.
+     * @since 0.9.0
+     */
+    @Override
+    public ValidationResult validate(final ConfigEntry entry)
+        {
+        if (entry == null) return ValidationResult.invalid(ValidationResult.Reason.NO_ENTRY, null);
+        final ValidationResult typeMismatch = ValidationResult.invalid(ValidationResult.Reason.TYPE, (type == null) ? null : type.name());
         if (type != entry.getType())
             {
             // Flat configuration sources (such as .properties or environment variables) produce
             // STRING entries. Allow string-encoded entries to be coerced and validated against
             // the schema's declared target type.
-            if (entry.getType() != ConfigEntryType.STRING) return false;
+            if (entry.getType() != ConfigEntryType.STRING) return typeMismatch;
             }
 
         // Arity validation for list types
         if (type == ConfigEntryType.MULTIPLE_STRINGS || type == ConfigEntryType.ENUM_SET)
             {
+            int min = getMinArity();
+            int max = getMaxArity();
+            String arityRule = min+".."+((max == -1) ? "*" : String.valueOf(max));
             try
                 {
                 java.util.List<String> list = entry.getValueAsStringList();
                 int size = (list == null) ? 0 : list.size();
-                int min = getMinArity();
-                int max = getMaxArity();
-                if (size < min) return false;
-                if (max != -1 && size > max) return false;
+                if (size < min) return ValidationResult.invalid(ValidationResult.Reason.ARITY, arityRule);
+                if (max != -1 && size > max) return ValidationResult.invalid(ValidationResult.Reason.ARITY, arityRule);
                 }
             catch (ConfigCheckedException e)
                 {
-                return false;
+                return typeMismatch;
                 }
             }
 
@@ -146,7 +163,7 @@ public class ConfigSchemaEntry implements ConfigEntrySpecification
                     if (entry.getType() == ConfigEntryType.STRING)
                         {
                         // Boolean.valueOf() maps any non-"true" string to false; require an actual boolean literal.
-                        if (!BooleanLiterals.isBoolean(entry.getValueAsString())) return false;
+                        if (!BooleanLiterals.isBoolean(entry.getValueAsString())) return typeMismatch;
                         }
                     else
                         {
@@ -171,28 +188,28 @@ public class ConfigSchemaEntry implements ConfigEntrySpecification
             }
         catch (ConfigCheckedException|IllegalArgumentException ex)
             {
-            return false;
+            return typeMismatch;
             }
 
         if (type == ConfigEntryType.URI)
             {
             try { entry.getValueAsURI(); }
-            catch (ConfigCheckedException|IllegalArgumentException e) { return false; }
+            catch (ConfigCheckedException|IllegalArgumentException e) { return typeMismatch; }
             }
         else if (type == ConfigEntryType.FILEPATH)
             {
             try { entry.getValueAsPath(); }
-            catch (ConfigCheckedException|IllegalArgumentException e) { return false; }
+            catch (ConfigCheckedException|IllegalArgumentException e) { return typeMismatch; }
             }
         else if (type == ConfigEntryType.DATE)
             {
             try { entry.getValueAsLocalDate(); }
-            catch (ConfigCheckedException|DateTimeParseException e) { return false; }
+            catch (ConfigCheckedException|DateTimeParseException e) { return typeMismatch; }
             }
         else if (type == ConfigEntryType.TIME)
             {
             try { entry.getValueAsLocalTime(); }
-            catch (ConfigCheckedException|DateTimeParseException e) { return false; }
+            catch (ConfigCheckedException|DateTimeParseException e) { return typeMismatch; }
             }
         else if (type == ConfigEntryType.DATETIME)
             {
@@ -203,47 +220,52 @@ public class ConfigSchemaEntry implements ConfigEntrySpecification
                 catch (ConfigCheckedException|DateTimeParseException e2)
                     {
                     try { entry.getValueAsZonedDateTime(); }
-                    catch (ConfigCheckedException|DateTimeParseException e3) { return false; }
+                    catch (ConfigCheckedException|DateTimeParseException e3) { return typeMismatch; }
                     }
                 }
             }
         else if (type == ConfigEntryType.DURATION)
             {
             try { entry.getValueAsDuration(); }
-            catch (ConfigCheckedException|java.time.format.DateTimeParseException e) { return false; }
+            catch (ConfigCheckedException|java.time.format.DateTimeParseException e) { return typeMismatch; }
             }
 
         if (rangeValidator != null)
             {
-            if (!rangeValidator.validate(entry)) return false;
+            if (!rangeValidator.validate(entry))
+                {
+                return (rangeValidator instanceof PortValidator)
+                        ? ValidationResult.invalid(ValidationResult.Reason.FORMAT, "port")
+                        : ValidationResult.invalid(ValidationResult.Reason.RANGE, patternText);
+                }
             }
 
         if (enumValidator != null)
             {
-            if (!enumValidator.validate(entry)) return false;
+            if (!enumValidator.validate(entry)) return ValidationResult.invalid(ValidationResult.Reason.ENUM, enumPattern);
             }
 
         if (filePathValidator != null)
             {
-            if (!filePathValidator.validate(entry)) return false;
+            if (!filePathValidator.validate(entry)) return ValidationResult.invalid(ValidationResult.Reason.PATH, String.valueOf(pathValidationFlags));
             }
 
         if (temporalValidator != null)
             {
-            if (!temporalValidator.validate(entry)) return false;
+            if (!temporalValidator.validate(entry)) return ValidationResult.invalid(ValidationResult.Reason.TEMPORAL, String.valueOf(temporalValidationFlags));
             }
 
         if (emailValidator != null)
             {
-            if (!emailValidator.validate(entry)) return false;
+            if (!emailValidator.validate(entry)) return ValidationResult.invalid(ValidationResult.Reason.FORMAT, "email");
             }
         if (durationValidator != null)
             {
-            if (!durationValidator.validate(entry)) return false;
+            if (!durationValidator.validate(entry)) return ValidationResult.invalid(ValidationResult.Reason.FORMAT, "duration");
             }
         if (sizeValidator != null)
             {
-            if (!sizeValidator.validate(entry)) return false;
+            if (!sizeValidator.validate(entry)) return ValidationResult.invalid(ValidationResult.Reason.FORMAT, "size");
             }
 
         if (validationPattern != null)
@@ -251,14 +273,14 @@ public class ConfigSchemaEntry implements ConfigEntrySpecification
             try
                 {
                 if (!validationPattern.matcher(entry.getValueAsString()).matches())
-                    return false;
+                    return ValidationResult.invalid(ValidationResult.Reason.PATTERN, validationPattern.pattern());
                 }
             catch (ConfigCheckedException cex)
                 {
-                return false;
+                return typeMismatch;
                 }
             }
-        return true;
+        return ValidationResult.VALID;
         }
 
     /**
@@ -423,7 +445,11 @@ public class ConfigSchemaEntry implements ConfigEntrySpecification
      */
     public ConfigSchemaEntry setValidator(final Pattern validator)
         {
-        if (validator != null) this.validationPattern = validator;
+        if (validator != null)
+            {
+            this.validationPattern = validator;
+            this.patternText = validator.pattern();
+            }
         return this;
         }
 
@@ -438,6 +464,7 @@ public class ConfigSchemaEntry implements ConfigEntrySpecification
         if (pattern == null || pattern.isEmpty()) return this;
 
         String p = pattern.trim();
+        this.patternText = pattern;
         if (p.equals("email") && (type == ConfigEntryType.STRING || type == ConfigEntryType.MULTIPLE_STRINGS))
             {
             this.emailValidator = new EmailValidator();
@@ -597,10 +624,28 @@ public class ConfigSchemaEntry implements ConfigEntrySpecification
         return pathValidationFlags;
         }
 
+    @Override
+    public InvalidValueHandling getOnInvalid()
+        {
+        return onInvalid;
+        }
+
+    /**
+     * set what happens when a configured value fails validation (schema key {@code ON_INVALID}).
+     *
+     * @param onInvalid the handling; null for "not set" (the global setting decides).
+     * @return this entry
+     * @since 0.9.0
+     */
+    public ConfigSchemaEntry setOnInvalid(InvalidValueHandling onInvalid)
+        {
+        this.onInvalid = onInvalid;
+        return this;
+        }
+
     public void setHidden(boolean hidden)
         {
         isHidden = hidden;
         }
 }
 //___EOF___
-

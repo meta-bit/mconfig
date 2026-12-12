@@ -1,10 +1,12 @@
 package org.metabit.platform.support.config.impl.source.filesystem;
 
 import org.junit.jupiter.api.Test;
-import org.metabit.platform.support.config.ConfigLocation;
-import org.metabit.platform.support.config.impl.ConfigFactoryInstanceContext;
-import org.metabit.platform.support.config.impl.ConfigFactorySettings;
-import org.metabit.platform.support.config.impl.ConfigSearchList;
+import org.metabit.platform.support.config.interfaces.ConfigFactoryContext;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
+import java.util.Map;
+import org.metabit.platform.support.config.interfaces.FactorySettings;
+import org.metabit.platform.support.config.spi.ConfigLoggers;
+import org.metabit.platform.support.config.spi.ConfigToolContexts;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
@@ -14,12 +16,11 @@ public class WindowsSearchPathsTest
     public void testProgramDataNotPolluted()
         {
         FileConfigStorage storage = new FileConfigStorage();
-        ConfigFactorySettings settings = new ConfigFactorySettings();
-        ConfigFactoryInstanceContext ctx = new ConfigFactoryInstanceContext(settings);
+        ConfigFactoryContext ctx = ConfigToolContexts.standalone(FactorySettings.of(Map.of()), ConfigLoggers.none());
         storage.init(ctx);
 
         WindowsSearchPaths wsp = new WindowsSearchPaths();
-        ConfigSearchList searchList = new ConfigSearchList();
+        SearchLocationList searchList = new SearchLocationList();
 
         String company = "ACME";
         String app = "RoadRunner";
@@ -29,7 +30,7 @@ public class WindowsSearchPathsTest
         // Since we are likely on Linux, these env vars might be null. 
         // Let's force check what would be added if they WERE set.
         
-        for (ConfigLocation loc : searchList.getEntries())
+        for (ConfigStorageLocation loc : searchList.getEntries())
             {
             String locStr = loc.toLocationString();
             

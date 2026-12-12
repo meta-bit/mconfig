@@ -2,8 +2,8 @@ package org.metabit.platform.support.config.impl;
 
 import org.metabit.platform.support.config.*;
 import org.metabit.platform.support.config.impl.util.ConfigIOUtil;
-import org.metabit.platform.support.config.impl.entry.BasicSecretValue;
-import org.metabit.platform.support.config.impl.entry.SecretConfigEntry;
+import org.metabit.platform.support.config.spi.BasicSecretValue;
+import org.metabit.platform.support.config.spi.SecretConfigEntry;
 import org.metabit.platform.support.config.interfaces.ConfigEntrySpecification;
 import org.metabit.platform.support.config.interfaces.SecretType;
 import org.metabit.platform.support.config.interfaces.SecretValue;
@@ -141,7 +141,15 @@ public abstract class AbstractConfiguration implements Configuration
             }
         }
 
-    private ConfigEntry getEntryWithExceptionCheck(String fullKey)
+    /**
+     * look up an entry for the typed getters; with {@link ConfigFeature#EXCEPTION_ON_MISSING_ENTRY}, throw if none.
+     * Implementations that know why nothing was found (a rejected value) override this to report it.
+     *
+     * @param fullKey the key
+     * @return the entry, or null if none and no exception is wanted.
+     * @throws ConfigCheckedException on read errors
+     */
+    protected ConfigEntry getEntryWithExceptionCheck(String fullKey)
             throws ConfigCheckedException
         {
         ConfigEntry entry = getConfigEntryFromFullKey(fullKey, EnumSet.allOf(ConfigScope.class));

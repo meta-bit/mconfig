@@ -1,7 +1,6 @@
 package org.metabit.platform.support.config.impl.source.filesystem;
 
 import org.metabit.platform.support.config.ConfigScope;
-import org.metabit.platform.support.config.impl.ConfigSearchList;
 
 /**
  * Initializes Linux search paths for config discovery
@@ -16,9 +15,17 @@ import org.metabit.platform.support.config.impl.ConfigSearchList;
 class LinuxSearchPaths implements SearchPathInitializer
     {
     @Override
-    public void initSearchPaths(ConfigSearchList searchList, String companyName, String applicationName, String subDir, FileConfigStorage storage)
+    public void initSearchPaths(SearchLocationList searchList, String companyName, String applicationName, String subDir, FileConfigStorage storage)
         {
-        // HOST Scope on Linux
+        // HOST Scope on Linux. Registered lowest first: a later entry overrides an earlier one in the same scope.
+
+        // traditional location of distribution-packaged software (/etc/nginx/, /etc/postgresql/). Lowest in HOST, so
+        // the newer conventions below take precedence; read so that existing installations keep working. Read in
+        // 0.8.0-0.8.9, dropped unintentionally in 0.8.12, back since 0.9.0. Always with the application name: a
+        // plain /etc/ is never searched.
+        if (applicationName != null && !applicationName.trim().isEmpty())
+            { storage.addPathToSearchList(searchList, "/etc", ConfigScope.HOST, applicationName, subDir); }
+
         // with check for XDG override
         String xdgDirs = System.getenv("XDG_CONFIG_DIRS");
         if (xdgDirs == null || xdgDirs.isEmpty())

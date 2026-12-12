@@ -24,8 +24,8 @@ Older documents and generated code often contain the forms in the right-hand col
 | `factory.getConfig(name)`                                       | `factory.getConfiguration(name)` (does not exist)    |
 | `cfg.put(key, value)` / `cfg.put(key, value, scope)`            | `cfg.set(key, value)` (does not exist)               |
 | `ConfigFactoryBuilder.create(org, app)`                         | `new ConfigFactoryBuilder(...)` (it is an interface) |
-| `builder.setTestMode(true);` returns **`void`**                 | `.setTestMode(true).build()` (will not compile)      |
-| `builder.setTestConfigPaths(scope, list);` returns **`void`**   | chaining off it (will not compile)                   |
+| `builder.setTestMode(true)` returns **the builder** (0.9.0+)    | `builder.setTestParameters(...)` (removed in 0.9.0)  |
+| `builder.setTestEnvironment(Map)`: env vars for test mode       | `System.getenv()` beside mConfig                     |
 | `builder.setFeature(...)` returns **the builder**, chainable    |                                                      |
 | `cfg.getSecret(key)` returns a `SecretValue`                    | casting `getEntry(...)` to `SecretValue`             |
 | `secret.getValue()` (`byte[]`) / `getChars()`, then `erase()`   | `secret.clearValue()` (does not exist)               |
@@ -81,14 +81,13 @@ Gotchas that cost real time:
 - `DEFAULT` accepts any JSON type: `"DEFAULT": 8080`, `"DEFAULT": false` and `"DEFAULT": "8080"`
   all work; numbers and booleans are read as their text form. A JSON array is joined into a
   comma-separated value.
-- Mark secrets with **`"SECRET": true`**, and only that. `"FLAGS": ["SECRET"]` parses (since
-  0.8.15 with a WARNING at schema load) but does **not** mark the entry secret: no redaction,
-  no `SecretValue`, no wiping.
-- The flags `READ_ONLY`, `WRITE_ONLY` and `SENSITIVE` are parsed and kept, but not enforced yet;
-  loading a schema that uses them logs a WARNING.
+- Mark secrets with **`"SECRET": true`**, and only that. `"FLAGS": ["SECRET"]` alone does **not**
+  mark the entry secret; since 0.9.0 a schema using it without `"SECRET": true` is refused.
+- The flags `READ_ONLY`, `WRITE_ONLY` and `SENSITIVE` are not enforced yet; since 0.9.0 a schema
+  that uses them is refused (all such entries named in one message). Only `MANDATORY` is accepted.
 - `ALLOW_LOCAL_SCHEMA_OVERRIDE=false` locks an application to its bundled schema. The feature is
-  deprecated since 0.8.17 and replaced in 0.9.0 by an allowlist of schema sources; it keeps
-  working until then.
+  deprecated since 0.8.17 and replaced in 0.9.6 by an allowlist of schema sources; it keeps
+  working until 0.9.10.
 - Schemas stay in force in test mode.
 
 ## 3. Strictness: choosing the failure mode
@@ -96,18 +95,18 @@ Gotchas that cost real time:
 Set with `ConfigFactoryBuilder.setFeature(...)`; all settings are described in
 [Config Features](25_config_features.md).
 
-| Feature                                  | Default | Effect                                                                                   |
-|------------------------------------------|---------|------------------------------------------------------------------------------------------|
-| `EXCEPTION_ON_MISSING_ENTRY`             | `true`  | a key with neither value nor default throws `ConfigException`; `false` returns `null`    |
-| `EXCEPTION_WHEN_CONFIGURATION_NOT_FOUND` | `false` | `true`: a missing configuration as a whole throws                                        |
-| `SCHEMA_STRICT_MODE`                     | `false` | `true`: keys the schema does not declare are rejected                                    |
-| `FALLBACKS_ACROSS_SCOPES`                | `true`  | a lookup continues into more general scopes; `false` restricts the fallback to `PRODUCT` |
-| `WRITE_FALLBACK_ACROSS_SCOPES`           | `false` | `true`: a write may fall back to a more specific scope                                   |
+| Feature                                  | Default | Effect                                                                                       |
+|------------------------------------------|---------|----------------------------------------------------------------------------------------------|
+| `EXCEPTION_ON_MISSING_ENTRY`             | `true`  | a key with neither value nor default throws `ConfigException`; `false` returns `null`        |
+| `EXCEPTION_ON_INVALID_ENTRY`             | `false` | `true`: a value rejected by the schema throws `INVALID_VALUE` (entries without `ON_INVALID`) |
+| `EXCEPTION_WHEN_CONFIGURATION_NOT_FOUND` | `false` | `true`: a missing configuration as a whole throws                                            |
+| `SCHEMA_STRICT_MODE`                     | `false` | `true`: keys the schema does not declare are rejected                                        |
+| `FALLBACKS_ACROSS_SCOPES`                | `true`  | a lookup continues into more general scopes; `false` restricts the fallback to `PRODUCT`     |
+| `WRITE_FALLBACK_ACROSS_SCOPES`           | `false` | `true`: a write may fall back to a more specific scope                                       |
 
 - Schema `DEFAULT` values apply in either mode; `null` only comes back for a key with no value
   and no default.
-- `DEFAULT_ON_MISSING_ENTRY` is deprecated since 0.8.17: it was never evaluated, and setting it
-  has no effect. Do not generate it.
+- `DEFAULT_ON_MISSING_ENTRY` is removed since 0.9.0: it was never evaluated. Do not generate it.
 - Do not make up for a lenient setting with `if (v == null) v = FALLBACK;` at the call site.
   Declare the default in the schema.
 
@@ -126,8 +125,8 @@ UPDATE_CHECK_FREQUENCY_MS=2000
 - Features marked `CODE_ONLY` (`ALLOW_MCONFIG_RUNTIME_SETTINGS`, `ENABLE_SELF_CONFIGURATION`,
   `ALLOW_APPLICATION_POLICY_LOCATIONS`, …) are ignored in this file, with a warning; set them in
   code. See [who may set a feature](25_config_features.md#who-may-set-a-feature).
-- Do not use the global `.config/metabit/mConfig/mconfig.properties`: it is deprecated and will be
-  removed before 0.9.0.
+- Do not use the former global `.config/metabit/mConfig/mconfig.properties`: it is not read since 0.9.0
+  (a WARNING names each copy on the classpath).
 - Per-module settings go into their own file in the same directory (`vault.properties`,
   `aws.properties`, `kubernetes.properties`), which keeps the modules apart.
 - `ENABLE_SELF_CONFIGURATION=false`, set in code, switches classpath self-configuration off
@@ -135,21 +134,22 @@ UPDATE_CHECK_FREQUENCY_MS=2000
 
 ## 5. Scope reference
 
-Resolution runs from the most specific scope down; the first hit wins.
+Resolution runs from the most specific scope down; the topmost layer holding the key wins. Within one
+scope, a location later in the search list overrides an earlier one.
 Details: [Scopes](20_scopes.md), [Priorities and Hierarchies](22_priorities_and_hierarchies.md).
 
-| Priority | Scope          | Typical source                                      |
-|----------|----------------|-----------------------------------------------------|
-| 1 (top)  | `POLICY`       | Group Policy / enforced admin settings              |
-| 2        | `RUNTIME`      | In-memory, set by your own code                     |
-| 3        | `SESSION`      | Environment variables, CLI arguments                |
-| 4        | `USER`         | `~/.config/`, `%APPDATA%`                           |
-| 5        | `APPLICATION`  | Installation directory, portable root               |
-| 6        | `HOST`         | `/etc/`, `%PROGRAMDATA%`                            |
-| 7        | `CLUSTER`      | ZooKeeper, Kubernetes                               |
-| 8        | `CLOUD`        | Cross-cluster shared configuration                  |
-| 9        | `ORGANIZATION` | Licensee / tenant settings                          |
-| 10       | `PRODUCT`      | Schema defaults, JAR resources                      |
+| Priority | Scope          | Typical source                                               |
+|----------|----------------|--------------------------------------------------------------|
+| 1 (top)  | `POLICY`       | Group Policy / enforced admin settings                       |
+| 2        | `RUNTIME`      | In-memory, set by your own code                              |
+| 3        | `SESSION`      | Environment variables, CLI arguments                         |
+| 4        | `USER`         | `~/.config/`, `%APPDATA%`                                    |
+| 5        | `APPLICATION`  | Installation directory, portable root                        |
+| 6        | `HOST`         | `/etc/opt/<company>/<app>/`, `%PROGRAMDATA%\<company>\<app>` |
+| 7        | `CLUSTER`      | ZooKeeper, Kubernetes                                        |
+| 8        | `CLOUD`        | Cross-cluster shared configuration                           |
+| 9        | `ORGANIZATION` | Licensee / tenant settings                                   |
+| 10       | `PRODUCT`      | Schema defaults, JAR resources                               |
 
 - Do not register `POLICY`-scope locations from application code; outside test mode they fail
   unless `ALLOW_APPLICATION_POLICY_LOCATIONS` is set in code.
@@ -163,6 +163,9 @@ Artifact IDs are lower case; the `groupId` is `org.metabit.platform.support.conf
 |-------------------|------------------------------------------------------------------------------------------------------|
 | `mconfigbasic`    | lightweight, purely file-based Java: core, schema, secrets, filesystem, JAR, `.properties`, util     |
 | `mconfigstandard` | cloud-native: adds environment variables, JSON/YAML/TOML (Jackson), INI, slf4j, the Windows registry |
+
+`mconfigbasicbinary` is `mconfigbasic` as one shaded JAR, service files merged, for the class path only; on the module
+path use `mconfigbasic`.
 
 Vault, AWS Secrets Manager and Kubernetes are opt-in storage modules, in neither bundle. They are
 not secrets providers; mConfig ships no secrets provider.

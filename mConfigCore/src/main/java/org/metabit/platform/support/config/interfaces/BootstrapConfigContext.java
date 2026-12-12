@@ -6,7 +6,7 @@ import org.metabit.platform.support.config.ConfigScope;
 import java.util.EnumSet;
 
 /**
- * Restricted context passed to {@link ConfigStorageInterface#postInit(BootstrapConfigContext)} for
+ * Restricted context passed to {@link ConfigStorageInstance#postInit(BootstrapConfigContext)} (and to the providers' {@code defaultInstances()} and {@code open()}) for
  * self-configuration of networked or remote storage implementations.
  * <p>
  * This interface intentionally exposes only the operations needed for bootstrap: reading configuration

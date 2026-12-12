@@ -1,85 +1,57 @@
 package org.metabit.platform.support.config.source.core;
 
+import org.metabit.platform.support.config.ConfigDiscoveryInfo;
 import org.metabit.platform.support.config.ConfigException;
-import org.metabit.platform.support.config.ConfigLocation;
-import org.metabit.platform.support.config.impl.BlobConfiguration;
-import org.metabit.platform.support.config.impl.ConfigFactoryInstanceContext;
-import org.metabit.platform.support.config.impl.ConfigFactorySettings;
-import org.metabit.platform.support.config.impl.LayeredConfiguration;
+import org.metabit.platform.support.config.interfaces.ConfigFactoryContext;
 import org.metabit.platform.support.config.interfaces.ConfigLayerInterface;
 import org.metabit.platform.support.config.interfaces.ConfigLoggingInterface;
-import org.metabit.platform.support.config.interfaces.ConfigStorageInterface;
+import org.metabit.platform.support.config.interfaces.ConfigStorageInstance;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
 import org.metabit.platform.support.config.interfaces.LayeredConfigurationInterface;
 import org.metabit.platform.support.config.schema.ConfigSchema;
 
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Collections;
+import java.util.Set;
 
 /**
- * <p>DefaultLayerStorage class.</p>
- *
- * 
- * @version $Id: $Id
+ * the storage the default layers (schema {@code DEFAULT} values) belong to. It has no location of its own and reads
+ * nothing; the defaults are attached to each configuration directly.
  */
-public class DefaultLayerStorage implements ConfigStorageInterface
+public class DefaultLayerStorage implements ConfigStorageInstance
 {
+    /** the storage ID. */
+    public static final String STORAGE_ID = "defaults";
+
     private ConfigLoggingInterface logger;
 
-    /** {@inheritDoc} */
     @Override
-    public String getStorageName()
-        {
-        return "DefaultLayerStorage";
-        }
+    public String getProviderID() { return STORAGE_ID; }
 
-    /** {@inheritDoc} */
     @Override
-    public String getStorageID()
-        {
-        return "defaults";
-        }
+    public String getInstanceID() { return STORAGE_ID; }
 
-    /** {@inheritDoc} */
     @Override
-    public boolean test(ConfigFactorySettings settings, ConfigLoggingInterface logger)
-        {
-        return true; // everything is OK for the default layer storage.
-        }
-
-    /** {@inheritDoc} */
-    @Override
-    public boolean init(ConfigFactoryInstanceContext ctx)
+    public boolean init(ConfigFactoryContext ctx)
         {
         this.logger = ctx.getLogger();
         return true;
         }
 
-    /** {@inheritDoc} */
     @Override
-    public void exit()
+    public void close()
         { }
 
-    /** {@inheritDoc} */
-    @Override
-    public ConfigStorageInterface clone()
-            throws CloneNotSupportedException
-        {
-        // holds per-factory state; a shallow copy would share it silently.
-        throw new CloneNotSupportedException("DefaultLayerStorage is not cloneable");
-        }
-
-    /** {@inheritDoc} */
     @Override
     public boolean isGenerallyWriteable()
         {
         return false;
         }
 
-
-    /** {@inheritDoc} */
     @Override
-    public URI getURIforConfigLocation(ConfigLocation configLocation, String key, String optionalFragment)
+    public URI getURIforConfigLocation(ConfigStorageLocation configLocation, String key, String optionalFragment)
         {
         if (configLocation.getStorage() != this)
             throw new ConfigException(ConfigException.ConfigExceptionReason.CODE_LOGIC_ERROR);
@@ -87,42 +59,29 @@ public class DefaultLayerStorage implements ConfigStorageInterface
         String locationString = URLEncoder.encode(configLocation.toLocationString(), StandardCharsets.UTF_8);
         String uristring = String.format("mconfig:runtimedefaults/%s/%s", locationString, keyString); //@CHECK
         if (optionalFragment != null)
-            uristring += "#"+URLEncoder.encode(optionalFragment, StandardCharsets.UTF_8);
+            uristring += "#"+org.metabit.platform.support.config.spi.UriFragments.encode(optionalFragment);
         return URI.create(uristring);
         }
 
-    /** {@inheritDoc} */
     @Override
-    public void updateConfigurationLayers(String sanitizedConfigName, ConfigLocation possibleSource, LayeredConfigurationInterface layeredCfg)
+    public void updateConfigurationLayers(String sanitizedConfigName, ConfigStorageLocation possibleSource, LayeredConfigurationInterface layeredCfg)
         {
-        logger.debug("default layer is not read");
+        if (logger != null)
+            { logger.debug("default layer is not read"); }
         }
 
-    /** {@inheritDoc} */
     @Override
-    public ConfigLayerInterface createConfigurationLayer(String configName, ConfigLocation location, ConfigSchema configScheme, LayeredConfiguration layeredConfiguration)
+    public ConfigLayerInterface createConfigurationLayer(String configName, ConfigStorageLocation location, ConfigSchema configScheme, LayeredConfigurationInterface layeredConfiguration)
         {
-        logger.debug("trying to create inside default storage");
+        if (logger != null)
+            { logger.debug("trying to create inside default storage"); }
         return null;
         }
 
-    /**
-     * @param sanitizedConfigName the name of the configuration; may be used as filename
-     * @param location            location to look in
-     * @param blobConfig          the blob config we're working on
-     */
     @Override
-    public void updateBlobConfigurations(String sanitizedConfigName, ConfigLocation location, BlobConfiguration blobConfig)
+    public Set<ConfigDiscoveryInfo> listAvailableConfigurations(ConfigStorageLocation location)
         {
-        // no default BLOB.
-        return;
-        }
-
-    /** {@inheritDoc} */
-    @Override
-    public java.util.Set<org.metabit.platform.support.config.ConfigDiscoveryInfo> listAvailableConfigurations(ConfigLocation location)
-        {
-        return java.util.Collections.emptySet();
+        return Collections.emptySet();
         }
 
     @Override

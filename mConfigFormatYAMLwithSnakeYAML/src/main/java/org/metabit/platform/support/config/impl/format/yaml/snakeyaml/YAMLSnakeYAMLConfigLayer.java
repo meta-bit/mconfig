@@ -1,12 +1,11 @@
 package org.metabit.platform.support.config.impl.format.yaml.snakeyaml;
 
-import org.metabit.platform.support.config.impl.entry.BooleanLiterals;
 import org.metabit.platform.support.config.*;
-import org.metabit.platform.support.config.impl.ConfigFactorySettings;
-import org.metabit.platform.support.config.impl.ConfigLocationImpl;
-import org.metabit.platform.support.config.impl.entry.ConfigEntryMetadata;
-import org.metabit.platform.support.config.impl.entry.GenericConfigEntryLeaf;
+import org.metabit.platform.support.config.interfaces.FactorySettings;
+import org.metabit.platform.support.config.spi.ConfigEntryMetadata;
+import org.metabit.platform.support.config.spi.GenericConfigEntryLeaf;
 import org.metabit.platform.support.config.interfaces.ConfigLayerInterface;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
 import org.metabit.platform.support.config.interfaces.ConfigLoggingInterface;
 
 import org.yaml.snakeyaml.DumperOptions;
@@ -21,18 +20,17 @@ import java.util.Map;
  */
 public class YAMLSnakeYAMLConfigLayer implements ConfigLayerInterface
 {
-    private final ConfigFactorySettings  settings;
+    private final FactorySettings  settings;
     private final ConfigLoggingInterface logger;
     private final Object                 data;
-    private final ConfigLocation         location;
-    private final ConfigSource           source;
+    private final ConfigStorageLocation source;
 
-    public YAMLSnakeYAMLConfigLayer(ConfigFactorySettings settings, ConfigLoggingInterface logger, ConfigLocation configLocation, YAMLwithSnakeYAMLFormat format, Object data, Object storageInstanceHandle)
+    /** @param configLocation the layer's own location, made by the storage; reported as is */
+    public YAMLSnakeYAMLConfigLayer(FactorySettings settings, ConfigLoggingInterface logger, ConfigStorageLocation configLocation, Object data)
         {
         this.settings = settings;
         this.logger = logger;
-        this.location = configLocation;
-        this.source = new ConfigLocationImpl(location, this, format, storageInstanceHandle);
+        this.source = configLocation;
         this.data = data;
         }
 
@@ -61,11 +59,11 @@ public class YAMLSnakeYAMLConfigLayer implements ConfigLayerInterface
     @Override
     public ConfigScope getScope()
         {
-        return location.getScope();
+        return source.getScope();
         }
 
     @Override
-    public ConfigSource getSource()
+    public ConfigStorageLocation getLocation()
         {
         return source;
         }
@@ -265,9 +263,9 @@ public class YAMLSnakeYAMLConfigLayer implements ConfigLayerInterface
                 {
                 collectKeysFromMap((Map<String, Object>) value, fullKey, keys);
                 }
-            else
+            else if (value != null && (!(value instanceof List) || isScalarList((List<?>) value)))
                 {
-                keys.add(fullKey);
+                keys.add(fullKey); // only what getEntry() reads: listing and reading agree (MLIB-160)
                 }
             }
         }
@@ -286,9 +284,9 @@ public class YAMLSnakeYAMLConfigLayer implements ConfigLayerInterface
                     {
                         collectKeysFromNode((MappingNode) vn, fullKey, keys);
                     }
-                    else
+                    else if (vn instanceof ScalarNode || (vn instanceof SequenceNode && isScalarSequence((SequenceNode) vn)))
                     {
-                        keys.add(fullKey);
+                        keys.add(fullKey); // only what getEntry() reads: listing and reading agree (MLIB-160)
                     }
                 }
             }
@@ -346,23 +344,33 @@ public class YAMLSnakeYAMLConfigLayer implements ConfigLayerInterface
 
     ConfigEntry snakeYamlNodeToConfigEntry(final String leafKey, final Node node)
         {
-        if (node instanceof MappingNode || node instanceof SequenceNode)
+        if (node instanceof SequenceNode)
             {
-            return null; // Not a leaf
+            // a sequence of scalars is one list entry (MULTIPLE_STRINGS), each element as written (MLIB-160: before
+            // 0.9.0 it was listed but not readable); a sequence holding maps, sequences or nulls stays unreadable
+            SequenceNode sequence = (SequenceNode) node;
+            if (!isScalarSequence(sequence))
+                { return null; }
+            java.util.List<String> elements = new java.util.ArrayList<>(sequence.getValue().size());
+            for (Node element : sequence.getValue())
+                { elements.add(((ScalarNode) element).getValue()); }
+            return new GenericConfigEntryLeaf(leafKey, java.util.Collections.unmodifiableList(elements), ConfigEntryType.MULTIPLE_STRINGS, ConfigEntryMetadata.ofLayer(this));
             }
-        if (!(node instanceof ScalarNode)) return null;
+        if (!(node instanceof ScalarNode)) return null; // a mapping is a branch, not a leaf
 
         ScalarNode scalar = (ScalarNode) node;
-        ConfigEntryMetadata meta = new ConfigEntryMetadata(this.source);
+        ConfigEntryMetadata meta = ConfigEntryMetadata.ofLayer(this);
         Tag tag = scalar.getTag();
 
         if (Tag.BOOL.equals(tag))
             {
-            // the YAML 1.1 resolver tags yes/no/on/off as bool, too; Boolean.valueOf() would read "yes" as false.
-            Boolean flag = BooleanLiterals.parse(scalar.getValue());
-            if (flag != null)
-                { return new GenericConfigEntryLeaf(leafKey, flag, ConfigEntryType.BOOLEAN, meta); }
-            return new GenericConfigEntryLeaf(leafKey, scalar.getValue(), ConfigEntryType.STRING, meta);
+            // the YAML 1.1 resolver tags yes/no/on/off as bool, too. Only true/false (YAML 1.2, as the Jackson YAML
+            // format reads them) become a Boolean; the others keep their text, so a country code NO stays "NO".
+            // getBoolean() still reads yes/on as true and no/off as false (BooleanLiterals), since 0.9.0.
+            String text = scalar.getValue();
+            if ("true".equalsIgnoreCase(text) || "false".equalsIgnoreCase(text))
+                { return new GenericConfigEntryLeaf(leafKey, Boolean.valueOf(text), ConfigEntryType.BOOLEAN, meta); }
+            return new GenericConfigEntryLeaf(leafKey, text, ConfigEntryType.STRING, meta);
             }
         else if (Tag.INT.equals(tag) || Tag.FLOAT.equals(tag))
             {
@@ -378,11 +386,21 @@ public class YAMLSnakeYAMLConfigLayer implements ConfigLayerInterface
 
     ConfigEntry snakeYamlObjectToConfigEntry(final String leafKey, final Object value)
         {
-        if (value instanceof Map || value instanceof List)
+        if (value instanceof Map)
             {
             return null; // Not a leaf
             }
-        ConfigEntryMetadata meta = new ConfigEntryMetadata(this.source);
+        ConfigEntryMetadata meta = ConfigEntryMetadata.ofLayer(this);
+        if (value instanceof List)
+            {
+            // a list of scalars is one list entry (MULTIPLE_STRINGS), as in the node form (MLIB-160)
+            if (!isScalarList((List<?>) value))
+                { return null; }
+            java.util.List<String> elements = new java.util.ArrayList<>(((List<?>) value).size());
+            for (Object element : (List<?>) value)
+                { elements.add(String.valueOf(element)); }
+            return new GenericConfigEntryLeaf(leafKey, java.util.Collections.unmodifiableList(elements), ConfigEntryType.MULTIPLE_STRINGS, meta);
+            }
         if (value instanceof String)
             {
             return new GenericConfigEntryLeaf(leafKey, value, ConfigEntryType.STRING, meta);
@@ -400,5 +418,27 @@ public class YAMLSnakeYAMLConfigLayer implements ConfigLayerInterface
             return new GenericConfigEntryLeaf(leafKey, (byte[]) value, ConfigEntryType.BYTES, meta);
             }
         return new GenericConfigEntryLeaf(leafKey, String.valueOf(value), ConfigEntryType.STRING, meta);
+        }
+
+    /** a sequence whose elements are all non-null scalars; an empty one counts. */
+    static boolean isScalarSequence(SequenceNode sequence)
+        {
+        for (Node element : sequence.getValue())
+            {
+            if (!(element instanceof ScalarNode) || Tag.NULL.equals(element.getTag()))
+                { return false; }
+            }
+        return true;
+        }
+
+    /** a list whose elements are all non-null scalars (no maps, lists or byte arrays); an empty one counts. */
+    static boolean isScalarList(List<?> list)
+        {
+        for (Object element : list)
+            {
+            if (element == null || element instanceof Map || element instanceof List || element instanceof byte[])
+                { return false; }
+            }
+        return true;
         }
 }

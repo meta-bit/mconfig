@@ -44,17 +44,23 @@ try (ConfigFactory factory = ConfigFactoryBuilder.create("company", "app")
 
 ## 3.6.3 Base Path Configuration
 
-By default, the registry source looks under `Software\\[<CompanyName>\\\\]<ApplicationName>` (company segment omitted if `COMPANY_NAME` blank/null/whitespace). You can override this using the `REGISTRY_BASE_PATH` feature. 
+By default, the registry source looks under `Software\\[<CompanyName>\\\\]<ApplicationName>` (company segment omitted if `COMPANY_NAME` blank/null/whitespace). You can override this using the `WINDOWS_REGISTRY_BASE_PATH` feature (named `REGISTRY_BASE_PATH` before 0.9.0;
+the old name still works, with a deprecation WARNING).
 
 You can use the module-specific feature classes, or a string-based key to avoid a compile-time dependency on a specific implementation:
 
 ```java
 // Option 1: Using module-specific classes
 // For mConfigWinRegistry
-builder.setFeature(WinRegistryFeatures.REGISTRY_BASE_PATH, "Software\\LegacyPath\\App");
+builder.setFeature(WinRegistryFeatures.WINDOWS_REGISTRY_BASE_PATH, "Software\\LegacyPath\\App");
 // For mConfigWinRegistryJNI
-builder.setFeature(WinRegistryJNIFeatures.REGISTRY_BASE_PATH, "Software\\LegacyPath\\App");
+builder.setFeature(WinRegistryJNIFeatures.WINDOWS_REGISTRY_BASE_PATH, "Software\\LegacyPath\\App");
 
 // Option 2: Using a string key (works for both modules)
-builder.setFeature("REGISTRY_BASE_PATH", "Software\\LegacyPath\\App");
+builder.setFeature("WINDOWS_REGISTRY_BASE_PATH", "Software\\LegacyPath\\App");
 ```
+
+The two registry modules do the same job (capability `windows-registry`); use only one of them. With both on the
+class path, mConfig uses neither and logs a WARNING; `DISABLED_MODULE_IDS=source-winregistry` keeps the JNI module,
+`DISABLED_MODULE_IDS=source-winregistry-jni` the jnr-ffi module. (The storage IDs `registry` and `registryjni` do not
+resolve the conflict.)

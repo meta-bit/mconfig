@@ -2,6 +2,8 @@ package org.metabit.platform.support.config.impl.entry;
 
 import org.metabit.platform.support.config.*;
 import org.metabit.platform.support.config.interfaces.ConfigEntrySpecification;
+import org.metabit.platform.support.config.schema.ValidationResult;
+import org.metabit.platform.support.config.spi.SecretRedaction;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.net.URI;
@@ -17,12 +19,29 @@ public class SpecifiedConfigEntryWrapper implements ConfigEntry
 {
     private final ConfigEntry delegate;
     private final ConfigEntrySpecification specification;
+    private final ValidationResult validationResult; // null: ask the delegate
 
     public SpecifiedConfigEntryWrapper(ConfigEntry delegate, ConfigEntrySpecification specification)
         {
+        this(delegate, specification, null);
+        }
+
+    /**
+     * @param delegate         the entry
+     * @param specification    its specification
+     * @param validationResult outcome of the schema check, carried for diagnostics (entry trace); null to use the
+     *                         delegate's
+     */
+    public SpecifiedConfigEntryWrapper(ConfigEntry delegate, ConfigEntrySpecification specification, ValidationResult validationResult)
+        {
         this.delegate = delegate;
         this.specification = specification;
+        this.validationResult = validationResult;
         }
+
+    @Override
+    public ValidationResult getValidationResult()
+        { return (validationResult != null) ? validationResult : delegate.getValidationResult(); }
 
     @Override public String getValueAsString() throws ConfigCheckedException { return delegate.getValueAsString(); }
     @Override public Boolean getValueAsBoolean() throws ConfigCheckedException { return delegate.getValueAsBoolean(); }

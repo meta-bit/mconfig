@@ -5,10 +5,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.metabit.platform.support.config.impl.*;
-import org.metabit.platform.support.config.impl.entry.ConfigEntryMetadata;
-import org.metabit.platform.support.config.impl.entry.GenericConfigEntryLeaf;
-import org.metabit.platform.support.config.source.core.InMemoryLayer;
-import org.metabit.platform.support.config.source.core.InMemoryLayerSource;
+import org.metabit.platform.support.config.spi.ConfigEntryMetadata;
+import org.metabit.platform.support.config.spi.GenericConfigEntryLeaf;
+import org.metabit.platform.support.config.spi.InMemoryLayer;
+import org.metabit.platform.support.config.source.core.InMemoryLayerStorage;
  
 import java.io.IOException;
 import java.nio.file.Path;
@@ -57,7 +57,7 @@ class ConfigScopeHierarchyTest
         ConfigFactorySettings settings = new ConfigFactorySettings();
         ConfigFactoryInstanceContext ctx = new ConfigFactoryInstanceContext(settings);
         LayeredConfiguration layeredCfg = new LayeredConfiguration("test", null, ctx, null);
-        InMemoryLayerSource ramStorage = new InMemoryLayerSource();
+        InMemoryLayerStorage ramStorage = new InMemoryLayerStorage();
 
         // Add layers in mixed order
         for (ConfigScope scope : ConfigScope.values())
@@ -91,7 +91,7 @@ class ConfigScopeHierarchyTest
         // We manually create a LayeredConfiguration to test its internal 'add' logic
         LayeredConfiguration layeredCfg = new LayeredConfiguration("test", null, ctx, null);
         
-        InMemoryLayerSource ramStorage = new InMemoryLayerSource();
+        InMemoryLayerStorage ramStorage = new InMemoryLayerStorage();
         ConfigLocationImpl loc1 = new ConfigLocationImpl(ConfigScope.RUNTIME, ramStorage, null, null);
         ConfigLocationImpl loc2 = new ConfigLocationImpl(ConfigScope.RUNTIME, ramStorage, null, null);
         

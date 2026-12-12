@@ -3,8 +3,8 @@ import org.metabit.platform.support.config.schema.*;
 
 import org.junit.jupiter.api.Test;
 import org.metabit.platform.support.config.ConfigCheckedException;
-import org.metabit.platform.support.config.impl.ConfigFactoryInstanceContext;
-import org.metabit.platform.support.config.impl.ConfigFactorySettings;
+import org.metabit.platform.support.config.interfaces.ConfigFactoryContext;
+import org.metabit.platform.support.config.spi.ConfigToolContexts;
 import org.metabit.platform.support.config.schema.impl.ext.JsonConfigSchemaParser;
 
 import java.util.Map;
@@ -25,8 +25,7 @@ public class ConfigSchemaFutureProofTest
                 "      }" +
                 "]";
 
-        ConfigFactorySettings settings = new ConfigFactorySettings();
-        ConfigFactoryInstanceContext ctx = new ConfigFactoryInstanceContext(settings);
+        ConfigFactoryContext ctx = ConfigToolContexts.standalone(null, null);
         
         Map<String, ConfigSchema> schemes = JsonConfigSchemaParser.parseJSON(json, ctx);
         // Simplified format usually maps to "" name
@@ -47,8 +46,7 @@ public class ConfigSchemaFutureProofTest
                 "      }" +
                 "]";
 
-        ConfigFactorySettings settings = new ConfigFactorySettings();
-        ConfigFactoryInstanceContext ctx = new ConfigFactoryInstanceContext(settings);
+        ConfigFactoryContext ctx = ConfigToolContexts.standalone(null, null);
         
         // Use a more robust check: expect it to throw during addSchemaEntry inside parseJSON
         assertThrows(RuntimeException.class, () -> {

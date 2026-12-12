@@ -4,7 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.metabit.platform.support.config.tool.Main;
 import picocli.CommandLine;
 
-import org.metabit.platform.support.config.impl.source.kubernetes.fabric8.KubernetesFabric8Features;
+import org.metabit.platform.support.config.source.kubernetes.fabric8.KubernetesFabric8Features;
 
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;

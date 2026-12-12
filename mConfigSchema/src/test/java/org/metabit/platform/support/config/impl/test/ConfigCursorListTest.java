@@ -1,10 +1,7 @@
 package org.metabit.platform.support.config.impl.test;
-import org.metabit.platform.support.config.impl.*;
 
 import org.junit.jupiter.api.Test;
 import org.metabit.platform.support.config.*;
-import org.metabit.platform.support.config.impl.ConfigFactoryInstanceContext;
-import org.metabit.platform.support.config.impl.LayeredConfiguration;
 
 import java.util.Arrays;
 
@@ -17,13 +14,9 @@ public class ConfigCursorListTest {
         ConfigFactory factory = ConfigFactoryBuilder.create("company", "app")
                 .setFeature(ConfigFeature.PERMIT_TEST_MODE, true)
                 .build();
-        LayeredConfiguration cfg = (LayeredConfiguration) factory.getConfig("test");
-        ConfigFactoryInstanceContext ctx = ((DefaultConfigFactory) factory).ctx;
-        
-        // Ensure a writeable layer exists
-        ConfigLocation location = new ConfigLocationImpl(ConfigScope.RUNTIME, new org.metabit.platform.support.config.source.core.InMemoryLayerSource(), null, null);
-        cfg.add(new org.metabit.platform.support.config.source.core.InMemoryLayer(ctx, location, ConfigScope.RUNTIME), location);
-        
+        // the factory provides a writeable in-memory RUNTIME layer
+        Configuration cfg = factory.getConfig("test");
+
         // Add a list entry
         cfg.put("servers", Arrays.asList("srv1", "srv2", "srv3"), ConfigScope.RUNTIME);
         
@@ -67,12 +60,8 @@ public class ConfigCursorListTest {
                 .setFeature(ConfigFeature.PERMIT_TEST_MODE, true)
                 .build();
         factory.addConfigSchema("test", schemeJson);
-        LayeredConfiguration cfg = (LayeredConfiguration) factory.getConfig("test");
-        ConfigFactoryInstanceContext ctx = ((DefaultConfigFactory) factory).ctx;
-
-        // Ensure a writeable layer exists
-        ConfigLocation location = new ConfigLocationImpl(ConfigScope.RUNTIME, new org.metabit.platform.support.config.source.core.InMemoryLayerSource(), null, null);
-        cfg.add(new org.metabit.platform.support.config.source.core.InMemoryLayer(ctx, location, ConfigScope.RUNTIME), location);
+        // the factory provides a writeable in-memory RUNTIME layer
+        Configuration cfg = factory.getConfig("test");
 
         cfg.put("modes", Arrays.asList("A", "C"), ConfigScope.RUNTIME);
         

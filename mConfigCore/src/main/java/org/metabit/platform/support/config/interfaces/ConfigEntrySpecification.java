@@ -3,6 +3,8 @@ package org.metabit.platform.support.config.interfaces;
 import org.metabit.platform.support.config.ConfigEntry;
 import org.metabit.platform.support.config.ConfigEntryType;
 import org.metabit.platform.support.config.ConfigScope;
+import org.metabit.platform.support.config.schema.InvalidValueHandling;
+import org.metabit.platform.support.config.schema.ValidationResult;
 
 import java.util.Locale;
 
@@ -93,6 +95,34 @@ public interface ConfigEntrySpecification
      * @return true if valid, false otherwise.
      */
     boolean validateEntry(ConfigEntry entry);
+
+    /**
+     * validate an entry against this specification, with the reason if it fails.
+     * <p>
+     * The default implementation calls {@link #validateEntry(ConfigEntry)} and so cannot tell the reason
+     * ({@link ValidationResult.Reason#UNSPECIFIED}); implementations that can, override this method and let
+     * {@code validateEntry()} delegate to it.
+     *
+     * @param entry the entry to validate.
+     * @return {@link ValidationResult#VALID}, or the reason and rule of the failure. Never null.
+     * @since 0.9.0
+     */
+    default ValidationResult validate(ConfigEntry entry)
+        {
+        return validateEntry(entry) ? ValidationResult.VALID : ValidationResult.invalid(ValidationResult.Reason.UNSPECIFIED, getValueLimitations());
+        }
+
+    /**
+     * what happens when a configured value fails validation (schema key {@code ON_INVALID}).
+     *
+     * @return the handling set for this entry; null if not set, then
+     * {@link org.metabit.platform.support.config.ConfigFeature#EXCEPTION_ON_INVALID_ENTRY} decides.
+     * @since 0.9.0
+     */
+    default InvalidValueHandling getOnInvalid()
+        {
+        return null;
+        }
 
     /**
      * Checks whether the configuration entry is marked as hidden from

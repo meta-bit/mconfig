@@ -7,12 +7,12 @@
 
 package org.metabit.platform.support.config;
 
-import org.metabit.platform.support.config.impl.logging.LogSafe;
+import org.metabit.platform.support.config.spi.LogSafe;
 
 /**
  * A format could not parse the content handed to it.
  * <p>
- * Thrown by {@code ConfigFileFormatInterface.readFile()} and {@code readStream()}; caught by the calling storage, which
+ * Thrown by {@code ConfigFileFormatInterface.readStream()}; caught by the calling storage, which
  * reports it with the context only it knows (configuration, schema, whether the location may hold secrets).
  * <p>
  * <b>Safe by default.</b> A parser's own message may quote the content it failed on, which can be a secret value.

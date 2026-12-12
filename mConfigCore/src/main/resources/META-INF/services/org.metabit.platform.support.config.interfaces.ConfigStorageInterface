@@ -1,3 +1,0 @@
-org.metabit.platform.support.config.source.core.DefaultLayerStorage
-org.metabit.platform.support.config.source.core.RuntimeInMemoryLayerSource
-org.metabit.platform.support.config.source.core.SessionInMemoryLayerSource

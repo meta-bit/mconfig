@@ -67,10 +67,8 @@ public class ZooKeeperConfigStorageTest
         Files.createDirectories(userConfigDir);
         
         String zookeeperJson = "{\n" +
-                "  \"zookeeper\": {\n" +
-                "    \"connectString\": \"" + zkServer.getConnectString() + "\",\n" +
-                "    \"rootPath\": \"/mconfig-test\"\n" +
-                "  }\n" +
+                "  \"connectString\": \"" + zkServer.getConnectString() + "\",\n" +
+                "  \"rootPath\": \"/mconfig-test\"\n" +
                 "}";
         Files.write(userConfigDir.resolve("zookeeper.json"), zookeeperJson.getBytes(StandardCharsets.UTF_8));
 
@@ -98,12 +96,10 @@ public class ZooKeeperConfigStorageTest
         Files.createDirectories(userConfigDir);
 
         String zookeeperJson = "{\n" +
-                "  \"zookeeper\": {\n" +
-                "    \"connectString\": \"" + zkServer.getConnectString() + "\",\n" +
-                "    \"rootPath\": \"/mconfig-test\",\n" +
-                "    \"retryBaseSleepMs\": 500,\n" +
-                "    \"retryMaxRetries\": 5\n" +
-                "  }\n" +
+                "  \"connectString\": \"" + zkServer.getConnectString() + "\",\n" +
+                "  \"rootPath\": \"/mconfig-test\",\n" +
+                "  \"retryBaseSleepMs\": 500,\n" +
+                "  \"retryMaxRetries\": 5\n" +
                 "}";
         Files.write(userConfigDir.resolve("zookeeper.json"), zookeeperJson.getBytes(StandardCharsets.UTF_8));
 
@@ -121,22 +117,26 @@ public class ZooKeeperConfigStorageTest
     }
 
     @Test
-    void testZooKeeperRetryConfigViaFeatures() throws Exception
+    void renamedBootstrapConfigurationWithSchemaDefaults() throws Exception
     {
-        // No bootstrap config, set via builder features
+        // only the connect string: root path, timeout and retries come from the module's bundled schema (MLIB-183)
+        client.create().creatingParentsIfNeeded().forPath("/mconfig/cluster/default-root", "{\"from\": \"default root\"}".getBytes(StandardCharsets.UTF_8));
+        Path userConfigDir = Files.createTempDirectory("mconfig-zk-renamed").resolve("USER");
+        Files.createDirectories(userConfigDir);
+        Files.write(userConfigDir.resolve("zk-cluster.json"), ("{\"connectString\": \"" + zkServer.getConnectString() + "\"}").getBytes(StandardCharsets.UTF_8));
+
         ConfigFactoryBuilder builder = ConfigFactoryBuilder.create("metabit", "test-app");
         builder.setTestMode(true);
         builder.setFeature(ZooKeeperFeatures.BYPASS_TEST, true);
-        builder.setFeature(ZooKeeperFeatures.CONNECT_STRING, zkServer.getConnectString());
-        builder.setFeature(ZooKeeperFeatures.ROOT_PATH, "/mconfig-test");
-        builder.setFeature(ZooKeeperFeatures.RETRY_BASE_SLEEP_MS, 500);
-        builder.setFeature(ZooKeeperFeatures.RETRY_MAX_RETRIES, 5);
+        builder.setFeature(ZooKeeperFeatures.BOOTSTRAP_CONFIG_NAME, "zk-cluster");
+        builder.setTestConfigPaths(ConfigScope.USER, java.util.Collections.singletonList(userConfigDir.toString()));
 
         try (ConfigFactory factory = builder.build())
         {
-            Configuration config = factory.getConfig("test-config");
-            assertNotNull(config);
-            assertEquals("ZKTestApp", config.getString("app/name"));
+            assertEquals("default root", factory.getConfig("default-root").getString("from"), "rootPath default /mconfig");
+            Configuration bootstrap = factory.getConfig("zk-cluster");
+            assertEquals(60000, bootstrap.getInteger("sessionTimeoutMs"));
+            assertEquals(3, bootstrap.getInteger("retryMaxRetries"));
         }
     }
 
@@ -171,10 +171,8 @@ public class ZooKeeperConfigStorageTest
         Files.createDirectories(userConfigDir);
 
         String zookeeperJson = "{\n" +
-                "  \"zookeeper\": {\n" +
-                "    \"connectString\": \"" + zkServer.getConnectString() + "\",\n" +
-                "    \"rootPath\": \"/mconfig-test\"\n" +
-                "  }\n" +
+                "  \"connectString\": \"" + zkServer.getConnectString() + "\",\n" +
+                "  \"rootPath\": \"/mconfig-test\"\n" +
                 "}";
         Files.write(userConfigDir.resolve("zookeeper.json"), zookeeperJson.getBytes(StandardCharsets.UTF_8));
 

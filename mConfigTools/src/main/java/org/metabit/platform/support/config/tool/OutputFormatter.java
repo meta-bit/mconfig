@@ -9,7 +9,7 @@ import org.metabit.platform.support.config.ConfigEvent;
 import org.metabit.platform.support.config.ConfigEventList;
 import org.metabit.platform.support.config.ConfigScope;
 import org.metabit.platform.support.config.Configuration;
-import org.metabit.platform.support.config.impl.entry.SecretRedaction;
+import org.metabit.platform.support.config.spi.SecretRedaction;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;

@@ -4,10 +4,10 @@ import org.junit.jupiter.api.Test;
 import org.metabit.platform.support.config.ConfigCheckedException;
 import org.metabit.platform.support.config.ConfigEntry;
 import org.metabit.platform.support.config.ConfigEntryType;
-import org.metabit.platform.support.config.impl.ConfigFactoryInstanceContext;
-import org.metabit.platform.support.config.impl.ConfigFactorySettings;
-import org.metabit.platform.support.config.impl.entry.ConfigEntryMetadata;
-import org.metabit.platform.support.config.impl.entry.GenericConfigEntryLeaf;
+import org.metabit.platform.support.config.interfaces.ConfigFactoryContext;
+import org.metabit.platform.support.config.spi.ConfigToolContexts;
+import org.metabit.platform.support.config.spi.ConfigEntryMetadata;
+import org.metabit.platform.support.config.spi.GenericConfigEntryLeaf;
 import org.metabit.platform.support.config.schema.ConfigSchema;
 import org.metabit.platform.support.config.schema.impl.ext.JsonConfigSchemaParser;
 
@@ -31,8 +31,7 @@ public class ConfigSchemaTemporalValidationTest
                 "  { \"KEY\": \"eventTime\", \"TYPE\": \"DATETIME\", \"MANDATORY\": { \"REQUIRE_OFFSET\": true } }"+
                 "]";
 
-        ConfigFactorySettings settings = new ConfigFactorySettings();
-        ConfigFactoryInstanceContext ctx = new ConfigFactoryInstanceContext(settings);
+        ConfigFactoryContext ctx = ConfigToolContexts.standalone(null, null);
         Map<String, ConfigSchema> schemes = JsonConfigSchemaParser.parseJSON(json, ctx);
         ConfigSchema scheme = schemes.get("");
 

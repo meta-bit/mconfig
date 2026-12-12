@@ -1,9 +1,9 @@
 package org.metabit.platform.support.config.schema;
 
 import org.metabit.platform.support.config.ConfigEntry;
-import org.metabit.platform.support.config.impl.ConfigFactoryInstanceContext;
 import org.metabit.platform.support.config.interfaces.ConfigEntrySpecification;
-import org.metabit.platform.support.config.source.core.DefaultLayer;
+import org.metabit.platform.support.config.interfaces.DefaultsSink;
+import org.metabit.platform.support.config.interfaces.ConfigFactoryContext;
 
 import java.util.Collections;
 import java.util.Set;
@@ -43,13 +43,13 @@ public final class NullConfigSchema implements ConfigSchema
     }
 
     @Override
-    public void init(ConfigFactoryInstanceContext ctx)
+    public void init(ConfigFactoryContext ctx)
     {
         // No-op for permissive scheme
     }
 
     @Override
-    public void transferDefaults(DefaultLayer defaultLayer)
+    public void transferDefaults(DefaultsSink defaultLayer)
     {
         // No-op for permissive scheme
     }

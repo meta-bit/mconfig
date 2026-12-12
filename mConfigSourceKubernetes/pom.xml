@@ -6,7 +6,7 @@
     <parent>
         <groupId>org.metabit.platform.support.config</groupId>
         <artifactId>mconfig</artifactId>
-        <version>0.8.17</version>
+        <version>0.9.0</version>
     </parent>
 
     <artifactId>mconfigsourcekubernetes</artifactId>
@@ -30,23 +30,35 @@
             <artifactId>mconfigschema</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- mounted ConfigMap/Secret volumes are read through a file storage of their own, kubernetes-mounts (MLIB-169) -->
         <dependency>
             <groupId>org.metabit.platform.support.config</groupId>
-            <artifactId>mconfigsecrets</artifactId>
+            <artifactId>mconfigsourcemountedsecrets</artifactId>
             <version>${project.version}</version>
         </dependency>
-        
+
         <!-- Test Dependencies -->
+        <dependency>
+            <groupId>org.metabit.platform.support.config</groupId>
+            <artifactId>mconfigformatjavaproperties</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <!-- the order within SESSION: secret mounts > environment variables > ConfigMap mounts (MLIB-180) -->
+            <groupId>org.metabit.platform.support.config</groupId>
+            <artifactId>mconfigsourceenvvar</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter-api</artifactId>
-            <version>5.11.0</version>
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.mockito</groupId>
             <artifactId>mockito-junit-jupiter</artifactId>
-            <version>5.14.2</version>
             <scope>test</scope>
         </dependency>
     </dependencies>
@@ -56,7 +68,6 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-jar-plugin</artifactId>
-                <version>3.4.2</version>
                 <configuration>
                     <archive>
                         <manifestEntries>

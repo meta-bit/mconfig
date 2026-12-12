@@ -6,7 +6,7 @@
   "@context": "https://schema.org",
   "@type": "SoftwareSourceCode",
   "name": "mConfigSourceAwsSecretsManager",
-  "description": "mConfig module providing an AWS Secrets Manager storage for mConfig (a `ConfigStorageInterface` implementation). Supports regional secret retrieval and polling.",
+  "description": "mConfig module providing an AWS Secrets Manager storage for mConfig (a storage, `ConfigStorageProvider`). Supports regional secret retrieval and polling.",
   "programmingLanguage": {
     "@type": "ComputerLanguage",
     "name": "Java",
@@ -22,7 +22,7 @@
 </script>
 -->
 
-This module provides an AWS Secrets Manager storage for mConfig (a `ConfigStorageInterface` implementation). It is opt-in: neither `mconfigbasic` nor `mconfigstandard` contains it.
+This module provides an AWS Secrets Manager storage for mConfig (a storage, `ConfigStorageProvider`). It is opt-in: neither `mconfigbasic` nor `mconfigstandard` contains it.
 
 ## Module Footprint
 - **Jar Size**: ~22 KB (Storage logic only)
@@ -33,45 +33,67 @@ This module provides an AWS Secrets Manager storage for mConfig (a `ConfigStorag
 
 ## Configuration
 
-The AWS source is self-configuring through mConfig using the configuration handle `aws`. 
-The module reads its settings from the application's configuration named `aws` (changeable with `AWS_BOOTSTRAP_CONFIG_NAME`). It is an ordinary mConfig configuration of the application, resolved through the usual layers and storages within the scopes the module reads (PRODUCT, HOST, USER, APPLICATION): bundled defaults (`src/main/resources/.config/<company>/<application>/aws.properties`), host- or user-wide files, other storages, and values the application stores there itself for later starts. It is *not* read from mConfig's internal `.config/metabit/mConfig/` namespace. Settings are read once, when the factory is built.
-Using a separate file is recommended for modularity and to keep the main `mconfig.properties` focused on core library settings.
+> Where these files go, with examples, and how they differ from `mconfig.properties`:
+> [1.6 Configuring mConfig and its modules](../documentation/src/site/markdown/16_configuring_mconfig.md).
+
+The module reads its settings from the application's configuration named `aws` (changeable with `AWS_SECRETS_BOOTSTRAP_CONFIG_NAME`). It is an ordinary mConfig configuration of the application, resolved through the usual layers and storages within the scopes the module reads (PRODUCT, HOST, USER, APPLICATION): bundled defaults (`src/main/resources/.config/<company>/<application>/aws.properties`), host- or user-wide files, other storages, and values the application stores there itself for later starts. It is *not* read from mConfig's internal `.config/metabit/mConfig/` namespace. Settings are read once, when the factory is built.
+These keys are read from this configuration only, never from `mconfig.properties`, which holds mConfig settings.
 
 ### Feature Settings
 
-| Key                         | Type    | Default | Description                                                  |
-|-----------------------------|---------|---------|--------------------------------------------------------------|
-| `AWS_BOOTSTRAP_CONFIG_NAME` | STRING  | `aws`   | The configuration handle used to bootstrap AWS settings.     |
-| `AWS_BYPASS_TEST`           | BOOLEAN | `false` | If true, allows AWS source to be active even in `TEST_MODE`. |
+| Key                                 | Type    | Default | Description                                                  |
+|-------------------------------------|---------|---------|--------------------------------------------------------------|
+| `AWS_SECRETS_BOOTSTRAP_CONFIG_NAME` | STRING  | `aws`   | The configuration handle used to bootstrap AWS settings.     |
+| `AWS_SECRETS_BYPASS_TEST`           | BOOLEAN | `false` | If true, allows AWS source to be active even in `TEST_MODE`. |
+
+Before 0.9.0 these were named `AWS_BOOTSTRAP_CONFIG_NAME` and `AWS_BYPASS_TEST`; the old names no longer work.
+Module ID `source-aws`; capability and storage
+ID `aws-secrets` (feature prefix `AWS_SECRETS_`); `DISABLED_MODULE_IDS=source-aws` switches the module off.
 
 ### Direct Property Mapping
 
-The AWS storage can be configured directly via the configuration handle (defined by `AWS_BOOTSTRAP_CONFIG_NAME`):
+The AWS storage can be configured directly via the configuration handle (defined by `AWS_SECRETS_BOOTSTRAP_CONFIG_NAME`):
 
-| Key            | Type    | Default  | Description                                                                                                |
-|----------------|---------|----------|------------------------------------------------------------------------------------------------------------|
-| `region`       | STRING  | -        | The AWS region to use (e.g., `us-east-1`). If not provided, the default AWS region provider chain is used. |
-| `pollInterval` | INTEGER | `300000` | Polling interval in ms to check for updates (0 to disable).                                                |
+| Key              | Type    | Default  | Description                                                                                                |
+|------------------|---------|----------|------------------------------------------------------------------------------------------------------------|
+| `region`         | STRING  | -        | The AWS region to use (e.g., `us-east-1`). If not provided, the default AWS region provider chain is used. |
+| `pollIntervalMs` | INTEGER | `300000` | Polling interval in ms to check for updates (0 to disable).                                                |
 
 ## Precedence and Scope
 
-mConfig uses a **10-tier hierarchy** to resolve configuration values. Sources of this module default to the `CLOUD` scope; `AwsSecretsManagerConfigSource.builder().withScope(...)` places one in another scope. A source the application registers at `POLICY` scope fails in productive mode unless `ALLOW_APPLICATION_POLICY_LOCATIONS` is set in code (see Config Features, "POLICY locations registered by the application").
+mConfig uses a **10-tier hierarchy** to resolve configuration values. Sources of this module default to the `CLOUD` scope; `AwsSource....scope(...)` places one in another scope. A source the application registers at `POLICY` scope fails in productive mode unless `ALLOW_APPLICATION_POLICY_LOCATIONS` is set in code (see Config Features, "POLICY locations registered by the application").
 
 1. **Scope Priority**: A value in a higher scope (e.g., `POLICY`) will always override a value in a lower scope (e.g., `CLOUD` or `USER`).
-2. **Storage Priority**: If two sources exist in the same scope (e.g., both are `CLOUD`), mConfig uses the `STORAGE_TYPE_PRIORITIES` list as a tie-breaker. 
-   - `aws-secrets` is prioritized over standard `files` and `JAR` storages to ensure centralized secrets are preferred over local defaults when they share a scope.
+2. **Storage Priority**: within one scope, the [storage categories](../documentation/src/site/markdown/21_how_it_works.md#default-scope-and-source-hierarchy)
+   decide (since 0.9.0). AWS Secrets Manager is a `SECRET_STORE_SHARED` storage: it ranks above deployment
+   configuration (environment variables, Kubernetes), local files and bundled defaults in the same scope, below
+   in-memory values and local secret stores. `STORAGE_TYPE_PRIORITIES`, if set, ranks before the categories.
 
 ## Usage
 
 Add the module as a dependency to your project. mConfig will automatically discover the AWS Secrets Manager storage via JPMS or `ServiceLoader`.
 
 To activate AWS-based configuration for your application, you can:
-1.  Configure the AWS connection (e.g., region) via `mconfig.properties`, environment variables, or other standard mConfig sources.
-2.  Add AWS-based search locations to your configuration setup (e.g., in `mconfig.properties` or during `ConfigFactoryBuilder` initialization).
+1.  Configure the AWS connection (e.g., `region`) in the bootstrap configuration `aws`, e.g. an `aws.properties` next to
+    your other configuration files (see [Configuration](#configuration)). `mconfig.properties` holds mConfig settings
+    only, not these keys.
+2.  Add AWS sources in code with `AwsSource` and `ConfigFactoryBuilder.addSource()` (below).
 
-A source built with `AwsSecretsManagerConfigSource.builder()` brings its own storage instance with its
-own `region`; `ConfigFactoryBuilder.addSource()` initialises it with the factory (since 0.8.16; before,
-such a source read nothing).
+In code, add a source with `AwsSource` (since 0.9.0; it replaces `AwsSecretsManagerConfigSource.builder()`):
+
+```java
+builder.addSource(AwsSource.inRegion("eu-central-1").secret("myapp/db").build());
+builder.addSource(AwsSource.configured().secret("shared/api").scope(ConfigScope.ORGANIZATION).build());
+```
+
+`configured()` takes the region from the bootstrap configuration, or the SDK's default region chain if `region` is
+not set there (before 0.9.0, a missing `region` stopped the storage from starting). Credentials always come from
+the AWS SDK's default credential chain. Sources in one region share one client.
+
+mConfig sets no default region, as AWS recommends none. The SDK's chain ends with a query of the EC2 instance
+metadata service, which outside AWS only gives up after a timeout, delaying the factory start by seconds; if it finds
+no region either, the storage stays inactive (WARNING, `SOURCE_UNAVAILABLE` event). To avoid both outside AWS, set
+the region: `region` in `aws.properties`, `AwsSource.inRegion(…)`, or the SDK's own `AWS_REGION` / `aws.region`.
 
 A secret that cannot be read (no access, network failure, client failed to start) is logged as a WARNING
 and recorded as a config event of kind `SOURCE_UNAVAILABLE` naming the location. Lower-precedence
@@ -93,20 +115,25 @@ This module provides high-level security for cloud-based secrets and follows str
 
 - **Byte Array Storage**: Retrieved secrets are decoded and stored internally as `byte[]` rather than `String` to prevent sensitive data from being interned in the JVM heap.
 - **Explicit Wiping**: The module implements the `erase()` lifecycle. When the configuration is closed, all internal buffers holding secrets are zero-filled.
-- **Safe JSON Parsing**: If a secret contains multiple keys in JSON format, the module parses it directly into byte arrays, minimizing the creation of immutable `String` objects for sensitive values.
+- **Secret shapes**: a `SecretString` holding a flat JSON object (`{"username": "app", "password": "…", "port": 5432}`) gives one key per member. Anything else is taken whole under the key `value`: plain text, `SecretBinary` (bytes unchanged), a JSON object with nested objects or arrays, and text that is not valid JSON (since 0.9.0; before, nested members were flattened into one level and a broken object kept the members parsed before the error).
+- **Typed access**: every key of a secret is secret, also `port` or `host`; read them with `getSecret()`. Typed getters (`getInteger()`, …) refuse secret entries.
+- **Fewer Strings**: values go into byte arrays directly; the SDK response and the JSON parser still hold `String` copies, so this reduces, not removes, the exposure in memory.
 - **Redaction**: AWS-sourced entries are automatically flagged as secrets, ensuring they are redacted in logs and `toString()` outputs.
 
 ## Testing and Test Mode
 
-By default, the AWS Secrets Manager source is **disabled** when `ConfigFeature.TEST_MODE` is set to `true`, also for sources added with `AwsSecretsManagerConfigSource.builder()` and `addSource()`. This prevents unit tests from accidentally connecting to real AWS services, which can cause slow timeouts or unintended side effects.
+By default, the AWS Secrets Manager source is **disabled** when `ConfigFeature.TEST_MODE` is set to `true`, also for sources added with `AwsSource` and `addSource()`. This prevents unit tests from accidentally connecting to real AWS services, which can cause slow timeouts or unintended side effects.
 
 ### Using Mocks in Tests
 
-To use AWS Secrets Manager in a test environment (e.g., with LocalStack or a custom mock), you must:
+To use AWS Secrets Manager in a test environment (e.g., with LocalStack or a local fake), you must:
 
 1.  Enable test mode: `builder.setFeature(ConfigFeature.TEST_MODE, true)`
 2.  Bypass the test safety check: `builder.setFeature(AwsFeatures.BYPASS_TEST, true)`
-3.  Configure a mock endpoint or region (e.g., `aws/region=us-east-1` in `src/test/resources/mconfig.properties`).
+3.  Give a region (`AwsSource.inRegion(…)`, the key `region` in `aws.properties`, or the SDK's `aws.region`), and point the SDK
+    at the fake with its standard endpoint override (system property `aws.endpointUrl` or variable `AWS_ENDPOINT_URL`), with
+    dummy credentials (`aws.accessKeyId`, `aws.secretAccessKey`). Without a region, the SDK's region chain may query the EC2
+    metadata service, which takes a while outside AWS. The module's own `AwsSecretReadTest` does this with an in-process fake.
 
 ```java
 ConfigFactory factory = ConfigFactoryBuilder.create("metabit", "testApp")

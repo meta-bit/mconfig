@@ -1,7 +1,6 @@
 package org.metabit.platform.support.config;
 
 import org.metabit.platform.support.config.schema.ConfigSchema;
-import org.metabit.platform.support.config.impl.ConfigFactoryInternal;
 
 import java.util.EnumSet;
 import java.util.List;
@@ -13,7 +12,7 @@ import java.util.Map;
  * 
  * @version $Id: $Id
  */
-public interface ConfigFactory extends AutoCloseable, ConfigFactoryInternal
+public interface ConfigFactory extends AutoCloseable
 {
     /**
      * explicit shutdown.
@@ -84,7 +83,32 @@ public interface ConfigFactory extends AutoCloseable, ConfigFactoryInternal
     ConfigEventList getEvents();
 
     /**
+     * check every configuration for which a schema is known, whether opened yet or not, against all its locations.
+     * Same checks and same events as {@link Configuration#validate()}, for all those configurations together.
+     * <p>
+     * Typical use: at start-up, refuse to start while anything is rejected.
+     * <pre>{@code
+     * List<ConfigEvent> rejected = factory.validateAll();
+     * if (!rejected.isEmpty()) { rejected.forEach(e -> log.error(e.getMessage())); System.exit(1); }
+     * }</pre>
+     *
+     * Environments with tight memory constraints (e.g. embedded) should be carefully testing the
+     * RAM consumption if they are using this, because of the amount of temporary objects created.
+     *
+     * @return the rejected values of all configurations with a schema; empty if all pass. Never null.
+     * @throws UnsupportedOperationException if this implementation cannot validate.
+     * @since 0.9.0
+     */
+    default List<ConfigEvent> validateAll()
+        {
+        throw new UnsupportedOperationException("validateAll() is not supported by "+getClass().getName());
+        }
+
+    /**
      * get configuration instance, with explicit schemas
+     * <p>
+     * A schema passed only here is not registered with the factory, so {@link #validateAll()} does not know it and
+     * does not check this configuration against it; call {@link Configuration#validate()} on the returned instance.
      *
      * @param configName   the key/name for the configuration
      * @param configSchema the schema for the configuration - may be "null" for none.

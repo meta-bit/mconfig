@@ -2,8 +2,8 @@ package org.metabit.platform.support.config.schema.test;
 
 import org.junit.jupiter.api.Test;
 import org.metabit.platform.support.config.ConfigCheckedException;
-import org.metabit.platform.support.config.impl.ConfigFactoryInstanceContext;
-import org.metabit.platform.support.config.impl.ConfigFactorySettings;
+import org.metabit.platform.support.config.interfaces.ConfigFactoryContext;
+import org.metabit.platform.support.config.spi.ConfigToolContexts;
 import org.metabit.platform.support.config.schema.ConfigSchema;
 import org.metabit.platform.support.config.schema.ConfigSchemaException;
 import org.metabit.platform.support.config.schema.impl.ext.JsonConfigSchemaParser;
@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 public class ConfigSchemaEmptyShapeTest
 {
-    private final ConfigFactoryInstanceContext ctx = new ConfigFactoryInstanceContext(new ConfigFactorySettings());
+    private final ConfigFactoryContext ctx = ConfigToolContexts.standalone(null, null);
 
     @Test
     void objectKeyedByConfigurationKeyIsRejected()

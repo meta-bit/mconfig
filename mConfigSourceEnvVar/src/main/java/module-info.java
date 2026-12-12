@@ -1,5 +1,6 @@
-module metabit.mconfig.modules.envvar
+module metabit.mconfig.source.envvar
     {
     requires metabit.mconfig.core;
-    provides org.metabit.platform.support.config.interfaces.ConfigStorageInterface with org.metabit.platform.support.config.source.envvar.EnvVarConfigStorage;
+    exports org.metabit.platform.support.config.source.envvar;
+    provides org.metabit.platform.support.config.interfaces.ConfigModuleInterface with org.metabit.platform.support.config.source.envvar.EnvVarModule;
     }

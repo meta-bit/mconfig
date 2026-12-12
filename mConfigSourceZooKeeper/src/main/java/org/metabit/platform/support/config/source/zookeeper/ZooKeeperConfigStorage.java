@@ -22,12 +22,9 @@ import org.apache.curator.framework.recipes.cache.CuratorCache;
 import org.apache.curator.framework.recipes.cache.CuratorCacheListener;
 import org.apache.curator.retry.ExponentialBackoffRetry;
 import org.metabit.platform.support.config.*;
-import org.metabit.platform.support.config.impl.BlobConfiguration;
-import org.metabit.platform.support.config.impl.ConfigFactoryInstanceContext;
-import org.metabit.platform.support.config.impl.ConfigFactorySettings;
-import org.metabit.platform.support.config.impl.LayeredConfiguration;
-import org.metabit.platform.support.config.impl.ParseProblemReporter;
-import org.metabit.platform.support.config.impl.logging.LogSafe;
+import org.metabit.platform.support.config.spi.ConfigStorageLocations;
+import org.metabit.platform.support.config.spi.ParseProblemReporter;
+import org.metabit.platform.support.config.spi.LogSafe;
 import org.metabit.platform.support.config.interfaces.*;
 import org.metabit.platform.support.config.schema.ConfigSchema;
 
@@ -42,10 +39,14 @@ import java.util.function.Function;
  * This storage currently uses a BLOB-based approach (one ZNode = one full config file).
  * A tree-based design (hierarchical ZNodes = hierarchical keys) is planned.
  */
-public class ZooKeeperConfigStorage implements ConfigStorageInterface
+public class ZooKeeperConfigStorage implements ConfigStorageInstance
 {
+    /** the storage ID. */
+    public static final String STORAGE_ID = "zookeeper";
+
     private       ConfigLoggingInterface       logger;
-    private       ConfigFactoryInstanceContext ctx;
+    private       ConfigFactoryContext         ctx;
+    private       List<ConfigStorageLocation>  postInitLocations = Collections.emptyList();
     private       CuratorFramework             client;
     private       String                       rootPath;
     private       boolean                      initialized  = false;
@@ -53,29 +54,26 @@ public class ZooKeeperConfigStorage implements ConfigStorageInterface
     private final Set<String>                  changedPaths = Collections.newSetFromMap(new ConcurrentHashMap<>());
 
     @Override
-    public String getStorageName()
+    public String getProviderID() { return STORAGE_ID; }
+
+    @Override
+    public String getInstanceID() { return STORAGE_ID; }
+
+    /**
+     * may the storage run with these settings: not in test mode, unless BYPASS_TEST is set, so tests reach a real
+     * ensemble only when intended. The provider's test() (ZooKeeperModule).
+     *
+     * @param settings settings to use
+     * @param logger   logger to use
+     * @return false in test mode without BYPASS_TEST
+     */
+    public static boolean runsHere(FactorySettings settings, ConfigLoggingInterface logger)
         {
-        return "ZooKeeper";
+        return !(Boolean.TRUE.equals(settings.getBoolean(ConfigFeature.TEST_MODE)) && !Boolean.TRUE.equals(settings.getBoolean(ZooKeeperFeatures.BYPASS_TEST)));
         }
 
     @Override
-    public String getStorageID()
-        {
-        return "zookeeper";
-        }
-
-    @Override
-    public boolean test(ConfigFactorySettings settings, ConfigLoggingInterface logger)
-        {
-        if (settings.getBoolean(ConfigFeature.TEST_MODE) && !settings.getBoolean(ZooKeeperFeatures.BYPASS_TEST))
-            {
-            return false;
-            }
-        return true;
-        }
-
-    @Override
-    public boolean init(ConfigFactoryInstanceContext ctx)
+    public boolean init(ConfigFactoryContext ctx)
         {
         this.logger = ctx.getLogger();
         this.ctx = ctx;
@@ -103,7 +101,7 @@ public class ZooKeeperConfigStorage implements ConfigStorageInterface
     @Override
     public void postInit(BootstrapConfigContext bootstrapCtx)
         {
-        ConfigFactorySettings settings = ctx.getSettings();
+        FactorySettings settings = ctx.getSettings();
 
         String bootstrapName = settings.getString(ZooKeeperFeatures.BOOTSTRAP_CONFIG_NAME);
         // Scope is restricted to local sources to prevent circular reads against this (not yet initialized) storage.
@@ -118,40 +116,22 @@ public class ZooKeeperConfigStorage implements ConfigStorageInterface
             return;
             }
 
-        String connectString = readBootstrapSetting(bootstrapConfig, "zookeeper/connectString", bootstrapConfig::getString);
-        if (connectString == null)
-            {
-            connectString = settings.getString(ZooKeeperFeatures.CONNECT_STRING);
-            }
-
+        // connection settings only from the bootstrap configuration; defaults from the module's schema (MLIB-183)
+        String connectString = readBootstrapSetting(bootstrapConfig, "connectString", bootstrapConfig::getString);
         if (connectString == null || connectString.isEmpty())
             {
             logger.debug("ZooKeeper connect string not found, ZooKeeper storage remains inactive.");
             return;
             }
-
-        this.rootPath = readBootstrapSetting(bootstrapConfig, "zookeeper/rootPath", bootstrapConfig::getString);
-        if (this.rootPath == null)
+        this.rootPath = readBootstrapSetting(bootstrapConfig, "rootPath", bootstrapConfig::getString);
+        Integer sessionTimeout = readBootstrapSetting(bootstrapConfig, "sessionTimeoutMs", bootstrapConfig::getInteger);
+        Integer retryBaseSleepMs = readBootstrapSetting(bootstrapConfig, "retryBaseSleepMs", bootstrapConfig::getInteger);
+        Integer retryMaxRetries = readBootstrapSetting(bootstrapConfig, "retryMaxRetries", bootstrapConfig::getInteger);
+        if ((rootPath == null) || (sessionTimeout == null) || (retryBaseSleepMs == null) || (retryMaxRetries == null))
             {
-            this.rootPath = settings.getString(ZooKeeperFeatures.ROOT_PATH);
-            }
-
-        Integer sessionTimeout = readBootstrapSetting(bootstrapConfig, "zookeeper/sessionTimeoutMs", bootstrapConfig::getInteger);
-        if (sessionTimeout == null)
-            {
-            sessionTimeout = settings.getInteger(ZooKeeperFeatures.SESSION_TIMEOUT_MS);
-            }
-
-        Integer retryBaseSleepMs = readBootstrapSetting(bootstrapConfig, "zookeeper/retryBaseSleepMs", bootstrapConfig::getInteger);
-        if (retryBaseSleepMs == null)
-            {
-            retryBaseSleepMs = settings.getInteger(ZooKeeperFeatures.RETRY_BASE_SLEEP_MS);
-            }
-
-        Integer retryMaxRetries = readBootstrapSetting(bootstrapConfig, "zookeeper/retryMaxRetries", bootstrapConfig::getInteger);
-        if (retryMaxRetries == null)
-            {
-            retryMaxRetries = settings.getInteger(ZooKeeperFeatures.RETRY_MAX_RETRIES);
+            logger.warn("ZooKeeper storage inactive: settings missing in the bootstrap configuration '"+LogSafe.text(bootstrapName)
+                    +"' (is the module's schema missing? see the SCHEMA_ERROR event)");
+            return;
             }
 
         try
@@ -165,9 +145,11 @@ public class ZooKeeperConfigStorage implements ConfigStorageInterface
             this.initialized = true;
             logger.info("ZooKeeper storage activated, connected to "+LogSafe.text(connectString));
 
-            // Register default locations for CLUSTER and ORGANIZATION scopes
-            ctx.getSearchList().insertAtScopeEnd(new ZooKeeperConfigLocation(this, ConfigScope.CLUSTER, rootPath+"/cluster"), ConfigScope.CLUSTER);
-            ctx.getSearchList().insertAtScopeEnd(new ZooKeeperConfigLocation(this, ConfigScope.ORGANIZATION, rootPath+"/organization"), ConfigScope.ORGANIZATION);
+            // locations for CLUSTER and ORGANIZATION scopes, known only now (root path from the bootstrap
+            // configuration); the factory takes them through getPostInitLocations(). Handle: the znode path
+            this.postInitLocations = Arrays.asList(
+                    ConfigStorageLocations.of(ConfigScope.CLUSTER, this, null, rootPath+"/cluster"),
+                    ConfigStorageLocations.of(ConfigScope.ORGANIZATION, this, null, rootPath+"/organization"));
             }
         catch (Exception e)
             {
@@ -175,8 +157,15 @@ public class ZooKeeperConfigStorage implements ConfigStorageInterface
             }
         }
 
+    /** {@inheritDoc} CLUSTER and ORGANIZATION below the root path, once connected; none if inactive. */
     @Override
-    public void exit()
+    public List<ConfigStorageLocation> getPostInitLocations()
+        {
+        return postInitLocations;
+        }
+
+    @Override
+    public void close()
         {
         for (CuratorCache cache : caches.values())
             {
@@ -196,17 +185,23 @@ public class ZooKeeperConfigStorage implements ConfigStorageInterface
         }
 
     @Override
-    public URI getURIforConfigLocation(ConfigLocation configLocation, String key, String optionalFragment)
+    public URI getURIforConfigLocation(ConfigStorageLocation configLocation, String key, String optionalFragment)
         {
-        return URI.create("zookeeper://"+configLocation.toLocationString()+"/"+key);
+        return URI.create("zookeeper://"+znodePath(configLocation)+"/"+key);
+        }
+
+    /** the znode path of a location: its handle */
+    private static String znodePath(ConfigStorageLocation location)
+        {
+        return String.valueOf(location.getHandle());
         }
 
     @Override
-    public void updateConfigurationLayers(String sanitizedConfigName, ConfigLocation location, LayeredConfigurationInterface layeredCfg)
+    public void updateConfigurationLayers(String sanitizedConfigName, ConfigStorageLocation location, LayeredConfigurationInterface layeredCfg)
         {
         if (!initialized) return;
 
-        String path = location.toLocationString()+"/"+sanitizedConfigName;
+        String path = znodePath(location)+"/"+sanitizedConfigName;
 
         // Ensure we have a cache/watcher for this path if we're in SERVICE mode (implied by checking for updates)
         ensureWatcher(path);
@@ -265,11 +260,11 @@ public class ZooKeeperConfigStorage implements ConfigStorageInterface
                 if (format instanceof ConfigFileFormatInterface)
                     {
                     // Use the znode path as the storage instance handle, so we can track changes properly
-                    ConfigLocation nodeLocation = new ZooKeeperConfigSource(location, (ConfigFormatInterface) format, path);
+                    ConfigStorageLocation nodeLocation = location.child((ConfigFormatInterface) format, path);
                     try
                         {
                         ConfigLayerInterface layer = ((ConfigFileFormatInterface) format).readStream(new java.io.ByteArrayInputStream(data), nodeLocation);
-                        layeredCfg.add(layer, layer.getSource());
+                        layeredCfg.add(layer, layer.getLocation());
                         }
                     catch (ConfigParseException ex)
                         {
@@ -386,22 +381,18 @@ public class ZooKeeperConfigStorage implements ConfigStorageInterface
         }
 
     @Override
-    public ConfigLayerInterface createConfigurationLayer(String configName, ConfigLocation location, ConfigSchema configScheme, LayeredConfiguration layeredConfiguration)
+    public ConfigLayerInterface createConfigurationLayer(String configName, ConfigStorageLocation location, ConfigSchema configScheme, LayeredConfigurationInterface layeredConfiguration)
         {
         return null; // Writing not yet fully implemented in this experimental version
         }
 
-    @Override
-    public void updateBlobConfigurations(String sanitizedConfigName, ConfigLocation location, BlobConfiguration blobConfig)
-        {
-        // Not implemented for ZK yet
-        }
+    // updateBlobConfigurations: the default (nothing); not implemented for ZooKeeper yet
 
     @Override
-    public Set<ConfigDiscoveryInfo> listAvailableConfigurations(ConfigLocation location)
+    public Set<ConfigDiscoveryInfo> listAvailableConfigurations(ConfigStorageLocation location)
         {
         if (!initialized) return Collections.emptySet();
-        String path = location.toLocationString();
+        String path = znodePath(location);
         try
             {
             if (client.checkExists().forPath(path) != null)
@@ -422,10 +413,4 @@ public class ZooKeeperConfigStorage implements ConfigStorageInterface
         return Collections.emptySet();
         }
 
-    @Override
-    protected Object clone()
-            throws CloneNotSupportedException
-        {
-        return super.clone();
-        }
 }

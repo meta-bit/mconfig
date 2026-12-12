@@ -21,13 +21,16 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * MLIB-156: core's own service registrations replaced by another module's (fat JAR with unmerged META-INF/services).
+ * MLIB-156: core's own service registration replaced by another module's (fat JAR with unmerged META-INF/services).
+ * Since 0.9.0 (MLIB-169) the only registration is the module service file; per-kind files are no longer read and
+ * get a warning when no module file sits next to them.
  */
 class ServiceRegistrationCheckTest
 {
-    private static final String STORAGE_IF   = "org.metabit.platform.support.config.interfaces.ConfigStorageInterface";
-    private static final String LOGGING_IF   = "org.metabit.platform.support.config.interfaces.ConfigLoggingInterface";
-    private static final String FILE_STORAGE = "org.metabit.platform.support.config.impl.source.filesystem.FileConfigStorage";
+    private static final String MODULE_IF   = "org.metabit.platform.support.config.interfaces.ConfigModuleInterface";
+    private static final String STORAGE_IF  = "org.metabit.platform.support.config.interfaces.ConfigStorageInterface";
+    private static final String CORE_MODULE = "org.metabit.platform.support.config.impl.CoreModule";
+    private static final String FS_MODULE   = "org.metabit.platform.support.config.impl.source.filesystem.FilesystemModule";
 
     @TempDir
     Path tmp;
@@ -49,7 +52,7 @@ class ServiceRegistrationCheckTest
         Path core = Files.createDirectory(tmp.resolve("core"));
         Path fs = Files.createDirectory(tmp.resolve("fs"));
         writeCoreServiceFiles(core);
-        writeServiceFile(fs, STORAGE_IF, FILE_STORAGE);
+        writeServiceFile(fs, MODULE_IF, FS_MODULE);
         try (URLClassLoader cl = new URLClassLoader(new URL[]{core.toUri().toURL(), fs.toUri().toURL()}, null))
             {
             assertNull(ServiceRegistrationCheck.findMissingRegistrations(cl));
@@ -65,18 +68,15 @@ class ServiceRegistrationCheckTest
     @Test
     void replacedCoreFileIsReported() throws IOException
         {
-        writeCoreServiceFiles(tmp);
-        writeServiceFile(tmp, STORAGE_IF, FILE_STORAGE); // the filesystem module's file replaced core's
+        writeServiceFile(tmp, MODULE_IF, FS_MODULE); // the filesystem module's file replaced core's
         try (URLClassLoader cl = isolatedLoader(tmp))
             {
             String report = ServiceRegistrationCheck.findMissingRegistrations(cl);
             assertNotNull(report);
             assertTrue(report.startsWith("mConfig did not find all of its components, likely due to faulty JAR packaging"), report);
             assertTrue(report.contains(ServiceRegistrationCheck.DOCUMENTATION), report);
-            assertTrue(report.contains("META-INF/services/"+STORAGE_IF+" lacks "), report);
-            assertTrue(report.contains("DefaultLayerStorage"), report);
-            assertTrue(report.contains(tmp.toUri().toURL()+"META-INF/services/"+STORAGE_IF), "names the surviving file: "+report);
-            assertFalse(report.contains(LOGGING_IF), "logging registrations are intact: "+report);
+            assertTrue(report.contains("META-INF/services/"+MODULE_IF+" lacks "+CORE_MODULE), report);
+            assertTrue(report.contains(tmp.toUri().toURL()+"META-INF/services/"+MODULE_IF), "names the surviving file: "+report);
             }
         }
 
@@ -84,7 +84,7 @@ class ServiceRegistrationCheckTest
     void survivingCoreFileMissingOtherModuleIsReported() throws IOException
         {
         writeCoreServiceFiles(tmp);
-        Path cls = tmp.resolve("org/metabit/platform/support/config/impl/source/filesystem/FileConfigStorage.class");
+        Path cls = tmp.resolve("org/metabit/platform/support/config/impl/source/filesystem/FilesystemModule.class");
         Files.createDirectories(cls.getParent());
         Files.write(cls, new byte[]{0});
         try (URLClassLoader cl = isolatedLoader(tmp))
@@ -92,24 +92,103 @@ class ServiceRegistrationCheckTest
             String report = ServiceRegistrationCheck.findMissingRegistrations(cl);
             assertNotNull(report);
             assertTrue(report.startsWith("mConfig did not find all of its components, likely due to faulty JAR packaging"), report);
-            assertTrue(report.contains("FileConfigStorage"), report);
+            assertTrue(report.contains("FilesystemModule"), report);
+            }
+        }
+
+    /** a lost module registration is found by the module's class on the class path (MLIB-168). */
+    @Test
+    void lostModuleRegistrationIsReported() throws IOException
+        {
+        writeCoreServiceFiles(tmp);
+        Path cls = tmp.resolve("org/metabit/platform/support/config/source/vault/VaultModule.class");
+        Files.createDirectories(cls.getParent());
+        Files.write(cls, new byte[]{0});
+        try (URLClassLoader cl = isolatedLoader(tmp))
+            {
+            String report = ServiceRegistrationCheck.findMissingRegistrations(cl);
+            assertNotNull(report);
+            assertTrue(report.contains("ConfigModuleInterface lacks org.metabit.platform.support.config.source.vault.VaultModule"), report);
+            }
+        writeServiceFile(tmp, MODULE_IF, CORE_MODULE, "org.metabit.platform.support.config.source.vault.VaultModule");
+        try (URLClassLoader cl = isolatedLoader(tmp))
+            {
+            assertNull(ServiceRegistrationCheck.findMissingRegistrations(cl));
             }
         }
 
     @Test
     void commentsAndBlankLinesAreIgnored() throws IOException
         {
-        writeServiceFile(tmp, STORAGE_IF, "# comment", "",
-                "org.metabit.platform.support.config.source.core.DefaultLayerStorage  # trailing",
-                "org.metabit.platform.support.config.source.core.RuntimeInMemoryLayerSource",
-                "org.metabit.platform.support.config.source.core.SessionInMemoryLayerSource");
-        writeServiceFile(tmp, LOGGING_IF,
-                "org.metabit.platform.support.config.impl.logging.NullLogging",
-                "org.metabit.platform.support.config.impl.logging.ConsoleLogging");
+        writeServiceFile(tmp, MODULE_IF, "# comment", "", CORE_MODULE+"  # trailing");
         try (URLClassLoader cl = isolatedLoader(tmp))
             {
             assertNull(ServiceRegistrationCheck.findMissingRegistrations(cl));
             }
+        }
+
+    /** MLIB-169: a module written for 0.8.x, with per-kind files only, is named in one warning. */
+    @Test
+    void lonePerKindServiceFileIsReported() throws IOException
+        {
+        Path core = Files.createDirectory(tmp.resolve("core"));
+        Path old = Files.createDirectory(tmp.resolve("old"));
+        writeCoreServiceFiles(core);
+        writeServiceFile(old, STORAGE_IF, "com.example.OldStorage");
+        try (URLClassLoader cl = new URLClassLoader(new URL[]{core.toUri().toURL(), old.toUri().toURL()}, null))
+            {
+            String warning = ServiceRegistrationCheck.findLonePerKindServiceFiles(cl);
+            assertNotNull(warning);
+            assertTrue(warning.contains(old.toUri().toURL()+"META-INF/services/"+STORAGE_IF), warning);
+            assertTrue(warning.contains(ServiceRegistrationCheck.MIGRATION_PAGE), warning);
+            assertFalse(warning.contains(core.toUri().toURL().toString()), "core has no per-kind file: "+warning);
+            }
+        }
+
+    /** a per-kind file next to a module file is a harmless leftover; a merged single JAR has both in one place. */
+    @Test
+    void perKindFileNextToAModuleFileIsNotReported() throws IOException
+        {
+        writeCoreServiceFiles(tmp);
+        writeServiceFile(tmp, STORAGE_IF, "com.example.LeftoverStorage");
+        try (URLClassLoader cl = isolatedLoader(tmp))
+            {
+            assertNull(ServiceRegistrationCheck.findLonePerKindServiceFiles(cl));
+            }
+        }
+
+    @Test
+    void currentClasspathHasNoLonePerKindFiles()
+        {
+        assertNull(ServiceRegistrationCheck.findLonePerKindServiceFiles(getClass().getClassLoader()));
+        }
+
+    /** MLIB-169: first-party modules register their descriptor only; a per-kind file in the tree would be dead. */
+    @Test
+    void reactorModulesShipOnlyTheModuleServiceFile() throws IOException
+        {
+        Path repoRoot = Paths.get("..").toAbsolutePath().normalize();
+        Assumptions.assumeTrue(Files.isDirectory(repoRoot.resolve("mConfigCore/src/main/resources/META-INF/services")),
+                "not run inside the mConfig source tree");
+        List<String> perKind = new ArrayList<>();
+        try (DirectoryStream<Path> modules = Files.newDirectoryStream(repoRoot))
+            {
+            for (Path module : modules)
+                {
+                Path dir = module.resolve("src/main/resources/"+ServiceRegistrationCheck.SERVICES_PREFIX);
+                if (!Files.isDirectory(dir))
+                    { continue; }
+                try (DirectoryStream<Path> files = Files.newDirectoryStream(dir))
+                    {
+                    for (Path f : files)
+                        {
+                        if (ServiceRegistrationCheck.PER_KIND_SERVICES.contains(f.getFileName().toString()))
+                            { perKind.add(repoRoot.relativize(f).toString()); }
+                        }
+                    }
+                }
+            }
+        assertEquals(Collections.emptyList(), perKind);
         }
 
     @Test
@@ -179,7 +258,8 @@ class ServiceRegistrationCheckTest
                         }
                     }
                 }
-            for (Class<?> core : ServiceRegistrationCheck.CORE_PROVIDERS.get(entry.getKey()))
+            // core's own module is in CORE_PROVIDERS, not in KNOWN_PROVIDERS
+            for (Class<?> core : ServiceRegistrationCheck.CORE_PROVIDERS.getOrDefault(entry.getKey(), Collections.<Class<?>>emptyList()))
                 {
                 shipped.remove(core.getName());
                 }

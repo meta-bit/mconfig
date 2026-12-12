@@ -2,19 +2,19 @@ package org.metabit.platform.support.config.impl.source.kubernetes;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.metabit.platform.support.config.impl.ConfigFactoryInstanceContext;
-import org.metabit.platform.support.config.impl.ConfigFactorySettings;
+import org.metabit.platform.support.config.source.kubernetes.KubernetesFeatures;
+import org.metabit.platform.support.config.interfaces.ConfigFactoryContext;
+import org.metabit.platform.support.config.interfaces.FactorySettings;
 import org.metabit.platform.support.config.interfaces.ConfigLoggingInterface;
-import org.metabit.platform.support.config.ConfigSource;
-import org.metabit.platform.support.config.impl.entry.BasicSecretValue;
-import org.metabit.platform.support.config.impl.entry.ConfigEntryMetadata;
-import org.metabit.platform.support.config.impl.secrets.SecretConfigEntryLeaf;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
+import org.metabit.platform.support.config.spi.BasicSecretValue;
+import org.metabit.platform.support.config.spi.ConfigEntryMetadata;
+import org.metabit.platform.support.config.spi.SecretConfigEntryLeaf;
 import org.metabit.platform.support.config.interfaces.SecretType;
 import org.metabit.platform.support.config.interfaces.SecretValue;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import org.metabit.platform.support.config.ConfigLocation;
 import org.metabit.platform.support.config.impl.source.kubernetes.KubernetesConfigStorage.KubernetesSecretLayer;
 import org.metabit.platform.support.config.interfaces.ConfigFileFormatInterface;
 import org.metabit.platform.support.config.interfaces.ConfigFormatInterface;
@@ -37,25 +37,25 @@ import static org.mockito.Mockito.*;
 public class KubernetesConfigStorageTest
 {
     @Mock
-    private ConfigFactoryInstanceContext context;
+    private ConfigFactoryContext context;
     @Mock
     private ConfigLoggingInterface logger;
     @Mock
-    private ConfigFactorySettings settings;
+    private FactorySettings settings;
 
     @Test
     public void testGetStorageID()
         {
         KubernetesConfigStorage storage = new KubernetesConfigStorage();
-        assertEquals("kubernetes", storage.getStorageID());
+        assertEquals("kubernetes", storage.getProviderID());
+        assertEquals("kubernetes", storage.getInstanceID());
         }
 
     @Test
     public void testBypassTest()
         {
-        KubernetesConfigStorage storage = new KubernetesConfigStorage();
         when(settings.getBoolean(KubernetesFeatures.BYPASS_TEST)).thenReturn(true);
-        assertTrue(storage.test(settings, logger));
+        assertTrue(KubernetesConfigStorage.runsHere(settings, logger));
         }
 
     @Test
@@ -68,7 +68,7 @@ public class KubernetesConfigStorageTest
     @Test
     public void testSecretMetadataPreservation()
         {
-        ConfigSource mockSource = mock(ConfigSource.class);
+        ConfigStorageLocation mockSource = mock(ConfigStorageLocation.class);
         ConfigEntryMetadata meta = new ConfigEntryMetadata(mockSource);
         SecretValue value = new BasicSecretValue("topsecret".getBytes(), SecretType.PLAIN_TEXT);
 
@@ -76,14 +76,14 @@ public class KubernetesConfigStorageTest
 
         assertEquals("key", leaf.getKey());
         assertEquals(value, leaf.getSecretValue());
-        assertEquals(mockSource, leaf.getMeta().getSource());
+        assertEquals(mockSource, leaf.getMeta().getLocation());
         }
 
     @Test
     public void testKubernetesSecretLayerErase()
         {
         when(context.getLogger()).thenReturn(logger);
-        ConfigLocation location = mock(ConfigLocation.class, withSettings().extraInterfaces(ConfigSource.class));
+        ConfigStorageLocation location = mock(ConfigStorageLocation.class);
         Map<String, byte[]> data = new HashMap<>();
         byte[] secretBytes = "secretValue".getBytes(StandardCharsets.UTF_8);
         data.put("mysecret", secretBytes);
@@ -145,8 +145,11 @@ public class KubernetesConfigStorageTest
         {
         ConfigFileFormatInterface yaml = format(".yaml");
         ConfigLayerInterface parsed = mock(ConfigLayerInterface.class);
-        when(yaml.readStream(any(InputStream.class), any(ConfigLocation.class))).thenReturn(parsed);
-        ConfigLocation location = mock(ConfigLocation.class);
+        ConfigStorageLocation location = mock(ConfigStorageLocation.class);
+        // the storage makes the layer's location and hands exactly that to the format (since 0.9.0)
+        ConfigStorageLocation layerLocation = mock(ConfigStorageLocation.class);
+        when(location.child(yaml, null)).thenReturn(layerLocation);
+        when(yaml.readStream(any(InputStream.class), eq(layerLocation))).thenReturn(parsed);
         LayeredConfigurationInterface layeredCfg = mock(LayeredConfigurationInterface.class);
 
         Map<String, byte[]> data = Collections.singletonMap("app.yaml", "server:\n  port: 8080\n".getBytes(StandardCharsets.UTF_8));
@@ -161,7 +164,7 @@ public class KubernetesConfigStorageTest
         {
         ConfigFileFormatInterface json = format(".json");
         lenient().when(context.getLogger()).thenReturn(logger);
-        ConfigLocation location = mock(ConfigLocation.class, withSettings().extraInterfaces(ConfigSource.class));
+        ConfigStorageLocation location = mock(ConfigStorageLocation.class);
         LayeredConfigurationInterface layeredCfg = mock(LayeredConfigurationInterface.class);
 
         Map<String, byte[]> data = Collections.singletonMap("creds.json", "{\"password\":\"s3cr3t\"}".getBytes(StandardCharsets.UTF_8));
@@ -172,6 +175,30 @@ public class KubernetesConfigStorageTest
         verify(layeredCfg).add(added.capture(), eq(location));
         assertTrue(added.getValue() instanceof KubernetesSecretLayer, added.getValue().getClass().getName());
         assertNotNull(added.getValue().getEntry("creds.json"));
+        }
+
+    /** MLIB-180: the main read path checks the value size too (before 0.9.0 only the blob path did); a larger Secret value is wiped. */
+    @Test
+    public void valueOverTheLimitIsSkippedOnTheMainReadPath() throws Exception
+        {
+        ConfigFileFormatInterface json = format(".json");
+        lenient().when(context.getLogger()).thenReturn(logger);
+        ConfigStorageLocation location = mock(ConfigStorageLocation.class);
+        LayeredConfigurationInterface layeredCfg = mock(LayeredConfigurationInterface.class);
+
+        lenient().when(context.getSettings()).thenReturn(settings); // for the SOURCE_UNAVAILABLE event
+        KubernetesConfigStorage storage = storageWith(json);
+        storage.lowerMaxValueSize(4, "test");
+        byte[] tooLarge = "12345".getBytes(StandardCharsets.UTF_8);
+        Map<String, byte[]> data = new java.util.LinkedHashMap<>();
+        data.put("fits", "1234".getBytes(StandardCharsets.UTF_8));
+        data.put("toolarge", tooLarge);
+        storage.processResourceData(new KubernetesConfigStorage.K8sResourceData(data, null), location, layeredCfg, true);
+
+        ArgumentCaptor<ConfigLayerInterface> added = ArgumentCaptor.forClass(ConfigLayerInterface.class);
+        verify(layeredCfg).add(added.capture(), eq(location)); // once: only the value that fits
+        assertNotNull(added.getValue().getEntry("fits"));
+        assertArrayEquals(new byte[5], tooLarge, "the refused Secret value is wiped");
         }
 
     /** the raw formats keep the whole content under the key "": a ConfigMap key would lose its name. */

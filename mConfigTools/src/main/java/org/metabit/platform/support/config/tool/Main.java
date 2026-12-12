@@ -26,6 +26,7 @@ import java.util.concurrent.Callable;
                 ShowCommand.class,
                 GetCommand.class,
                 SearchPathsCommand.class,
+                ModulesCommand.class,
                 ProposeSchemaCommand.class,
                 ValidateCommand.class,
                 SetCommand.class,
@@ -90,8 +91,8 @@ public class Main implements Callable<Integer>
      */
     static final Set<String> EXPERIMENTAL_COMMANDS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
             "validate",         // MLIB-151
-            "propose-schema",   // rewrite in 0.9.2, MLIB-137
-            "kubernetes-rbac"   // least-privilege generator in 0.9.3, MLIB-150
+            "propose-schema",   // rewrite in 0.9.6, MLIB-137
+            "kubernetes-rbac"   // least-privilege generator in 0.9.7, MLIB-150
     )));
 
     /**
@@ -175,7 +176,26 @@ public class Main implements Callable<Integer>
         public boolean           showEvents;
         public String            language;
 
+        /**
+         * context for a command that works on company/application only (list, search-paths):
+         * a single word in the shortened syntax is the application.
+         *
+         * @param main the parent command
+         * @param opts the options of the subcommand
+         */
         public ConfigContext(Main main, CommonOptions opts)
+            {
+            this(main, opts, false);
+            }
+
+        /**
+         * @param main                the parent command
+         * @param opts                the options of the subcommand
+         * @param configNameExpected  true for commands working on one configuration (show, get, set, ...):
+         *                            if company and application are already given (environment or -c/-a),
+         *                            a single word in the shortened syntax is the configuration name.
+         */
+        public ConfigContext(Main main, CommonOptions opts, boolean configNameExpected)
             {
             // Subcommand options take precedence over Main options if set
             this.company = opts.company != null ? opts.company : main.commonOptions.company;
@@ -222,8 +242,17 @@ public class Main implements Callable<Integer>
                         // No leading colon
                         if (parts.length == 1)
                             {
-                            // Single segment is application
-                            this.application = parts[0];
+                            if (configNameExpected && this.company != null
+                                    && this.application != null && !this.application.isEmpty())
+                                {
+                                // company and application known already: the single segment is the config name
+                                this.configName = parts[0];
+                                }
+                            else
+                                {
+                                // Single segment is application
+                                this.application = parts[0];
+                                }
                             }
                         else if (parts.length == 2)
                             {

@@ -1,11 +1,11 @@
 package org.metabit.platform.support.config.impl.format.ini;
 
 import org.metabit.platform.support.config.*;
-import org.metabit.platform.support.config.impl.ConfigFactorySettings;
-import org.metabit.platform.support.config.impl.ConfigLocationImpl;
-import org.metabit.platform.support.config.impl.entry.ConfigEntryMetadata;
-import org.metabit.platform.support.config.impl.entry.GenericConfigEntryLeaf;
+import org.metabit.platform.support.config.interfaces.FactorySettings;
+import org.metabit.platform.support.config.spi.ConfigEntryMetadata;
+import org.metabit.platform.support.config.spi.GenericConfigEntryLeaf;
 import org.metabit.platform.support.config.interfaces.ConfigLayerInterface;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -21,17 +21,18 @@ public class INIConfigLayer implements ConfigLayerInterface
     private final Map<String, String>             sectionInlineComments;
     private final Map<String, Map<String, List<String>>> keyLeadingComments;
     private final Map<String, Map<String, String>> keyInlineComments;
-    private final ConfigSource                   source;
-    private final boolean                        trimValueStringsFlag;
+    private final ConfigStorageLocation            source;
+    private final boolean                          trimValueStringsFlag;
     private final boolean                        writeableFlag;
     private final boolean                        writeCacheFlag;
     private final boolean                        readCommentsFlag;
     private final boolean                        writeCommentsFlag;
     private       int                            writeChanges;
 
-    public INIConfigLayer(ConfigFactorySettings settings, ConfigLocation location, INIFileFormat format, Path path)
+    /** @param location the layer's own location, made by the storage; reported as is */
+    public INIConfigLayer(FactorySettings settings, ConfigStorageLocation location, INIFileFormat format)
         {
-        this.source = new ConfigLocationImpl(location, this, format, path);
+        this.source = location;
         this.ourFormat = format;
         this.writeableFlag = location.isWriteable();
         this.trimValueStringsFlag = settings.getBoolean(ConfigFeature.TRIM_TEXTVALUE_SPACES);
@@ -47,13 +48,29 @@ public class INIConfigLayer implements ConfigLayerInterface
         this.writeChanges = 0;
         }
 
-    public void load(BufferedReader reader) throws IOException
+    /**
+     * read INI content. A line that is neither blank, a comment, a section header nor {@code key=value} makes the whole
+     * content invalid: an unclosed section header, a line without {@code =}, an empty key. Skipping such lines would
+     * drop settings without notice; the storage reports the exception and continues without this layer.
+     * A leading UTF-8 byte order mark (Notepad writes one) is ignored.
+     *
+     * @param reader the content
+     * @throws IOException          on read failure
+     * @throws ConfigParseException for a malformed line; with its line number, never with its content
+     */
+    public void load(BufferedReader reader) throws IOException, ConfigParseException
         {
         String line;
         String currentSection = "";
         List<String> pendingComments = new ArrayList<>();
+        int lineNumber = 0;
         while ((line = reader.readLine()) != null)
             {
+            lineNumber++;
+            if ((lineNumber == 1) && line.startsWith("﻿"))
+                {
+                line = line.substring(1);
+                }
             String trimmed = line.trim();
             if (trimmed.isEmpty())
                 {
@@ -74,7 +91,7 @@ public class INIConfigLayer implements ConfigLayerInterface
                 int close = trimmed.indexOf(']');
                 if (close < 0)
                     {
-                    continue;
+                    throw malformedLine(lineNumber, currentSection, "section header without ']'");
                     }
                 currentSection = trimmed.substring(1, close).trim();
                 if (!pendingComments.isEmpty())
@@ -91,18 +108,44 @@ public class INIConfigLayer implements ConfigLayerInterface
                 }
             else
                 {
-            int index = line.indexOf('=');
-            if (index > 0)
-                {
-                String key = line.substring(0, index).trim();
-                String value = line.substring(index + 1);
-                InlineCommentSplit split = splitInlineComment(value);
-                value = split.value;
-                if (trimValueStringsFlag)
+                int index = line.indexOf('=');
+                if (index < 0)
                     {
-                    value = value.trim();
+                    throw malformedLine(lineNumber, currentSection, "line without '='");
                     }
-                
+                String key = line.substring(0, index).trim();
+                if (key.isEmpty())
+                    {
+                    throw malformedLine(lineNumber, currentSection, "empty key");
+                    }
+                String value = line.substring(index + 1);
+                InlineCommentSplit split;
+                String unindented = value.stripLeading();
+                if (unindented.startsWith("\""))
+                    {
+                    // quoted value (since 0.9.0): taken as is, never trimmed; only a comment may follow
+                    IniValues.Quoted quoted = IniValues.parseQuoted(unindented);
+                    if (quoted == null)
+                        {
+                        throw malformedLine(lineNumber, currentSection, "quoted value without closing '\"'");
+                        }
+                    split = splitInlineComment(quoted.rest);
+                    if (!split.value.isBlank())
+                        {
+                        throw malformedLine(lineNumber, currentSection, "text after the closing '\"' of a quoted value");
+                        }
+                    value = quoted.value;
+                    }
+                else
+                    {
+                    split = splitInlineComment(value);
+                    value = split.value;
+                    if (trimValueStringsFlag)
+                        {
+                        value = value.trim();
+                        }
+                    }
+
                 // Hierarchical normalization: combine section and key, then re-split by last slash
                 String fullKey = currentSection.isEmpty() ? key : currentSection + "/" + key;
                 int lastSlash = fullKey.lastIndexOf('/');
@@ -124,8 +167,19 @@ public class INIConfigLayer implements ConfigLayerInterface
                             .put(normalizedKey, split.inlineComment);
                     }
                 }
-                }
             }
+        }
+
+    /** fixed texts only: the line itself may hold a secret value. */
+    private ConfigParseException malformedLine(int lineNumber, String section, String what)
+        {
+        return ConfigParseException.builder(ourFormat.getFormatID(), "not valid INI")
+                .position(lineNumber, 1)
+                .keyPath(section)
+                .errorType(what)
+                .event(ConfigEvent.Kind.UNSUPPORTED_SYNTAX, "INI_PARSE_FAILED")
+                .remediation(ConfigEvent.Remediation.FIX_SYNTAX, "Fix the line: use key=value, a [section] header, or a comment starting with ';' or '#'.")
+                .build();
         }
 
     private String[] splitHierarchicalKey(String hierarchicalKey)
@@ -151,7 +205,7 @@ public class INIConfigLayer implements ConfigLayerInterface
             String value = sectionData.get(key);
             if (value != null)
                 {
-                ConfigEntryMetadata meta = new ConfigEntryMetadata(source);
+                ConfigEntryMetadata meta = ConfigEntryMetadata.ofLayer(this);
                 if (readCommentsFlag)
                     {
                     List<String> leading = getKeyLeadingComments(section, key);
@@ -278,7 +332,7 @@ public class INIConfigLayer implements ConfigLayerInterface
         }
 
     @Override
-    public ConfigSource getSource()
+    public ConfigStorageLocation getLocation()
         {
         return source;
         }

@@ -2,18 +2,21 @@ package org.metabit.platform.support.config.impl.format.toml;
 
 import org.junit.jupiter.api.Test;
 import org.metabit.platform.support.config.ConfigEntry;
-import org.metabit.platform.support.config.ConfigLocation;
 import org.metabit.platform.support.config.ConfigScope;
-import org.metabit.platform.support.config.impl.ConfigFactorySettings;
-import org.metabit.platform.support.config.impl.entry.GenericConfigEntryLeaf;
-import org.metabit.platform.support.config.impl.logging.NullLogging;
-import org.metabit.platform.support.config.interfaces.ConfigStorageInterface;
+import org.metabit.platform.support.config.spi.ConfigLoggers;
+import org.metabit.platform.support.config.spi.ConfigStorageLocations;
+import org.metabit.platform.support.config.spi.GenericConfigEntryLeaf;
+import org.metabit.platform.support.config.interfaces.ConfigFormatInterface;
+import org.metabit.platform.support.config.interfaces.ConfigStorageInstance;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
+import org.metabit.platform.support.config.interfaces.FactorySettings;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -24,13 +27,13 @@ class TOMLWriteOrderTest
     void testNewEntryAddedAtTopLevel() throws Exception
         {
         TOMLFileFormat format = new TOMLFileFormat();
-        format.testComponent(new ConfigFactorySettings(), NullLogging.getSingletonInstance());
+        format.testComponent(FactorySettings.of(Map.of()), ConfigLoggers.none());
 
         String toml = "[section]\n" +
                 "key = \"value\"\n";
 
         InputStream is = new ByteArrayInputStream(toml.getBytes(StandardCharsets.UTF_8));
-        ConfigLocation location = new TestConfigLocation();
+        ConfigStorageLocation location = new TestConfigLocation();
 
         TOMLConfigLayer layer = (TOMLConfigLayer) format.readStream(is, location);
         assertNotNull(layer);
@@ -51,7 +54,7 @@ class TOMLWriteOrderTest
         assertTrue(newKeyIndex < sectionIndex, "New top-level key should be written before any sections, but was:\n" + output);
         }
 
-    private static final class TestConfigLocation implements ConfigLocation
+    private static final class TestConfigLocation implements ConfigStorageLocation
         {
         @Override
         public String toLocationString() { return "test://toml"; }
@@ -62,10 +65,16 @@ class TOMLWriteOrderTest
         @Override
         public boolean isWriteable() { return true; }
         @Override
-        public ConfigStorageInterface getStorage() { return null; }
+        public ConfigStorageInstance getStorage() { return null; }
         @Override
-        public Object getStorageInstanceHandle() { return null; }
+        public Object getHandle() { return null; }
         @Override
-        public ConfigLocation derive(Path file) { return this; }
+        public ConfigFormatInterface getStorageFormat() { return null; }
+        @Override
+        public ConfigStorageLocation getParent() { return null; }
+        @Override
+        public ConfigStorageLocation child(ConfigFormatInterface format, Object handle) { return ConfigStorageLocations.of(ConfigScope.SESSION, new TOMLFileFormatTest.TestStorage(), null, null).child(format, handle); }
+        @Override
+        public ConfigStorageLocation derive(Path file) { return this; }
         }
 }

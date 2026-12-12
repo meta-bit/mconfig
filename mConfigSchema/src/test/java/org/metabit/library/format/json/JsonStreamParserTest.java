@@ -1,6 +1,5 @@
 package org.metabit.library.format.json;
 import org.metabit.platform.support.config.schema.*;
-import org.metabit.platform.support.config.impl.*;
 import org.metabit.platform.support.config.schema.impl.ext.*;
 
 import org.junit.jupiter.api.Test;

@@ -53,8 +53,8 @@ Requirements for this to have effect:
 A component can also switch on its own test mode in its self-configuration file
 `.config/<company>/<application>/mconfig.properties` (`TEST_MODE=true`), typically in `src/test/resources`.
 This is logged as a WARNING with the file's location, so a file accidentally shipped in `src/main/resources`
-is visible at once. It is subject to the same gates. The deprecated global file
-`.config/metabit/mConfig/mconfig.properties` cannot set test mode.
+is visible at once. It is subject to the same gates. The former global file
+`.config/metabit/mConfig/mconfig.properties` is not read since 0.9.0.
 See [Who may set a feature](25_config_features.md#who-may-set-a-feature).
 
 #### Effects of Test Mode
@@ -69,11 +69,25 @@ this will
 
   This is based on the standard maven test run setup,
   where the tests are run from one level above the src directory.
+- *not* disable environment variables (`mConfigSourceEnvVar`): they belong to the test environment, set by
+  whoever starts the tests (a CI job, an ephemeral container). On top of them, the test can supply its own:
+  ```java
+  ConfigFactoryBuilder.create("ACME", "demoApp")
+          .setTestMode(true)
+          .setTestEnvironment(Map.of("DEMOAPP_NETWORK_SERVER_HOST", "localhost"))
+          .build();
+  ```
+  A variable given there wins over a real one of the same name; outside test mode the map is ignored.
+  To keep the real environment (e.g. variables exported in a developer's shell) out of the tests, set
+  `ENVVAR_REAL_ENVIRONMENT_IN_TEST_MODE=false`, in code (`EnvVarFeatures.REAL_ENVIRONMENT_IN_TEST_MODE`) or in
+  the component's `src/test/resources/.config/<company>/<application>/mconfig.properties`; then only the
+  variables from `setTestEnvironment()` are read. The variables a configuration reads in test mode are named in
+  an INFO line (names only, never values).
 - disable lookup in default network environments, if network config sources are active. For example, `mConfigSourceKubernetes` will automatically disable its API client when `TEST_MODE` is active to prevent accidental cluster communication.
 - enable lookup in test network environments, if available/configured (e.g., using `BYPASS_TEST` and mock endpoints). 
   
   **Testing Networked Modules:**
-  Modules that rely on external services (Kubernetes, Vault, AWS) can be tested by providing mock endpoints via the `mConfig` hierarchy. Instead of hardcoded values, these modules use `BootstrapConfigContext` to resolve their own settings (like `API_ENDPOINT`) from the standard 10-tier hierarchy.
+  Modules that rely on external services (Kubernetes, Vault, AWS) can be tested by providing mock endpoints via the `mConfig` hierarchy. Instead of hardcoded values, these modules use `BootstrapConfigContext` to resolve their own settings (like `apiEndpoint`) from the standard 10-tier hierarchy.
   
   The module reads its settings from the application's configuration named `kubernetes`. It is an
   ordinary mConfig configuration of the application, resolved through the usual layers and storages within
@@ -84,15 +98,22 @@ this will
   
   ```properties
   # Mock API server for tests
-  KUBERNETES_API_ENDPOINT=http://localhost:8080
+  apiEndpoint=http://localhost:8080
   # send the ServiceAccount token to the http mock server
-  KUBERNETES_ALLOW_INSECURE_TRANSPORT=true
+  allowInsecureTransport=true
   ```
   
+  For an `https` mock server with a self-signed certificate, point `serviceAccount/caCertPath` to its CA
+  certificate, or set `KubernetesFeatures.TRUST_ALL_CERTIFICATES` in code. That feature switches certificate
+  checks off and is therefore taken from code only, never from a file or an environment variable.
+  The module bundles the schema of this configuration, so keys you leave out keep their defaults (since 0.9.0;
+  before, the keys were the setting names, such as `KUBERNETES_API_ENDPOINT`).
+
   To let the module run in `TEST_MODE` at all, set the feature `KUBERNETES_BYPASS_TEST=true`, in code or in
   the component's `src/test/resources/.config/<company>/<application>/mconfig.properties`.
   
-  Alternatively, use environment variables (see [Runtime Overrides](#runtime-overrides) below).
+  Alternatively, with `mconfigsourceenvvar`, give the keys as environment variables `<APP>_KUBERNETES_<KEY>`
+  (`/` as `_`, upper case), e.g. through `setTestEnvironment(Map.of("MYAPP_KUBERNETES_APIENDPOINT", "http://localhost:8080"))`.
 
 - switch JAR lookup from regular resources folder to test resources.
   Instead of `src/main/resources/config` from source,
@@ -286,7 +307,7 @@ ConfigFactoryBuilder.create("metabit", "APP")
 Self-configuration is per component: `.config/<company>/<application>/mconfig.properties` applies only to
 factories for that company and application, and settings made in code always win over it. Features such as
 `ALLOW_MCONFIG_RUNTIME_SETTINGS` or `ALLOW_APPLICATION_POLICY_LOCATIONS` can only be set in code; the
-deprecated global file `.config/metabit/mConfig/mconfig.properties` cannot set any test-mode feature either.
+former global file `.config/metabit/mConfig/mconfig.properties` is not read since 0.9.0.
 See [Who may set a feature](25_config_features.md#who-may-set-a-feature).
 Disabling self-configuration keeps all classpath settings out, which is useful if the classpath is not "closed".
 
@@ -307,17 +328,14 @@ neither by an environment variable nor by a classpath resource.
 | `MCONFIG_RUNTIME_DEBUG_OUTPUT` | Redirects internal logging (`stderr`, `stdout`, `quiet`, `file:<path>`). |
 | `MCONFIG_RUNTIME_DISABLE_MODULES` | Comma-separated module IDs to disable. |
 
-`MCONFIG_RUNTIME_MODULES` (`ADDITIONAL_MODULE_PATHS`) is refused since 0.8.15: it loads code, so only code may set it.
+`MCONFIG_RUNTIME_MODULES` (`ADDITIONAL_MODULE_PATHS`) is removed in 0.9.0; nothing read it.
 
-### Module Overrides (Kubernetes)
+### Module settings (Kubernetes)
 
-These overrides are specifically useful for configuring the `mConfigSourceKubernetes` and `mConfigSourceKubernetesFabric8` modules without hardcoded values.
-
-| Environment Variable | Description |
-| :--- | :--- |
-| `MCONFIG_RUNTIME_KUBERNETES_API_ENDPOINT` | The URL of the Kubernetes API server. |
-| `MCONFIG_RUNTIME_KUBERNETES_CONFIG_DIR` | Colon-separated list of paths for ConfigMap mounts. |
-| `MCONFIG_RUNTIME_KUBERNETES_SECRETS_DIR` | Colon-separated list of paths for Secret mounts. |
-| `MCONFIG_RUNTIME_KUBERNETES_SA_TOKEN_PATH` | Path to the ServiceAccount token file. |
-| `MCONFIG_RUNTIME_KUBERNETES_SA_NAMESPACE_PATH` | Path to the ServiceAccount namespace file. |
-| `MCONFIG_RUNTIME_KUBERNETES_SA_CA_CERT_PATH` | Path to the CA certificate for API validation. |
+Since 0.9.0 modules declare their runtime-setting names in their module descriptor, always starting with their feature
+prefix; an `MCONFIG_RUNTIME_…` name that neither core nor a module declares gets a WARNING. The Kubernetes modules
+declare none any more: the former `MCONFIG_RUNTIME_KUBERNETES_API_ENDPOINT`, `…_CONFIG_DIR`, `…_SECRETS_DIR`,
+`…_SA_TOKEN_PATH`, `…_SA_NAMESPACE_PATH` and `…_SA_CA_CERT_PATH` are removed with the settings behind them. Their
+values are keys of the bootstrap configuration `kubernetes` now (`apiEndpoint`, `configDirs`, `secretsDirs`,
+`serviceAccount/tokenPath`, `serviceAccount/namespacePath`, `serviceAccount/caCertPath`), which the module also reads
+from environment variables (`<APP>_KUBERNETES_APIENDPOINT`, with `mconfigsourceenvvar`); module README.

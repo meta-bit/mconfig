@@ -2,11 +2,14 @@ package org.metabit.platform.support.config.impl.source.kubernetes;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.metabit.platform.support.config.source.kubernetes.KubernetesFeatures;
 import org.junit.jupiter.api.Test;
-import org.metabit.platform.support.config.ConfigFactory;
-import org.metabit.platform.support.config.ConfigFactoryBuilder;
-import org.metabit.platform.support.config.impl.ConfigFactoryInstanceContext;
+import org.metabit.platform.support.config.interfaces.ConfigFactoryContext;
+import org.metabit.platform.support.config.interfaces.FactorySettings;
+import org.metabit.platform.support.config.spi.ConfigLoggers;
+import org.metabit.platform.support.config.spi.ConfigToolContexts;
 import java.io.IOException;
+import java.util.Map;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -38,7 +41,7 @@ public class TokenWatcherTest
         {
         if (storage != null)
             {
-            storage.exit();
+            storage.close();
             }
         Files.walk(tempDir)
                 .sorted((a, b) -> b.compareTo(a))
@@ -50,13 +53,8 @@ public class TokenWatcherTest
     @Test
     void testTokenReload() throws Exception
         {
-        ConfigFactory factory = ConfigFactoryBuilder.create("metabit", "testApp")
-                .setFeature(KubernetesFeatures.BYPASS_TEST, true)
-                .build();
-
-        Field factoryCtxField = factory.getClass().getDeclaredField("ctx");
-        factoryCtxField.setAccessible(true);
-        ConfigFactoryInstanceContext context = (ConfigFactoryInstanceContext) factoryCtxField.get(factory);
+        ConfigFactoryContext context = ConfigToolContexts.standalone(
+                FactorySettings.of(Map.of(KubernetesFeatures.BYPASS_TEST, true)), ConfigLoggers.none());
 
         storage.init(context);
 
@@ -119,13 +117,8 @@ public class TokenWatcherTest
             return;
         }
 
-        ConfigFactory factory = ConfigFactoryBuilder.create("metabit", "testApp")
-                .setFeature(KubernetesFeatures.BYPASS_TEST, true)
-                .build();
-
-        Field factoryCtxField = factory.getClass().getDeclaredField("ctx");
-        factoryCtxField.setAccessible(true);
-        ConfigFactoryInstanceContext context = (ConfigFactoryInstanceContext) factoryCtxField.get(factory);
+        ConfigFactoryContext context = ConfigToolContexts.standalone(
+                FactorySettings.of(Map.of(KubernetesFeatures.BYPASS_TEST, true)), ConfigLoggers.none());
 
         storage.init(context);
 

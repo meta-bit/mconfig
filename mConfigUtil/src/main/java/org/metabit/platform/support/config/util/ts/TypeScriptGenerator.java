@@ -15,11 +15,11 @@ public class TypeScriptGenerator
     /**
      * Generates a TypeScript interface definition from the given ConfigSchema.
      *
-     * @param scheme        The ConfigSchema to process.
+     * @param schema        The ConfigSchema to process.
      * @param interfaceName The name of the generated TypeScript interface.
      * @return A string containing the TypeScript interface definition.
      */
-    public String generateInterface(ConfigSchema scheme, String interfaceName)
+    public String generateInterface(ConfigSchema schema, String interfaceName)
         {
         StringBuilder sb = new StringBuilder();
         sb.append("/**\n");
@@ -29,9 +29,9 @@ public class TypeScriptGenerator
 
         // Use a TreeMap to keep entries sorted and facilitate hierarchy building
         Map<String, ConfigEntrySpecification> specs = new TreeMap<>();
-        for (String key : scheme.getEntryKeys())
+        for (String key : schema.getEntryKeys())
             {
-            specs.put(key, scheme.getSpecification(key));
+            specs.put(key, schema.getSpecification(key));
             }
 
         // Build a nested structure to represent the hierarchical keys

@@ -10,11 +10,17 @@ The `ConfigFactory` maintains an ordered **Search List** of locations. This orde
     Thus, entries earlier in the search list have higher priority for discovery and creation.
 2.  **Layered Overrides (Reading):** Configurations are composed of multiple layers.
     Layers from more specific [Scopes](20_scopes.md) (e.g., `RUNTIME`) always override more
-    generic scopes (e.g., `SYSTEM`).
+    generic scopes (e.g., `HOST`).
     Within the **same scope**, however, the search list determines priority:
     layers from locations appearing **later** in the search list are added later
     to the configuration stack and thus **override** layers from locations
     appearing earlier in the same scope.
+    Since 0.9.0 the order of storages within a scope comes from their **storage category** (in memory,
+    secret stores, deployment, local, shared, bundled), unless `STORAGE_TYPE_PRIORITIES` is set; see
+    [How it works](21_how_it_works.md#default-scope-and-source-hierarchy).
+    Example, `SESSION` in a Kubernetes pod (since 0.9.0): a mounted Secret volume (secret store) overrides an
+    environment variable (deployment), which overrides a mounted ConfigMap volume (deployment, by storage ID).
+    All three come from the pod spec, so local files in `USER` or `HOST` do not override them; `RUNTIME` does.
 
 ## 2.2.2 Potential (Candidate) Locations vs. Instantiated Layers
 

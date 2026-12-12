@@ -18,7 +18,6 @@ package org.metabit.platform.support.config.source.vault;
 import org.metabit.platform.support.config.ConfigFeature;
 import org.metabit.platform.support.config.ConfigFeatureBase;
 import org.metabit.platform.support.config.ConfigFeatureInterface;
-import org.metabit.platform.support.config.ConfigFeatureRegistry;
 
 /**
  * Configuration features for the Vault configuration source.
@@ -37,9 +36,7 @@ public final class VaultFeatures
      */
     public static final ConfigFeatureInterface BYPASS_TEST = new ConfigFeatureBase("VAULT_BYPASS_TEST", ConfigFeature.ValueType.BOOLEAN, false);
 
-    static
-    {
-        ConfigFeatureRegistry.register(BOOTSTRAP_CONFIG_NAME);
-        ConfigFeatureRegistry.register(BYPASS_TEST);
-    }
+    /** all features of this module; declared through {@link VaultModule}. */
+    static final java.util.List<ConfigFeatureInterface> ALL = java.util.List.of(BOOTSTRAP_CONFIG_NAME, BYPASS_TEST);
 }
+//___EOF___

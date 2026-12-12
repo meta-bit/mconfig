@@ -6,7 +6,7 @@
     <parent>
         <groupId>org.metabit.testing.platform.support.config.test</groupId>
         <artifactId>integrationtests</artifactId>
-        <version>0.8.17</version>
+        <version>0.9.0</version>
     </parent>
 
     <groupId>org.metabit.testing.platform.support.config.test.valkey</groupId>
@@ -26,7 +26,6 @@
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
-            <version>5.10.0</version>
             <scope>test</scope>
         </dependency>
 
@@ -48,7 +47,7 @@
         <dependency>
             <groupId>redis.clients</groupId>
             <artifactId>jedis</artifactId>
-            <version>4.4.3</version>
+            <version>8.1.0</version>
             <scope>test</scope>
         </dependency>
         <!-- above the org.json version Jedis 4.4.3 brings (CVE-2023-5072) -->

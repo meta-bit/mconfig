@@ -18,21 +18,21 @@ have; they were compiled by hand against 0.8.17.
 Related: [starters/README.md](starters/README.md) (complete projects) ·
 [AGENTS.md](../AGENTS.md) · [mConfigTools/README.md](../mConfigTools/README.md)
 
-| # | Template |
-|---|:--|
-| 1 | [Dependencies and single-JAR packaging](#1-dependencies) |
-| 2 | [Bootstrap](#2-bootstrap-the-canonical-five-lines) |
-| 3 | [Defaults: schema and resource file](#3-defaults-schema-and-resource-file) |
-| 4 | [Environment variables](#4-environment-variables-12-factor) |
-| 5 | [Containers and Kubernetes](#5-containers-and-kubernetes) |
-| 6 | [Hot reload](#6-hot-reload-without-a-restart) |
-| 7 | [Secrets](#7-secrets-without-log-leaks) |
-| 8 | [Writing configuration back](#8-writing-configuration-back) |
-| 9 | [Tests](#9-tests-isolation-that-leaves-production-code-untouched) |
-| 10 | [Diagnostics](#10-diagnostics-where-did-that-value-come-from) |
-| 11 | [Spring Boot wiring](#11-spring-boot-wiring) |
-| 12 | [JPMS](#12-jpms-module-infojava) |
-| 13 | [POJO mapping](#13-pojo-mapping-mconfigmapper) |
+| #  | Template                                                                         |
+|----|:---------------------------------------------------------------------------------|
+| 1  | [Dependencies and single-JAR packaging](#1-dependencies)                         |
+| 2  | [Bootstrap](#2-bootstrap-the-canonical-five-lines)                               |
+| 3  | [Defaults: schema and resource file](#3-defaults-schema-and-resource-file)       |
+| 4  | [Environment variables](#4-environment-variables-12-factor)                      |
+| 5  | [Containers and Kubernetes](#5-containers-and-kubernetes)                        |
+| 6  | [Hot reload](#6-hot-reload-without-a-restart)                                    |
+| 7  | [Secrets](#7-secrets-without-log-leaks)                                          |
+| 8  | [Writing configuration back](#8-writing-configuration-back)                      |
+| 9  | [Tests](#9-tests-isolation-that-leaves-production-code-untouched)                |
+| 10 | [Diagnostics](#10-diagnostics-where-did-that-value-come-from)                    |
+| 11 | [Spring Boot wiring](#11-spring-boot-wiring)                                     |
+| 12 | [JPMS](#12-jpms-module-infojava)                                                 |
+| 13 | [POJO mapping](#13-pojo-mapping-mconfigmapper)                                   |
 | 14 | [Adapters for legacy code](#14-adapters-for-legacy-and-layered-code-mconfigutil) |
 
 ---
@@ -54,7 +54,7 @@ Pick exactly one bundle:
 
 ```xml
 <properties>
-    <mconfig.version>0.8.17</mconfig.version>
+    <mconfig.version>0.9.0</mconfig.version>
 </properties>
 
 <dependencies>
@@ -70,7 +70,7 @@ Pick exactly one bundle:
 ### Gradle (Kotlin DSL)
 
 ```kotlin
-val mconfigVersion = "0.8.17"
+val mconfigVersion = "0.9.0"
 
 dependencies {
     implementation("org.metabit.platform.support.config:mconfigstandard:$mconfigVersion")
@@ -209,7 +209,7 @@ The fields and their rules are explained in the
 ```
 
 Lock the application to its bundled contract (ignore filesystem schema overrides). `ALLOW_LOCAL_SCHEMA_OVERRIDE`
-is deprecated since 0.8.17 and replaced in 0.9.0 by an allowlist of schema sources; it keeps working until then:
+is deprecated since 0.8.17 and replaced in 0.9.6 by an allowlist of schema sources; it keeps working until 0.9.10:
 
 <!-- snippet: BootstrapSnippets.java#schema-lock -->
 ```java
@@ -217,6 +217,20 @@ ConfigFactory factory = ConfigFactoryBuilder.create("ACME", "demoApp")
         .setFeature(ConfigFeature.ALLOW_LOCAL_SCHEMA_OVERRIDE, false)
         .setFeature(ConfigFeature.SCHEMA_STRICT_MODE, true)   // reject keys absent from the schema
         .build();
+```
+
+Refuse to start on invalid values (since 0.9.0). A value the schema rejects is always reported (WARNING and a
+`VALUE_REJECTED` event); by default the next layer or the `DEFAULT` takes its place. Check everything once at
+start-up, and put `"ON_INVALID": "FAIL"` on entries that must never fall back:
+
+<!-- snippet: BootstrapSnippets.java#validate-at-startup -->
+```java
+List<ConfigEvent> rejected = factory.validateAll();   // every configuration with a schema
+if (!rejected.isEmpty())
+    {
+    rejected.forEach(ev -> System.err.println(ev.getMessage()));   // secrets show as [REDACTED]
+    throw new IllegalStateException(rejected.size()+" invalid configuration value(s); not starting");
+    }
 ```
 
 Passing a schema explicitly (mainly for tests and generated schemas):
@@ -266,8 +280,10 @@ Configuration net = factory.getConfig("network");
 net.getString("server/host");   // "0.0.0.0" - from SESSION, overriding the file
 ```
 
-Environment variables are **read-only**. `put(..., ConfigScope.SESSION)` against this source
-is refused by design; `put()` reports that as the unchecked `ConfigException`.
+Environment variables are **read-only**; mConfig never writes them. `put(..., ConfigScope.SESSION)` updates a
+key in place where a writable SESSION file already holds it (an env var for that key still wins); any other
+key goes to the in-memory SESSION layer, which ranks above env vars. For a runtime override from code that
+stays in memory and always wins, use `ConfigScope.RUNTIME`. Env vars are read in test mode too.
 
 To also allow env-var control of the *library itself* (`MCONFIG_RUNTIME_DEBUG_LEVEL`,
 `MCONFIG_RUNTIME_TEST_MODE`, …), off by default since it widens the attack surface:
@@ -300,10 +316,12 @@ ConfigFactory factory = ConfigFactoryBuilder.create("ACME", "demoApp")
 
 ### 5.2 Kubernetes ConfigMap + Secret
 
-Add `mconfigsourcekubernetes`. It auto-discovers `/etc/config` and `/etc/secrets`,
-authenticates in-cluster with the ServiceAccount token, reloads on rotation, and
-disables its API client automatically under `TEST_MODE`. Changes to a mounted ConfigMap are
-picked up like any other change; see [Hot reload](#6-hot-reload-without-a-restart).
+Add `mconfigsourcekubernetes`. It reads ConfigMap volumes in `/etc/config` as configuration
+files and Secret volumes as `/etc/secrets/<config>/<key>`, one file per key, every entry secret
+(since 0.9.0; both at `SESSION` scope). It authenticates in-cluster with the ServiceAccount token
+and disables its API client automatically under `TEST_MODE`. Changes to a mounted ConfigMap are
+picked up like any other change; see [Hot reload](#6-hot-reload-without-a-restart). Mount each Secret
+at its configuration's directory; change detection for mounted Secrets follows in 0.9.1.
 
 The manifest is also available as a file: [`kubernetes/configmap-secret.yaml`](kubernetes/configmap-secret.yaml).
 
@@ -343,7 +361,7 @@ spec:
               mountPath: /etc/config
               readOnly: true
             - name: app-secrets
-              mountPath: /etc/secrets
+              mountPath: /etc/secrets/network   # one directory per configuration
               readOnly: true
       volumes:
         - name: app-config
@@ -357,16 +375,14 @@ spec:
 Not compiled by the check (needs `mconfigsourcekubernetes`):
 
 ```java
-import org.metabit.platform.support.config.impl.source.kubernetes.KubernetesFeatures;
-
-ConfigFactory factory = ConfigFactoryBuilder.create("ACME", "demoApp")
-        // only needed to point at non-standard mount points:
-        .setFeature(KubernetesFeatures.CONFIG_DIR_PATHS,  "/etc/config")
-        .setFeature(KubernetesFeatures.SECRETS_DIR_PATHS, "/etc/secrets")
-        .build();
+// mount points other than /etc/config and /etc/secrets: in the bootstrap configuration "kubernetes",
+// e.g. src/main/resources/.config/ACME/demoApp/kubernetes.properties: configDirs=/opt/cfg, secretsDirs=/opt/sec
+ConfigFactory factory = ConfigFactoryBuilder.create("ACME", "demoApp").build();
 
 Configuration net = factory.getConfig("network");
 int port = net.getInteger("server.port");            // flat .properties key → literal dots
+SecretValue dbPassword = net.getSecret("db.password"); // file /etc/secrets/network/db.password
+try { useCredential(dbPassword.getChars()); } finally { dbPassword.erase(); }
 ```
 
 ---
@@ -494,6 +510,14 @@ Let the schema decide where a key belongs (`WRITE_SCOPE` in the schema entry):
 cfg.put("server/password", secretText);             // no scope argument
 ```
 
+Ask where a write would go, without writing (since 0.9.0). The answer is the layer that holds the key, the first
+writable layer of that scope, or the search location (e.g. a directory) where a new file would be created:
+
+<!-- snippet: RuntimeSnippets.java#write-target -->
+```java
+ConfigLocation target = cfg.findWriteTarget("server/port", ConfigScope.USER);   // dry run; null: not writable
+```
+
 Creating files and directories that do not exist yet:
 
 <!-- snippet: RuntimeSnippets.java#write-create -->
@@ -516,7 +540,9 @@ Path dir = ConfigUtil.whereToPutMyFiles(factory, ConfigScope.USER, true);   // t
 
 ## 9. Tests: isolation that leaves production code untouched
 
-`setTestMode()` and `setTestConfigPaths()` return `void`; do **not** chain them.
+Since 0.9.0 `setTestMode()`, `setTestConfigPaths()` and `setTestEnvironment()` return the builder, so they chain
+like `setFeature()`. Environment variables for a test go in with `setTestEnvironment(Map)`: in test mode they
+are read on top of the real environment (needs `mconfigsourceenvvar`).
 
 Source: [`snippets/NetworkConfigTest.java`](snippets/NetworkConfigTest.java)
 
@@ -592,8 +618,7 @@ Source: [`snippets/DiagnosticsSnippets.java`](snippets/DiagnosticsSnippets.java)
 // 1. every location searched, in resolution order
 for (ConfigLocation loc : factory.getSearchList())
     {
-    System.out.printf("%-12s %-10s %s%n",
-            loc.getScope(), loc.getStorage().getStorageID(), loc.toLocationString());
+    System.out.printf("%-12s %s%n", loc.getScope(), loc.toLocationString());
     }
 
 // 2. every configuration actually discovered
@@ -623,7 +648,16 @@ if (entry != null)
     {
     System.out.printf("server/port: scope=%s, location=%s%n", entry.getScope(), entry.getLocation());
     }
+
+// 7. every entry for that key, highest priority first: what overrides what, rejected values included
+for (ConfigEntry candidate : cfg.getEntryTrace("server/port"))
+    {
+    System.out.printf("%-12s %s  %s%n", candidate.getScope(), candidate.getURI(), candidate.getValidationResult());
+    }
 ```
+
+Entry URIs of JSON, YAML and TOML files point at the entry with a JSON Pointer (`…/network.json#/server/port`,
+since 0.9.0).
 
 Raise the event detail level while debugging:
 

@@ -3,6 +3,7 @@ package org.metabit.platform.support.config.schema;
 import org.metabit.platform.support.config.ConfigEntry;
 import org.metabit.platform.support.config.ConfigEntryType;
 import org.metabit.platform.support.config.ConfigScope;
+import org.metabit.platform.support.config.interfaces.ConfigFactoryContext;
 
 import java.util.EnumSet;
 import java.util.Map;
@@ -19,8 +20,11 @@ public interface ConfigSchemaFactory
      */
     static ConfigSchemaFactory create()
         {
-        java.util.ServiceLoader<ConfigSchemaFactory> loader = java.util.ServiceLoader.load(ConfigSchemaFactory.class);
-        return loader.findFirst().orElseThrow(() -> new UnsupportedOperationException("ConfigSchemaFactory implementation not found. Please include mConfigSchema module."));
+        java.util.List<ConfigSchemaFactory> factories = org.metabit.platform.support.config.impl.ModuleContributions.createAll(
+                org.metabit.platform.support.config.interfaces.ConfigModuleDescriptor.ContributionKind.SCHEMA_FACTORY, ConfigSchemaFactory.class, null);
+        if (factories.isEmpty())
+            { throw new UnsupportedOperationException("ConfigSchemaFactory implementation not found. Please include mConfigSchema module."); }
+        return factories.get(0);
         }
 
     /**
@@ -32,7 +36,7 @@ public interface ConfigSchemaFactory
     /**
      * Create schemas from JSON.
      */
-    default Map<String, ConfigSchema> createSchemasFromJSON(String json, org.metabit.platform.support.config.impl.ConfigFactoryInstanceContext ctx) throws org.metabit.platform.support.config.ConfigCheckedException
+    default Map<String, ConfigSchema> createSchemasFromJSON(String json, ConfigFactoryContext ctx) throws org.metabit.platform.support.config.ConfigCheckedException
         { throw new UnsupportedOperationException(); }
 
     /**

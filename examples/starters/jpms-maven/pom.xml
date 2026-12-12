@@ -13,16 +13,17 @@
         <maven.compiler.source>17</maven.compiler.source>
         <maven.compiler.target>17</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <mconfig.version>0.8.17</mconfig.version>
-        <logback.version>1.4.14</logback.version>
-        <exec.maven.plugin.version>3.1.0</exec.maven.plugin.version>
+        <mconfig.version>0.9.0</mconfig.version>
+        <logback.version>1.6.8</logback.version>
+        <exec.maven.plugin.version>3.8.0</exec.maven.plugin.version>
     </properties>
 
     <dependencies>
         <dependency>
             <groupId>org.metabit.platform.support.config</groupId>
-            <artifactId>mconfigbasicbinary</artifactId>
+            <artifactId>mconfigbasic</artifactId>
             <version>${mconfig.version}</version>
+            <type>pom</type>
         </dependency>
         <dependency>
             <groupId>org.metabit.platform.support.config</groupId>
@@ -41,13 +42,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
-                <version>3.11.0</version>
-                <configuration>
-                    <compilerArgs>
-                        <arg>--add-modules</arg>
-                        <arg>ALL-MODULE-PATH</arg>
-                    </compilerArgs>
-                </configuration>
+                <version>3.16.0</version>
             </plugin>
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>

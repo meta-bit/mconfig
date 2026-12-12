@@ -15,10 +15,9 @@ package org.metabit.platform.support.config.mockups;
 import org.metabit.platform.support.config.*;
 import org.metabit.platform.support.config.impl.ConfigFactoryInstanceContext;
 import org.metabit.platform.support.config.impl.ConfigFactorySettings;
-import org.metabit.platform.support.config.impl.ConfigLocationImpl;
 import org.metabit.platform.support.config.impl.DefaultConfigFactory;
-import org.metabit.platform.support.config.source.core.InMemoryLayer;
-import org.metabit.platform.support.config.source.core.InMemoryLayerSource;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
+import org.metabit.platform.support.config.source.core.InMemoryLayerStorage;
 
 /**
  * a mockup of a mConfig ConfigFactory for testing purposes.
@@ -26,7 +25,7 @@ import org.metabit.platform.support.config.source.core.InMemoryLayerSource;
  * <p>
  * Adding file test storages for testing purposes is possible, but not implemented here.
  */
-public class MockConfigFactory extends DefaultConfigFactory implements ConfigFactory
+public class MockConfigFactory extends DefaultConfigFactory
 {
     public MockConfigFactory()
         {
@@ -56,9 +55,11 @@ public class MockConfigFactory extends DefaultConfigFactory implements ConfigFac
         {
         assert (ctx.getSearchList().getEntries().isEmpty()); // we assumed the search list is empty to start with.
         // create an in-memory-storage instance
-        InMemoryLayerSource testStorageInRAM = new InMemoryLayerSource();
-        /// the init call here performs important internal initialization; but it also adds our InMemoryLayerSource to the search list.
+        InMemoryLayerStorage testStorageInRAM = new InMemoryLayerStorage();
         testStorageInRAM.init(ctx); // important to call init() first!
+        // what the factory does with a default instance's locations
+        for (ConfigStorageLocation location : testStorageInRAM.getDefaultLocations())
+            { ctx.getSearchList().insertAtScopeEnd(location, location.getScope()); }
         assert (!ctx.getSearchList().getEntries().isEmpty());
         }
 

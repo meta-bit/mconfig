@@ -3,7 +3,7 @@ package org.metabit.platform.support.config.impl.source.filesystem;
 import org.metabit.platform.support.config.ConfigException;
 import org.metabit.platform.support.config.ConfigFeature;
 import org.metabit.platform.support.config.ConfigLocation;
-import org.metabit.platform.support.config.impl.ConfigFactoryInstanceContext;
+import org.metabit.platform.support.config.interfaces.ConfigFactoryContext;
 import org.metabit.platform.support.config.interfaces.ConfigLoggingInterface;
 
 import java.io.IOException;
@@ -30,10 +30,10 @@ public class FileChangeWatcher extends TimerTask
     private final Map<Path, Boolean>     fileChangedFlags;
     private final Timer                  timer;
     private final PathPathMultimap       cantWatchThis;
-    private final ConfigFactoryInstanceContext ctx;
+    private final ConfigFactoryContext   ctx;
     private final Map<Path, ConfigLocation> pathToLocationMap;
 
-    public FileChangeWatcher(ConfigFactoryInstanceContext ctx)
+    public FileChangeWatcher(ConfigFactoryContext ctx)
             throws IOException
         {
         this.ctx = ctx;
@@ -364,18 +364,18 @@ public class FileChangeWatcher extends TimerTask
                         {
                         addDirectory(dirPath); // Now exists, add normal directory watch
                         // notify about the newly available directory
-                        if (location != null && ctx.getSourceChangeNotifier() != null)
+                        if (location != null)
                             {
-                            ctx.getSourceChangeNotifier().sendNotificationsAboutChangeInConfigLocation(location);
+                            ctx.notifyLocationChanged(location);
                             }
                         }
                     else
                         {
                         addFile(target, location);
                         // also notify if the file already exists (unlikely but possible if created just before we got here)
-                        if (target.toFile().exists() && location != null && ctx.getSourceChangeNotifier() != null)
+                        if (target.toFile().exists() && location != null)
                             {
-                            ctx.getSourceChangeNotifier().sendNotificationsAboutChangeInConfigLocation(location);
+                            ctx.notifyLocationChanged(location);
                             }
                         }
                     }
@@ -394,9 +394,9 @@ public class FileChangeWatcher extends TimerTask
                 fileChangedFlags.put(file, Boolean.TRUE);
                 // notify the subscriber model
                 ConfigLocation location = pathToLocationMap.get(file);
-                if (location != null && ctx.getSourceChangeNotifier() != null)
+                if (location != null)
                     {
-                    ctx.getSourceChangeNotifier().sendNotificationsAboutChangeInConfigLocation(location);
+                    ctx.notifyLocationChanged(location);
                     }
                 }
             // 2. check if the parent directory is watched
@@ -404,10 +404,10 @@ public class FileChangeWatcher extends TimerTask
             if (parent != null)
                 {
                 ConfigLocation location = pathToLocationMap.get(parent);
-                if (location != null && ctx.getSourceChangeNotifier() != null)
+                if (location != null)
                     {
                     // notification for the location associated with the directory
-                    ctx.getSourceChangeNotifier().sendNotificationsAboutChangeInConfigLocation(location);
+                    ctx.notifyLocationChanged(location);
                     }
                 }
             }
