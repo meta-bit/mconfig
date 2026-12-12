@@ -55,6 +55,8 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="15_test_mode.html">1.5 Test Mode</a>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="16_configuring_mconfig.html">1.6 Configuring mConfig and its Modules</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">Part 2 Core Concepts</span></p>
               <ul>
@@ -136,7 +138,7 @@
     </li>
     <li class="toctree-l3"><a class="reference internal" href="#configsearchlist">ConfigSearchList</a>
     </li>
-    <li class="toctree-l3"><a class="reference internal" href="#configlocation-configsource">ConfigLocation &amp; ConfigSource</a>
+    <li class="toctree-l3"><a class="reference internal" href="#configlocation-configstoragelocation">ConfigLocation &amp; ConfigStorageLocation</a>
     </li>
     <li class="toctree-l3"><a class="reference internal" href="#configstorage">ConfigStorage</a>
     </li>
@@ -238,6 +240,8 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="snippets.html">4.7 Snippets Reference</a>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="48_migrating_to_0_9.html">4.8 Migrating to 0.9</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">Examples</span></p>
               <ul>
@@ -315,7 +319,7 @@ remain agnostic of specific packaging formats (like JARs) or environment-specifi
 - <strong>Embedded and Filesystem-less Systems</strong>: mConfigCore is designed to be fully functional on embedded systems where a traditional filesystem might be absent. 
   - <strong>No Filesystem Assumption</strong>: Core logic MUST NOT assume the presence of a filesystem or writeable persistent storage. 
   - <strong>Modular IO</strong>: All filesystem-specific operations (like reading/writing configuration files or exporting schemas to local storage) are isolated in separate modules (like <code>mConfigSourceFilesystem</code>).
-  - <strong>Plugin-based Initialization</strong>: Administrative tasks requiring filesystem access (e.g., auto-exporting schemas) use the <code>ConfigFactoryComponent</code> SPI, ensuring they only run if the relevant modules are present.
+  - <strong>Plugin-based Initialization</strong>: Administrative tasks requiring filesystem access (e.g., auto-exporting schemas) use the <code>ConfigFactoryHook</code> SPI, ensuring they only run if the relevant modules are present.
 - <strong>Module Isolation</strong>: Platform-specific logic (e.g., scanning Java classpath for resources) must be isolated in dedicated modules (like <code>mConfigSourceJAR</code>).
 - <strong>Standardized Interfaces</strong>: Use generic interfaces for discovery and storage
 to ensure that the core behavior can be mirrored in other language environments
@@ -388,20 +392,18 @@ without significant architectural changes.</p>
 </table>
 <p><strong>Tie-breaking within the same scope:</strong> Later-added layers take precedence over earlier-added ones.</p>
 <h3 id="4421-storage-type-priority">4.4.2.1 Storage Type Priority<a class="headerlink" href="#4421-storage-type-priority" title="Permanent link">&para;</a></h3>
-<p>Resolution priority between different storage types (within the same scope) is deterministic.</p>
-<p><strong>Default Order (Highest to Lowest):</strong>
-1. <code>RAM</code> (In-memory overrides)
-2. <code>secrets</code> (Encrypted/sensitive data)
-3. <code>vault</code> (HashiCorp Vault)
-4. <code>aws-secrets</code> (AWS Secrets Manager)
-5. <code>envvar</code> (Environment variables)
-6. <code>files</code> (Local filesystem)
-7. <code>registry</code> (Windows Registry - JNR-FFI)
-8. <code>registryjni</code> (Windows Registry - JNI)
-9. <code>zookeeper</code> (ZooKeeper - Experimental, Self-configuring)
-10. <code>JAR</code> (Classpath resources/defaults)</p>
-<p>An entry also covers the IDs it prefixes up to a <code>-</code> or <code>.</code> (<code>RAM</code> covers <code>RAM-SESSION</code>).</p>
-<p>This order can be customized via <code>STORAGE_TYPE_PRIORITIES</code> (List of IDs) and <code>STORAGE_TYPE_ALLOW_ALL_STORAGES</code> (Boolean).</p>
+<p>Within one scope, storages are ranked by their <strong>storage category</strong> (since 0.9.0), which each storage declares in
+its module descriptor:
+<code>IN_MEMORY</code> &gt; <code>SECRET_STORE_LOCAL</code> &gt; <code>SECRET_STORE_SHARED</code> &gt; <code>DEPLOYMENT</code> &gt; <code>LOCAL</code> &gt; <code>SHARED</code> &gt; <code>BUNDLED</code>.
+Ties within a category go by storage ID (<code>String.compareTo</code>, the first ranks higher); instances of one storage keep
+their configured order; among locations of equal rank, the one added later wins.</p>
+<p>Core keeps the order of the categories in its own table (<code>StorageOrder</code>), never from <code>Enum.ordinal()</code>, so
+categories can be added or split without recompiling modules.</p>
+<p><code>STORAGE_TYPE_PRIORITIES</code> (list of IDs; an entry also covers the IDs it prefixes up to a <code>-</code> or <code>.</code>), if set, ranks
+before the categories; storages it does not name follow in category order. <code>STORAGE_TYPE_ALLOW_ALL_STORAGES=false</code>
+restricts the factory to the storages that list covers.</p>
+<p>Table, reasons (secret stores above deployment) and the changes from 0.8:
+<a href="21_how_it_works.html#default-scope-and-source-hierarchy">How it works, default scope and source hierarchy</a>.</p>
 <h2 id="4422-self-configuration">4.4.2.2 Self-Configuration<a class="headerlink" href="#4422-self-configuration" title="Permanent link">&para;</a></h2>
 <p>mConfig supports "self-configuration" to allow the library to configure 
 its own behavior using the same discovery mechanisms it provides to applications.</p>
@@ -413,7 +415,7 @@ for the company and application the factory is built for.</p>
 <li><strong>Per component</strong>: an application often contains several components that use mConfig, each with its own
 factory. The file is bound to company and application, so each component configures only itself and does not
 change the behaviour of the others.</li>
-<li><strong>Precedence</strong>: code (<code>setFeature()</code>) &gt; runtime settings (if delegated) &gt; component file &gt; deprecated global file.
+<li><strong>Precedence</strong>: code (<code>setFeature()</code>) &gt; runtime settings (if delegated) &gt; component file.
 A file only fills in features that are not set yet.</li>
 <li><strong>Setting levels</strong>: features marked <code>CODE_ONLY</code> (e.g. <code>ALLOW_MCONFIG_RUNTIME_SETTINGS</code>,
 <code>ALLOW_APPLICATION_POLICY_LOCATIONS</code>) are refused; <code>COMPONENT</code> features (<code>TEST_MODE</code>, <code>TESTMODE_DIRECTORIES</code>,
@@ -423,29 +425,31 @@ A file only fills in features that are not set yet.</li>
 <li><strong>Format</strong>: Standard Java <code>.properties</code> format only.
 Keys (ignoring case) are matched against registered feature names.</li>
 <li><strong>Disabling</strong>: enabled by default; disable with <code>ConfigFeature.ENABLE_SELF_CONFIGURATION = false</code> in code.</li>
-<li><strong>Deprecated global file</strong>: <code>.config/metabit/mConfig/mconfig.properties</code> applies to every factory in the process
-and cannot be attributed to a component. Still read in 0.8.x with a WARNING, ordinary (<code>ANY</code>) features only;
-removed before 0.9.0.</li>
+<li><strong>Former global file</strong>: <code>.config/metabit/mConfig/mconfig.properties</code> applied to every factory in the process
+and could not be attributed to a component. Not read since 0.9.0; a copy on the classpath gets a WARNING.</li>
 </ul>
 <p>See <a href="25_config_features.html#self-configuration-per-component">Config Features</a>.</p>
 <h3 id="44222-networked-source-self-configuration">4.4.2.2.2 Networked Source Self-Configuration<a class="headerlink" href="#44222-networked-source-self-configuration" title="Permanent link">&para;</a></h3>
 <p>Networked sources (like ZooKeeper) can also retrieve their own connection settings (connect string, root path, etc.) from previously loaded layers (e.g., JAR defaults or local filesystem overrides).</p>
 <p><strong>Resolution Order during Startup:</strong>
 1.  <strong>Library Self-Configuration</strong>: runtime settings, then the component's <code>mconfig.properties</code> (see 4.4.2.2.1) populate <code>ConfigFactorySettings</code>; then the test-mode gates are evaluated.
-2.  <strong>Core Discovery</strong>: Modules (Storages, Formats) and <code>ConfigFactoryComponent</code>s are identified.
-3.  <strong>Local Source Initialization</strong>: <code>JARConfigSource</code> and <code>FileConfigStorage</code> are initialized based on <code>STORAGE_TYPE_PRIORITIES</code>.
+2. <strong>Core Discovery</strong>: Modules (Storages, Formats) and <code>ConfigFactoryHook</code>s are identified.
+3.  <strong>Local Source Initialization</strong>: the instances of the local storages (<code>JARConfigSource</code>, <code>FileConfigStorage</code>, …)
+    are initialized in storage order (category rank, <code>STORAGE_TYPE_PRIORITIES</code>, storage ID) and return their default
+    locations.
 4.  <strong>Networked Source Initialization</strong>:
-    - <code>ZooKeeperConfigStorage.init()</code> is called.
-    - It requests its own configuration (default name: <code>"zookeeper"</code>) from the factory via <code>ctx.getFactory().getConfig("zookeeper")</code>.
-    - If settings are found in JAR defaults or local files, it connects and registers its locations (e.g., <code>CLUSTER</code>, <code>ORGANIZATION</code>).
+    - In <code>postInit(BootstrapConfigContext)</code>, the ZooKeeper instance reads its own configuration (default name:
+      <code>"zookeeper"</code>) through <code>getRestrictedConfig("zookeeper", PRODUCT, HOST, USER, APPLICATION)</code>, so not from the
+      scopes it serves itself.
+    - If settings are found in JAR defaults or local files, it connects; the factory then takes its locations
+      (e.g. <code>CLUSTER</code>, <code>ORGANIZATION</code>) from <code>getPostInitLocations()</code>.
     - If settings are missing, it remains inactive (zero-config support).
 5.  <strong>2-Phase Post-Initialization</strong>: 
-    - <code>postInit(ConfigFactory)</code> is called for all <code>ConfigStorageInterface</code>, <code>ConfigSecretsProviderInterface</code>, <code>ConfigFactoryComponent</code>, and <code>ConfigLoggingInterface</code> instances.
+    - <code>postInit</code> is called for all <code>ConfigStorageInstance</code> (with a <code>BootstrapConfigContext</code>), <code>ConfigFactoryHook</code> and <code>ConfigLoggingInterface</code> objects (with the <code>ConfigFactory</code>), once each. Secrets providers take part as storages, through the secrets adapter of <code>mConfigSecrets</code>.
     - <strong>Execution Order</strong>:
-        1.  <strong><code>ConfigStorageInterface</code></strong>: Storages get the first chance to configure themselves.
-        2.  <strong><code>ConfigSecretsProviderInterface</code></strong>: Secrets providers configure themselves using the now-ready storages.
-        3.  <strong><code>ConfigFactoryComponent</code></strong>: General administrative components (e.g., <code>SecretsFactoryComponent</code>) run next.
-        4.  <strong><code>ConfigLoggingInterface</code></strong>: The final step, allowing the logger to refine its configuration using all other components.
+        1.  <strong><code>ConfigStorageInstance</code></strong>: Storage instances get the first chance to configure themselves, in storage order (category rank, <code>STORAGE_TYPE_PRIORITIES</code>, storage ID).
+        2. <strong><code>ConfigFactoryHook</code></strong>: General administrative components (e.g., the schema exporter) run next.
+        3.  <strong><code>ConfigLoggingInterface</code></strong>: The final step, allowing the logger to refine its configuration using all other components.
     - This allows modules to perform complex self-configuration (e.g., obtaining credentials from an already initialized secret provider) or administrative tasks (e.g., auto-exporting schemas, refining remote logging endpoints) using the fully functional <code>ConfigFactory</code>.
 6.  <strong>Finalization</strong>: The factory is ready, including any successfully activated networked layers.</p>
 <p>See <a href="examples/zookeeper.html">ZooKeeper Example</a> for detailed configuration snippets.</p>
@@ -453,11 +457,15 @@ removed before 0.9.0.</li>
 <h3 id="configfactory">ConfigFactory<a class="headerlink" href="#configfactory" title="Permanent link">&para;</a></h3>
 <p>The main entry point. It manages the <code>ConfigSearchList</code> and instantiates <code>Configuration</code> objects.</p>
 <h3 id="configsearchlist">ConfigSearchList<a class="headerlink" href="#configsearchlist" title="Permanent link">&para;</a></h3>
-<p>A prioritized list of <code>ConfigLocation</code> entries defining where the library should look for configurations.</p>
-<h3 id="configlocation-configsource">ConfigLocation &amp; ConfigSource<a class="headerlink" href="#configlocation-configsource" title="Permanent link">&para;</a></h3>
+<p>A prioritized list of search locations defining where the library should look for configurations.</p>
+<h3 id="configlocation-configstoragelocation">ConfigLocation &amp; ConfigStorageLocation<a class="headerlink" href="#configlocation-configstoragelocation" title="Permanent link">&para;</a></h3>
 <ul>
-<li><strong>ConfigLocation</strong>: Defines <em>where</em> a configuration might be found (Storage + Handle + Scope).</li>
-<li><strong>ConfigSource</strong>: An instantiated <code>ConfigLocation</code> that is associated with a specific <code>ConfigLayer</code>. It confirms the configuration exists and is readable.</li>
+<li><strong>ConfigLocation</strong>: the public, read-only view of <em>where</em> configuration comes from: scope, location string, URI.
+  Handed to update listeners and returned by <code>getSearchList()</code>, <code>getSourceLocations()</code> and <code>ConfigEntry.getLocation()</code>.</li>
+<li><strong>ConfigStorageLocation</strong> (SPI, since 0.9.0; replaces <code>ConfigSource</code>): adds the storage, its opaque handle and the
+  format, for storages and formats. One type covers two levels, linked by <code>getParent()</code>: a <em>search location</em> in the
+  search list, and a <em>layer location</em> for the place one layer was read from. A <code>ConfigLayer</code> holds its location;
+  an entry's metadata holds its layer.</li>
 </ul>
 <h3 id="configstorage">ConfigStorage<a class="headerlink" href="#configstorage" title="Permanent link">&para;</a></h3>
 <p>Provides low-level access to data (e.g., <code>FileConfigStorage</code>, <code>WindowsRegistryConfigSource</code>, <code>EnvVarConfigStorage</code>).</p>
@@ -512,7 +520,6 @@ Disabling self-configuration ensures that the <code>ConfigFactory</code> starts 
 <p>Independently of this switch:
 - a component file applies only to its own company and application, and code always wins over it;
 - no file can set <code>CODE_ONLY</code> features (e.g. <code>ALLOW_MCONFIG_RUNTIME_SETTINGS</code>, <code>ALLOW_APPLICATION_POLICY_LOCATIONS</code>);
-- the deprecated global file cannot set <code>COMPONENT</code> features (<code>TEST_MODE</code>, <code>TESTMODE_DIRECTORIES</code>, <code>PERMIT_TEST_MODE</code>);
 - refused entries are ignored with a WARNING; file-set test mode is logged as a WARNING with the file's location.</p>
 <p>See <a href="25_config_features.html#who-may-set-a-feature">Who may set a feature</a>.</p>
 <h2 id="445-reading-and-writing">4.4.5 Reading and Writing<a class="headerlink" href="#445-reading-and-writing" title="Permanent link">&para;</a></h2>
@@ -543,7 +550,7 @@ Disabling self-configuration ensures that the <code>ConfigFactory</code> starts 
 - <strong>Intelligent Type Selection</strong>: When creating a secret entry, the factory chooses a <code>SecretType</code> (e.g., <code>PLAIN_TEXT</code> vs <code>SYMMETRIC_KEY</code>) based on the requested <code>ConfigEntryType</code>.</p>
 <h3 id="4463-external-secrets-providers">4.4.6.3 External Secrets Providers<a class="headerlink" href="#4463-external-secrets-providers" title="Permanent link">&para;</a></h3>
 <p>External authentication (e.g., towards networked sources like HashiCorp Vault) 
-can be integrated via specialized modules implementing <code>ConfigSecretsProviderInterface</code>.
+can be integrated via specialized modules implementing <code>ConfigSecretsProvider</code> and <code>ConfigSecretsInstance</code>, contributed through the module descriptor (needs <code>mconfigsecrets</code>; mConfig ships no provider).
 - Secret providers are initialized during the configuration loading phase.
 - They can receive a <code>ConfigurationPhaseWrapper</code> to access 
 partially loaded configurations for their own initialization
@@ -575,6 +582,13 @@ partially loaded configurations for their own initialization
 <li>Strict since 0.9.0: a line that is not blank, a comment (<code>;</code>, <code>#</code>), a <code>[section]</code> header or <code>key=value</code> makes the
   whole file invalid (unclosed section header, line without <code>=</code>, empty key). The storage logs a WARNING with the
   line number and continues without that file; the line's content is never logged.</li>
+<li>Values in double quotes, git-config style (since 0.9.0): <code>key = "line one\nline two"</code>. Inside quotes <code>\n</code>, <code>\r</code>,
+  <code>\t</code>, <code>\"</code> and <code>\\</code> are escapes, other backslashes stay as written; <code>;</code> and <code>#</code> are text; spaces are kept, not
+  trimmed. After the closing quote only an inline comment may follow; a missing closing quote or other text after it
+  makes the file invalid. Unquoted values are read as before (an inline comment starts at <code>;</code> or <code>#</code> after a space;
+  quotes and backslashes are plain text). mConfig writes a value in quotes only where the plain form would not read
+  back equal: line breaks and other control characters, leading or trailing spaces, a leading <code>"</code>, <code>;</code> or <code>#</code>, a <code>;</code> or
+  <code>#</code> after a space.</li>
 </ul>
 <h3 id="4477-writing-priorities">4.4.7.7 Writing Priorities<a class="headerlink" href="#4477-writing-priorities" title="Permanent link">&para;</a></h3>
 <p>When writing to a configuration (e.g., via <code>put</code>), mConfig applies the following priorities within the requested scope(s):</p>
@@ -642,23 +656,23 @@ erDiagram
     Configuration ||--|| BasicConfiguration : "facade for"
     BasicConfiguration ||--|| LayeredConfiguration : "implemented by"
     LayeredConfiguration ||--o| CacheLayer : "at top"
-    LayeredConfiguration ||--o{ ConfigSource : "stacked in the middle"
+    LayeredConfiguration ||--o{ ConfigLayer : "stacked in the middle"
     LayeredConfiguration ||--|| DefaultLayer : "at bottom"
     LayeredConfiguration ||--o| ConfigSchema : "bound to"
     ConfigSchema ||--|| DefaultLayer : "populates"
     ConfigSchema ||--o{ ConfigEntrySpecification : "contains"
     ConfigEntry }|--o| ConfigEntrySpecification : "validated by"
-    ConfigSource }|--|| ConfigScope : "belongs to"
-    ConfigSource ||--|| ConfigLocation : "where to look"
-    ConfigSource }o--|| ConfigStorage : "how to access"
-    ConfigSource }o--|{ ConfigFormat : "maps paths to entries"</div>
+    ConfigLayer }|--|| ConfigScope : "belongs to"
+    ConfigLayer ||--|| ConfigStorageLocation : "read from"
+    ConfigStorageLocation }o--|| ConfigStorage : "how to access"
+    ConfigLayer }o--o| ConfigFormat : "maps paths to entries"</div>
 <h2 id="4411-extending-mconfig">4.4.11 Extending mConfig<a class="headerlink" href="#4411-extending-mconfig" title="Permanent link">&para;</a></h2>
 <h3 id="44111-adding-new-storages">4.4.11.1 Adding New Storages<a class="headerlink" href="#44111-adding-new-storages" title="Permanent link">&para;</a></h3>
 <p>This is intended for library maintainers extending mConfig with new backends (e.g., databases, cloud stores).</p>
 <p>When implementing a new <code>ConfigStorage</code>:</p>
 <ol>
-<li><strong>Module Creation</strong>: Create <code>mConfigSource&lt;Name&gt;</code> module with <code>ConfigStorageInterface</code> impl.</li>
-<li><strong>init(ctx)</strong>: Populate <code>ctx.getSearchList()</code> with <code>ConfigLocationImpl</code> for scopes/formats/paths.</li>
+<li><strong>Module Creation</strong>: Create <code>mConfigSource&lt;Name&gt;</code> module with a <code>ConfigStorageProvider</code> and a <code>ConfigStorageInstance</code> (for a storage with one instance and no parameters, <code>SingleInstanceStorageProvider</code> replaces the provider class); contribute it with <code>.storage(id, category, supplier)</code> in the module descriptor.</li>
+<li><strong>getDefaultLocations()</strong>: Return the instance's locations, made by <code>ConfigStorageLocations.of(scope, storage, format, handle)</code> (<code>config.spi</code>) for scopes/formats/paths; locations below them come from <code>child()</code> / <code>derive()</code>. The factory sorts them into the search list; do not register them in <code>init()</code>.</li>
 <li><strong>Read Layers</strong>: In <code>updateConfigurationLayers</code>, load/parse entries into <code>LayeredConfiguration</code>.</li>
 <li><strong>Classpath Order</strong>: Auto-discovered; control via <code>ConfigFeature.STORAGE_TYPE_PRIORITIES</code>.</li>
 <li><strong>Testing</strong>: Add unit/integration tests; verify with full <code>mvn clean test</code>.</li>

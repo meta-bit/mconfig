@@ -55,6 +55,8 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="15_test_mode.html">1.5 Test Mode</a>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="16_configuring_mconfig.html">1.6 Configuring mConfig and its Modules</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">Part 2 Core Concepts</span></p>
               <ul>
@@ -165,6 +167,8 @@
                   <li class="toctree-l1"><a class="reference internal" href="47_glossary.html">4.6 Glossary</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="snippets.html">4.7 Snippets Reference</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="48_migrating_to_0_9.html">4.8 Migrating to 0.9</a>
                   </li>
               </ul>
               <p class="caption"><span class="caption-text">Examples</span></p>
@@ -359,7 +363,7 @@ never closed leaks them.</p>
 <p>Do this:
 <pre class="highlight"><code class="language-json">{ "KEY": "db/password", "TYPE": "STRING", "SECRET": true }</code></pre>
 <pre class="highlight"><code class="language-java">SecretValue password = cfg.getSecret("db/password");</code></pre></p>
-<p>Why: <code>"FLAGS": ["SECRET"]</code> is accepted (with a WARNING) but protects nothing; only
+<p>Why: <code>"FLAGS": ["SECRET"]</code> protects nothing, and since 0.9.0 a schema using it alone is refused; only
 <code>"SECRET": true</code> does. And a <code>String</code> cannot be wiped and ends up in a log line sooner or later.</p>
 <h3 id="26-a-dot-as-separator-in-hierarchical-keys">2.6 A dot as separator in hierarchical keys<a class="headerlink" href="#26-a-dot-as-separator-in-hierarchical-keys" title="Permanent link">&para;</a></h3>
 <p>Instead of:
@@ -367,7 +371,9 @@ never closed leaks them.</p>
 <p>Do this:
 <pre class="highlight"><code class="language-java">cfg.getString("server/host");</code></pre></p>
 <p>Why: the separator is <code>/</code>. A dot is part of the key; in flat formats such as <code>.properties</code> the
-key <code>server.host</code> is one literal name.</p>
+key <code>server.host</code> is one literal name. A key is a relative path, so it means the same in every storage: nested in
+YAML or JSON, a file path in a mounted secret directory (<code>db/password</code>), a JSON Pointer in the entry's URI. Dots occur
+inside real names (<code>db.password</code>, Kubernetes Secret keys such as <code>tls.crt</code>), so they can't separate levels.</p>
 <h3 id="27-reading-the-environment-next-to-mconfig">2.7 Reading the environment next to mConfig<a class="headerlink" href="#27-reading-the-environment-next-to-mconfig" title="Permanent link">&para;</a></h3>
 <p>Instead of:
 <pre class="highlight"><code class="language-java">String host = System.getenv("DEMOAPP_NETWORK_SERVER_HOST");
@@ -396,7 +402,7 @@ Template: "Dependencies"; details: <a href="13_getting_started.html#138-packagin
 <h3 id="210-library-settings-in-the-global-mconfigproperties">2.10 Library settings in the global <code>mconfig.properties</code><a class="headerlink" href="#210-library-settings-in-the-global-mconfigproperties" title="Permanent link">&para;</a></h3>
 <p>Instead of: <code>src/main/resources/.config/metabit/mConfig/mconfig.properties</code></p>
 <p>Do this: <code>src/main/resources/.config/&lt;company&gt;/&lt;app&gt;/mconfig.properties</code>, or <code>setFeature(...)</code> in code.</p>
-<p>Why: the global file is deprecated and removed before 0.9.0; a component configures the library
+<p>Why: the global file is not read since 0.9.0 (a WARNING names each copy); a component configures the library
 for itself only. Features marked <code>CODE_ONLY</code> can be set in code only.</p>
 <h3 id="211-policy-locations-registered-by-the-application">2.11 POLICY locations registered by the application<a class="headerlink" href="#211-policy-locations-registered-by-the-application" title="Permanent link">&para;</a></h3>
 <p>Instead of:

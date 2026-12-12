@@ -55,6 +55,8 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="15_test_mode.html">1.5 Test Mode</a>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="16_configuring_mconfig.html">1.6 Configuring mConfig and its Modules</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">Part 2 Core Concepts</span></p>
               <ul class="current">
@@ -70,13 +72,17 @@
                   </li>
                   <li class="toctree-l1 current"><a class="reference internal current" href="#">2.5 Config Features</a>
     <ul class="current">
-    <li class="toctree-l2"><a class="reference internal" href="#config-feature-registry">Config Feature Registry</a>
+    <li class="toctree-l2"><a class="reference internal" href="#setting-features-by-name">Setting features by name</a>
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#module-features-capabilities-and-conflicts">Module features, capabilities and conflicts</a>
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#self-configuration-per-component">Self-configuration per component</a>
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#who-may-set-a-feature">Who may set a feature</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#which-way-a-value-may-move-since-090">Which way a value may move (since 0.9.0)</a>
+    </li>
+        </ul>
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#runtime-overrides">Runtime overrides</a>
     </li>
@@ -170,6 +176,8 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="snippets.html">4.7 Snippets Reference</a>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="48_migrating_to_0_9.html">4.8 Migrating to 0.9</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">Examples</span></p>
               <ul>
@@ -249,8 +257,9 @@ Rule of thumb: a feature says how mConfig should behave (you set it); a fact say
         .setFeature(ConfigFeature.EXCEPTION_ON_MISSING_ENTRY, false)
         // Extension feature (using module-specific class)
         .setFeature(VaultFeatures.BOOTSTRAP_CONFIG_NAME, "custom-vault");</code></pre></p>
-<h2 id="config-feature-registry">Config Feature Registry<a class="headerlink" href="#config-feature-registry" title="Permanent link">&para;</a></h2>
-<p>mConfig maintains a central <code>ConfigFeatureRegistry</code> that handles all features case-insensitively. This allows you to set features using their string names, which is particularly useful if you want to avoid a compile-time dependency on a specific extension module:</p>
+<h2 id="setting-features-by-name">Setting features by name<a class="headerlink" href="#setting-features-by-name" title="Permanent link">&para;</a></h2>
+<p>Features can be set by their string names, case-insensitively. This is particularly useful if you want to avoid a
+compile-time dependency on a specific extension module:</p>
 <pre class="highlight"><code class="language-java">// Using a string key for a core feature
 builder.setFeature("ALLOW_MCONFIG_RUNTIME_SETTINGS", true);
 
@@ -259,6 +268,10 @@ builder.setFeature("VAULT_BOOTSTRAP_CONFIG_NAME", "custom-vault");</code></pre>
 <p>Module features are registered at the start of <code>build()</code>, from the descriptors of the modules on the class path
 (<code>ConfigModuleInterface</code>, since 0.9.0). A value set by name before that is converted then; a name that no core
 feature and no module defines is ignored, with a WARNING when it comes from a component file.</p>
+<p>Each factory keeps its own catalogue of the features it knows: core's, and those of the modules it accepted. A
+refused or disabled module's features are unknown to that factory. The static <code>ConfigFeatureRegistry</code> is
+deprecated since 0.9.0 (removal in 0.9.10); it held the features of every module any factory in the process had
+seen.</p>
 <h2 id="module-features-capabilities-and-conflicts">Module features, capabilities and conflicts<a class="headerlink" href="#module-features-capabilities-and-conflicts" title="Permanent link">&para;</a></h2>
 <p>Each module names the features it defines in its <strong>module descriptor</strong>. Since 0.9.0 a module feature can therefore
 be set in the component file and through runtime settings like a core feature, whether or not the module's classes
@@ -269,10 +282,15 @@ doing the same job share the capability, e.g. <code>mConfigSourceKubernetes</cod
 (<code>kubernetes</code>), or <code>mConfigWinRegistry</code> and <code>mConfigWinRegistryJNI</code> (<code>windows-registry</code>).</p>
 <ul>
 <li><strong>Both on the class path:</strong> mConfig uses <strong>neither</strong>, logs a WARNING that names the fix, and records a
-  <code>SOURCE_UNAVAILABLE</code> event. Remove one of them, or list one in <code>DISABLED_MODULE_IDS</code>, e.g.
-  <code>DISABLED_MODULE_IDS=kubernetes</code> to use <code>kubernetes-fabric8</code>.</li>
-<li><strong><code>DISABLED_MODULE_IDS</code></strong> takes module IDs (<code>vault</code>, <code>aws-secrets</code>, <code>envvar</code>, <code>zookeeper</code>, <code>kubernetes</code>,
-  <code>kubernetes-fabric8</code>, <code>registry</code>, <code>registryjni</code>) as well as storage and format IDs.</li>
+  <code>SOURCE_UNAVAILABLE</code> event. Remove one of them, or list one by its <strong>module ID</strong> in <code>DISABLED_MODULE_IDS</code>, e.g.
+  <code>DISABLED_MODULE_IDS=source-kubernetes</code> to use <code>mConfigSourceKubernetesFabric8</code>. A storage ID (<code>kubernetes</code>)
+  does not resolve the conflict: it switches off only that storage, and both modules stay refused.</li>
+<li><strong><code>DISABLED_MODULE_IDS</code></strong> takes module IDs as well as storage and format IDs. A module ID is the JPMS module name
+  without <code>metabit.mconfig.</code>, dots turned into hyphens: <code>source-vault</code>, <code>source-aws</code>, <code>source-envvar</code>,
+  <code>source-zookeeper</code>, <code>source-kubernetes</code>, <code>source-kubernetes-fabric8</code>, <code>source-winregistry</code>,
+  <code>source-winregistry-jni</code>, <code>format-yaml-jackson</code>, … Disabling a module leaves out all its contributions (storages,
+  formats, loggers, factory hooks, secrets providers); disabling a storage or format ID only that one. Core
+  (<code>core</code>) can't be disabled. The capability-conflict WARNING names the IDs to use.</li>
 <li><strong>Rule violations</strong> (a feature outside the module's prefix, a prefix overlapping another module's, a core feature
   name, two modules defining one feature differently) make mConfig refuse the module concerned, with a WARNING.
   <code>build()</code> does not fail on them.</li>
@@ -297,13 +315,12 @@ FILE_FORMAT_READING_PRIORITIES=YAML,properties</code></pre>
 <p>The file applies <strong>only</strong> to factories created with that company and application name, so a component
 configures itself without changing the behaviour of the other components or of the main application.</p>
 <p>Precedence, highest first: <strong>code</strong> (<code>setFeature()</code>), <strong>runtime settings</strong> (if delegated, see below),
-the <strong>component file</strong>, the deprecated <strong>global file</strong>. A file only fills in features that are not set yet.</p>
+the <strong>component file</strong>. A file only fills in features that are not set yet.</p>
 <p>Self-configuration is read during <code>build()</code>, before the test-mode gates are evaluated. Switch it off with
 <code>ConfigFeature.ENABLE_SELF_CONFIGURATION=false</code> (in code).</p>
-<p><strong>Deprecated: the global file</strong> <code>.config/metabit/mConfig/mconfig.properties</code>. It applies to every factory in the
-process and cannot be attributed to a component; arbitrary resources on the classpath may come from any dependency.
-It is still read in 0.8.x, with a WARNING naming its location, may only set ordinary features (level <code>ANY</code>),
-and <strong>will be removed before 0.9.0</strong>. Move its settings to the component file.</p>
+<p><strong>Removed in 0.9.0: the global file</strong> <code>.config/metabit/mConfig/mconfig.properties</code>. It applied to every factory in
+the process and could not be attributed to a component. It is no longer read; each copy found on the classpath is
+reported with a WARNING naming its location. Move its settings to the component file.</p>
 <h2 id="who-may-set-a-feature">Who may set a feature<a class="headerlink" href="#who-may-set-a-feature" title="Permanent link">&para;</a></h2>
 <p>Features reach the <code>ConfigFactory</code> through these channels:</p>
 <table>
@@ -330,11 +347,6 @@ and <strong>will be removed before 0.9.0</strong>. Move its settings to the comp
 <td><code>.config/&lt;company&gt;/&lt;application&gt;/mconfig.properties</code> on the classpath</td>
 <td>the component's author</td>
 </tr>
-<tr>
-<td><strong>Global file</strong> (deprecated)</td>
-<td><code>.config/metabit/mConfig/mconfig.properties</code> on the classpath</td>
-<td>any JAR or directory on the classpath</td>
-</tr>
 </tbody>
 </table>
 <p>Each feature has a <strong>setting level</strong> (<code>ConfigFeatureInterface.getSettingLevel()</code>) that says which
@@ -346,7 +358,6 @@ channels may set it:</p>
 <th style="text-align: center;">Code</th>
 <th style="text-align: center;">Delegated</th>
 <th style="text-align: center;">Component file</th>
-<th style="text-align: center;">Global file</th>
 </tr>
 </thead>
 <tbody>
@@ -355,26 +366,18 @@ channels may set it:</p>
 <td style="text-align: center;">yes</td>
 <td style="text-align: center;">no</td>
 <td style="text-align: center;">no</td>
-<td style="text-align: center;">no</td>
 </tr>
 <tr>
 <td><code>COMPONENT</code></td>
 <td style="text-align: center;">yes</td>
 <td style="text-align: center;">yes</td>
 <td style="text-align: center;">yes</td>
-<td style="text-align: center;">no</td>
-</tr>
-<tr>
-<td><code>ANY</code></td>
-<td style="text-align: center;">yes</td>
-<td style="text-align: center;">yes</td>
-<td style="text-align: center;">yes</td>
-<td style="text-align: center;">yes</td>
 </tr>
 </tbody>
 </table>
-<p>A channel that may not set a feature ignores the value and logs a WARNING. Most features are <code>ANY</code>;
-module-specific features are <code>ANY</code> unless the module says otherwise. The restricted ones:</p>
+<p>A channel that may not set a feature ignores the value and logs a WARNING. Most features are <code>COMPONENT</code>;
+module-specific features are <code>COMPONENT</code> unless the module says otherwise. (The level <code>ANY</code>, which also allowed the
+former global file, is removed in 0.9.0.) The restricted ones:</p>
 <table>
 <thead>
 <tr>
@@ -398,11 +401,6 @@ module-specific features are <code>ANY</code> unless the module says otherwise. 
 <td><code>ALLOW_APPLICATION_POLICY_LOCATIONS</code></td>
 <td><code>CODE_ONLY</code></td>
 <td>see <a href="#policy-locations-registered-by-the-application">POLICY locations</a></td>
-</tr>
-<tr>
-<td><code>ADDITIONAL_MODULE_PATHS</code></td>
-<td><code>CODE_ONLY</code></td>
-<td>it loads code</td>
 </tr>
 <tr>
 <td><code>TEST_MODE</code></td>
@@ -441,6 +439,67 @@ module-specific features are <code>ANY</code> unless the module says otherwise. 
 </tr>
 </tbody>
 </table>
+<h3 id="which-way-a-value-may-move-since-090">Which way a value may move (since 0.9.0)<a class="headerlink" href="#which-way-a-value-may-move-since-090" title="Permanent link">&para;</a></h3>
+<p>The setting level says <em>who</em> may set a feature. Its <strong>setting override</strong> (<code>ConfigFeatureInterface.getSettingOverride()</code>,
+enum <code>ConfigFeature.SettingOverride</code>) says <em>which way</em> a value from runtime settings or the component file may move
+it, compared with the value set in code, or the default if code set none:</p>
+<table>
+<thead>
+<tr>
+<th>Override</th>
+<th>A value from outside code is taken if it is …</th>
+<th>Used for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>REPLACE</code></td>
+<td>(no constraint; the channel's usual rules)</td>
+<td>most features</td>
+</tr>
+<tr>
+<td><code>USE_MINIMUM</code></td>
+<td>not above the current value</td>
+<td>limits against outside data; Booleans that loosen security</td>
+</tr>
+<tr>
+<td><code>USE_MAXIMUM</code></td>
+<td>not below the current value</td>
+<td>Booleans that make behaviour stricter</td>
+</tr>
+</tbody>
+</table>
+<p>Numbers compare by value, Booleans as <code>false &lt; true</code>. A value moving the other way is ignored with a WARNING.
+So whoever controls only the environment or files can tighten such a setting, and only code can loosen it.
+Unlike other features, a component file may still tighten a feature that code or a runtime setting has set: the
+result is the minimum (or maximum) over all levels. Module features choose it with
+<code>new ConfigFeatureBase(…).withSettingOverride(ConfigFeature.SettingOverride.USE_MINIMUM)</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Feature</th>
+<th>Override</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>FILE_MAX_SIZE</code></td>
+<td><code>USE_MINIMUM</code></td>
+<td>protects against oversized files; raising it is a decision for code</td>
+</tr>
+<tr>
+<td><code>MOUNTED_SECRETS_MAX_VALUE_SIZE</code></td>
+<td><code>USE_MINIMUM</code></td>
+<td>1 MiB per mounted secret value; with a fixed ceiling, so not even code raises it</td>
+</tr>
+<tr>
+<td><code>KUBERNETES_MAX_VALUE_SIZE</code></td>
+<td><code>USE_MINIMUM</code></td>
+<td>1 MiB per value read through the Kubernetes API; fixed ceiling as above</td>
+</tr>
+</tbody>
+</table>
 <p><strong>Why "delegated" is different from a classpath file.</strong>
 Runtime settings only work after the component enabled them in code, so it has explicitly handed these
 decisions to whoever starts the process (a CI pipeline, an operator). That is why a file can never enable them.</p>
@@ -458,8 +517,10 @@ settings via environment variables with the prefix <code>MCONFIG_RUNTIME_</code>
 <li><code>MCONFIG_RUNTIME_DEBUG_OUTPUT</code> -&gt; <code>LOGGING_REDIRECT_TARGET</code></li>
 <li><code>MCONFIG_RUNTIME_DISABLE_MODULES</code> -&gt; <code>DISABLED_MODULE_IDS</code> (comma-separated)</li>
 <li><code>MCONFIG_RUNTIME_TEST_MODE</code> -&gt; <code>TEST_MODE</code></li>
-<li><code>MCONFIG_RUNTIME_KUBERNETES_*</code> -&gt; Kubernetes module paths and endpoint (see the module README)</li>
-<li><code>MCONFIG_RUNTIME_MODULES</code> -&gt; <code>ADDITIONAL_MODULE_PATHS</code>: <strong>refused</strong> since 0.8.15, as the feature is <code>CODE_ONLY</code>.</li>
+<li><code>MCONFIG_RUNTIME_FILE_MAX_SIZE</code> -&gt; <code>FILE_MAX_SIZE</code> (since 0.9.0; may only lower it)</li>
+<li>(no Kubernetes runtime settings since 0.9.0: paths and endpoint are keys of the bootstrap configuration <code>kubernetes</code>; module README)</li>
+<li><code>MCONFIG_RUNTIME_MODULES</code> (<code>ADDITIONAL_MODULE_PATHS</code>) is removed in 0.9.0; nothing read it. It is reported as an
+  unknown runtime setting.</li>
 </ul>
 <h2 id="policy-locations-registered-by-the-application">POLICY locations registered by the application<a class="headerlink" href="#policy-locations-registered-by-the-application" title="Permanent link">&para;</a></h2>
 <p>POLICY is meant for administrator-controlled locations, which the storages derive from the operating
@@ -467,7 +528,7 @@ system (e.g. <code>/etc/...</code>, the Windows registry policy keys). In produc
 locations that the application registers itself, with a <code>ConfigException</code> (<code>ARGUMENT_REFUSED</code>) at <code>build()</code>:</p>
 <ul>
 <li>a <code>POLICY:</code> prefix in <code>ADDITIONAL_RUNTIME_DIRECTORIES</code> or <code>ADDITIONAL_USER_DIRECTORIES</code>;</li>
-<li>a secrets provider in <code>ADDITIONAL_SECRETS_PROVIDERS</code> with <code>"scope": "POLICY"</code>;</li>
+<li>a secrets provider instance added with <code>addSource()</code> at <code>POLICY</code> scope (covered by the next entry);</li>
 <li>a POLICY-scope source added with <code>ConfigFactoryBuilder.addSource()</code>.</li>
 </ul>
 <p>They are allowed in test mode, and with <code>ALLOW_APPLICATION_POLICY_LOCATIONS</code> set in code, for
@@ -480,7 +541,7 @@ applications that legitimately ship their own policy location (e.g. administrati
 <li><code>TESTMODE_DIRECTORIES</code> (<code>List&lt;String&gt;</code>, default: empty; level <code>COMPONENT</code>): Scoped paths in <code>SCOPE:PATH</code> format.</li>
 <li><code>TEST_ENVIRONMENT</code> (<code>Map&lt;String,String&gt;</code>; code only, via <code>ConfigFactoryBuilder.setTestEnvironment()</code>): environment
   variables for test mode, by name. The environment-variable source reads them on top of the real environment in
-  test mode; ignored otherwise. (<code>TESTMODE_PARAMETERS</code> / <code>setTestParameters()</code> were removed in 0.8.18; nothing read them.)</li>
+  test mode; ignored otherwise. (<code>TESTMODE_PARAMETERS</code> / <code>setTestParameters()</code> were removed in 0.9.0; nothing read them.)</li>
 </ul>
 <h3 id="logging">Logging<a class="headerlink" href="#logging" title="Permanent link">&para;</a></h3>
 <ul>
@@ -496,6 +557,13 @@ applications that legitimately ship their own policy location (e.g. administrati
   Entries of both may carry a scope prefix (<code>HOST:/opt/app/conf</code>); <code>POLICY:</code> needs <code>ALLOW_APPLICATION_POLICY_LOCATIONS</code>
   in productive mode (see <a href="#policy-locations-registered-by-the-application">POLICY locations</a>).</li>
 <li><code>FILENAME_EXTENSION_MAPPINGS</code> (<code>List&lt;String&gt;</code>): Extra filename extensions to try when reading config files.</li>
+<li><code>FILE_MAX_SIZE</code> (Integer, bytes, default: 16 MiB = 16777216; override <code>USE_MINIMUM</code>; since 0.9.0): the largest
+  configuration or schema file read from the filesystem. A larger file is refused as a whole (WARNING, <code>SOURCE_UNAVAILABLE</code>
+  event with detail code <code>FS_DISCOVERY_FILE_TOO_LARGE</code>); lower layers supply its values. The bound is enforced while
+  reading. Runtime settings and the component file may lower it, only code may raise it
+  (see <a href="#which-way-a-value-may-move-since-090">Which way a value may move</a>). JAR resources are not limited.
+  Only regular files are read: FIFOs, sockets and device files, also behind a link, are skipped the same way
+  (<code>FS_DISCOVERY_NOT_REGULAR_FILE</code>).</li>
 <li><code>DEFAULT_TEXTFILE_CHARSET</code> (<code>String</code>, default: <code>UTF-8</code>): Charset for text formats.</li>
 <li><code>TRIM_TEXTVALUE_SPACES</code> (Boolean, default: true): Trim leading/trailing spaces in text values.</li>
 <li><code>LENIENT_BOOLEAN_CONVERSION</code> (Boolean, default: false; component; since 0.8.17): Read Boolean values as
@@ -510,15 +578,23 @@ applications that legitimately ship their own policy location (e.g. administrati
 </ul>
 <h3 id="format-priorities">Format priorities<a class="headerlink" href="#format-priorities" title="Permanent link">&para;</a></h3>
 <ul>
-<li><code>FILE_FORMAT_READING_PRIORITIES</code> (<code>List&lt;String&gt;</code>, default: <code>DHALL,TOML,YAML,JSON5,JSON,ASN1,properties,INI</code>): Read order.</li>
+<li><code>FILE_FORMAT_READING_PRIORITIES</code> (<code>List&lt;String&gt;</code>, default:
+  <code>DHALL,TOML,TOMLwithJackson,YAML,YAMLwithJackson,JSON5,JSON5withJackson,JSON,JSONwithJackson,ASN1,properties,INI</code>):
+  the order in which formats read a configuration's files. <strong>Known issue in 0.9.0</strong> (to be resolved before 1.0,
+  MLIB-182; the intention: earlier entries take precedence, and only one format reads a file): every listed format whose extension matches
+  reads the file and adds a layer of its own, so with two modules for one extension (both YAML or both TOML
+  modules) a file is read twice; and within one directory a format <em>later</em> in the list ranks <em>higher</em>, so with the
+  default list <code>app.properties</code> overrides <code>app.toml</code>, and an <code>.ini</code> file overrides all. Keep one file per
+  configuration per directory, and one module per format, to stay clear of it. Formats not listed (such as
+  <code>YAMLwithSnakeYAML</code>) are appended when <code>FILE_FORMAT_READING_ALLOW_ALL_FORMATS</code> is on.</li>
 <li><code>FILE_FORMAT_WRITING_PRIORITIES</code> (<code>List&lt;String&gt;</code>, default: <code>TOML,YAML,JSON5,JSON,properties</code>): Write order.</li>
 <li><code>FILE_FORMAT_READING_ALLOW_ALL_FORMATS</code> (Boolean, default: true): Fallback to non-listed formats.</li>
 <li><code>FILE_FORMAT_WRITING_ALLOW_ALL_FORMATS</code> (Boolean, default: true): Fallback to non-listed formats.</li>
 </ul>
 <h3 id="storage-type-priorities">Storage type priorities<a class="headerlink" href="#storage-type-priorities" title="Permanent link">&para;</a></h3>
 <ul>
-<li><code>STORAGE_TYPE_PRIORITIES</code> (<code>List&lt;String&gt;</code>, default: <code>RAM,secrets,vault,aws-secrets,envvar,files,registry,registryjni,zookeeper,JAR</code>): Init/search order within a scope; an earlier entry wins. An entry covers the storage ID itself and the IDs it prefixes up to a <code>-</code> or <code>.</code> (<code>RAM</code> covers <code>RAM-RUNTIME</code> and <code>RAM-SESSION</code>, <code>secrets</code> covers <code>secrets.&lt;provider&gt;</code>). Storages not covered rank below all listed ones.</li>
-<li><code>STORAGE_TYPE_ALLOW_ALL_STORAGES</code> (Boolean, default: true): Allow storages not explicitly listed. Set to <code>false</code> to use only the storages covered by <code>STORAGE_TYPE_PRIORITIES</code> (same matching as above); the others are not initialised and read nothing. Core's own storages (<code>defaults</code>, <code>RAM-*</code>) are always used. Storages missing from the default list, such as <code>kubernetes</code>, must be added explicitly. Sources added with <code>addSource()</code> are not affected. The INFO line at factory start lists the storages in use.</li>
+<li><code>STORAGE_TYPE_PRIORITIES</code> (<code>List&lt;String&gt;</code>, default: <code>RAM,kubernetes-secret-mounts,aws-secrets,vault,envvar,kubernetes,kubernetes-fabric8,kubernetes-mounts,files,registry,registryjni,zookeeper,JAR</code>): Init/search order within a scope; an earlier entry wins. An entry covers the storage ID itself and the IDs it prefixes up to a <code>-</code> or <code>.</code> (<code>RAM</code> covers <code>RAM-RUNTIME</code> and <code>RAM-SESSION</code>). Since 0.9.0 the order comes from the <a href="21_how_it_works.html#default-scope-and-source-hierarchy">storage categories</a>; the default lists mConfig's own storages in that order, so leaving it unset and setting it to the default give the same result for them. A list you set ranks before the categories and may name only some storages; the others follow in category order, storages without a category last.</li>
+<li><code>STORAGE_TYPE_ALLOW_ALL_STORAGES</code> (Boolean, default: true): Allow storages not explicitly listed. Set to <code>false</code> to use only the storages covered by <code>STORAGE_TYPE_PRIORITIES</code> (same matching as above; the default list if it is not set); the others are not initialised and read nothing. Core's own storages (<code>defaults</code>, <code>RAM-*</code>) are always used. Storages of other modules (third-party ones, for example) must be added to the list. Sources added with <code>addSource()</code> are not affected. The INFO line at factory start lists the storages in use.</li>
 </ul>
 <h3 id="schemas-and-defaults">Schemas and defaults<a class="headerlink" href="#schemas-and-defaults" title="Permanent link">&para;</a></h3>
 <ul>
@@ -557,7 +633,6 @@ that on. Set <code>SCHEMA_STRICT_MODE</code> to true if you want unschemad keys 
 <ul>
 <li><code>ALLOW_MCONFIG_RUNTIME_SETTINGS</code> (Boolean, default: false; code only): Allow <code>MCONFIG_RUNTIME_*</code> env overrides.</li>
 <li><code>ENABLE_SELF_CONFIGURATION</code> (Boolean, default: true; code only): Allow classpath self-configuration.</li>
-<li><code>ADDITIONAL_MODULE_PATHS</code> (<code>List&lt;String&gt;</code>; code only): Add module IDs/paths during discovery.</li>
 <li><code>DISABLED_MODULE_IDS</code> (<code>List&lt;String&gt;</code>): Disable specific module IDs.</li>
 <li><code>ALLOW_INCOMPLETE_SERVICE_REGISTRATION</code> (Boolean, default: false; component): Start even though core's
   service registrations were lost to faulty single-JAR packaging; the report is logged as a WARNING instead of
@@ -573,22 +648,21 @@ that on. Set <code>SCHEMA_STRICT_MODE</code> to true if you want unschemad keys 
   POLICY-scope locations in productive mode. See <a href="#policy-locations-registered-by-the-application">POLICY locations</a>.</li>
 </ul>
 <h3 id="secrets-providers-mconfigsecrets">Secrets providers (mConfigSecrets)<a class="headerlink" href="#secrets-providers-mconfigsecrets" title="Permanent link">&para;</a></h3>
-<ul>
-<li><code>SECRETS_PROVIDER_ID</code> (String): Primary provider ID.</li>
-<li><code>SECRETS_PROVIDER_CONFIG</code> (<code>Map&lt;String,Object&gt;</code>): Provider configuration.</li>
-<li><code>ADDITIONAL_SECRETS_PROVIDERS</code> (<code>List&lt;Map&lt;String,Object&gt;&gt;</code>): Additional providers with optional scope;
-  scope <code>POLICY</code> needs <code>ALLOW_APPLICATION_POLICY_LOCATIONS</code> in productive mode.</li>
-</ul>
+<p>No settings of their own. Until 0.8.x, <code>SECRETS_PROVIDER_ID</code>, <code>SECRETS_PROVIDER_CONFIG</code> and <code>ADDITIONAL_SECRETS_PROVIDERS</code>
+configured them; they are removed in 0.9.0. An instance of a secrets provider is added with
+<code>addSource(SourceSpec.of(scope, StorageInstanceSpec.builder("&lt;providerID&gt;")…build(), null))</code>; a <code>POLICY</code> scope there
+needs <code>ALLOW_APPLICATION_POLICY_LOCATIONS</code> in productive mode. See <a href="35_handling_secrets.html">Handling secrets</a>.</p>
 <h3 id="zookeeper-mconfigsourcezookeeper">ZooKeeper (mConfigSourceZooKeeper)<a class="headerlink" href="#zookeeper-mconfigsourcezookeeper" title="Permanent link">&para;</a></h3>
 <ul>
-<li><code>ZOOKEEPER_CONNECT_STRING</code> (String): Connection string.</li>
-<li><code>ZOOKEEPER_ROOT_PATH</code> (String, default: <code>/mconfig</code>): Root path.</li>
-<li><code>ZOOKEEPER_SESSION_TIMEOUT_MS</code> (Integer, default: 60000): Session timeout.</li>
-<li><code>ZOOKEEPER_RETRY_BASE_SLEEP_MS</code> (Integer, default: 1000): Retry base sleep.</li>
-<li><code>ZOOKEEPER_RETRY_MAX_RETRIES</code> (Integer, default: 3): Retry count.</li>
-<li><code>ZOOKEEPER_BOOTSTRAP_CONFIG_NAME</code> (String, default: <code>zookeeper</code>): Bootstrap config name.
+<li><code>ZOOKEEPER_BOOTSTRAP_CONFIG_NAME</code> (String, default: <code>zookeeper</code>): Bootstrap config name.</li>
+<li><code>ZOOKEEPER_BYPASS_TEST</code> (Boolean, default: false): active in test mode too.
   (Available via <code>ZooKeeperFeatures</code> in <code>mConfigSourceZooKeeper</code>)</li>
 </ul>
+<p>The connection (<code>connectString</code>, <code>rootPath</code>, <code>sessionTimeoutMs</code>, <code>retryBaseSleepMs</code>, <code>retryMaxRetries</code>) is set in the
+bootstrap configuration, not as settings; the settings <code>ZOOKEEPER_CONNECT_STRING</code>, <code>…_ROOT_PATH</code>, <code>…_SESSION_TIMEOUT_MS</code>,
+<code>…_RETRY_BASE_SLEEP_MS</code> and <code>…_RETRY_MAX_RETRIES</code> are removed since 0.9.0. The same holds for Vault and AWS Secrets
+Manager: their connection settings are keys of the bootstrap configuration, with defaults from the schema each module
+bundles (module READMEs).</p>
 <h3 id="environment-variables-mconfigsourceenvvar">Environment variables (mConfigSourceEnvVar)<a class="headerlink" href="#environment-variables-mconfigsourceenvvar" title="Permanent link">&para;</a></h3>
 <ul>
 <li><code>ENVVAR_REAL_ENVIRONMENT_IN_TEST_MODE</code> (Boolean, default: true; component level): read the real environment in
@@ -598,7 +672,8 @@ that on. Set <code>SCHEMA_STRICT_MODE</code> to true if you want unschemad keys 
 </ul>
 <h3 id="vault-mconfigsourcevault">Vault (mConfigSourceVault)<a class="headerlink" href="#vault-mconfigsourcevault" title="Permanent link">&para;</a></h3>
 <ul>
-<li><code>VAULT_BOOTSTRAP_CONFIG_NAME</code> (String, default: <code>vault</code>): Bootstrap config name.
+<li><code>VAULT_BOOTSTRAP_CONFIG_NAME</code> (String, default: <code>vault</code>): Bootstrap config name.</li>
+<li><code>VAULT_BYPASS_TEST</code> (Boolean, default: false): active in test mode too.
   (Available via <code>VaultFeatures</code> in <code>mConfigSourceVault</code>)</li>
 </ul>
 <h3 id="aws-secrets-manager-mconfigsourceawssecretsmanager">AWS Secrets Manager (mConfigSourceAwsSecretsManager)<a class="headerlink" href="#aws-secrets-manager-mconfigsourceawssecretsmanager" title="Permanent link">&para;</a></h3>
@@ -613,8 +688,8 @@ that on. Set <code>SCHEMA_STRICT_MODE</code> to true if you want unschemad keys 
   Before 0.9.0: <code>REGISTRY_BASE_PATH</code>.
   (Available via <code>WinRegistryFeatures</code> in <code>mConfigWinRegistry</code> or <code>WinRegistryJNIFeatures</code> in <code>mConfigWinRegistryJNI</code>)</li>
 </ul>
-<p>The old names of renamed features still work in code, runtime settings and the component file, with a deprecation
-WARNING naming the new one. They are removed before 0.9.0 is released.</p>
+<p>The old names of renamed features no longer work since 0.9.0. In a component file or the runtime settings an old
+name is reported as an unknown feature (WARNING) and ignored; use the new name.</p>
 <h3 id="class-loading">Class loading<a class="headerlink" href="#class-loading" title="Permanent link">&para;</a></h3>
 <ul>
 <li><code>USE_CONTEXT_CLASS_LOADER</code> (Boolean, default: false): Prefer thread context loader.</li>

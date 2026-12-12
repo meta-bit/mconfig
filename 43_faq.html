@@ -55,6 +55,8 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="15_test_mode.html">1.5 Test Mode</a>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="16_configuring_mconfig.html">1.6 Configuring mConfig and its Modules</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">Part 2 Core Concepts</span></p>
               <ul>
@@ -151,6 +153,8 @@
                   <li class="toctree-l1"><a class="reference internal" href="47_glossary.html">4.6 Glossary</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="snippets.html">4.7 Snippets Reference</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="48_migrating_to_0_9.html">4.8 Migrating to 0.9</a>
                   </li>
               </ul>
               <p class="caption"><span class="caption-text">Examples</span></p>
@@ -361,7 +365,7 @@ Add the required <code>requires</code> directives to your <code>module-info.java
 <ul>
 <li><a href="https://github.com/meta-bit/mconfig/blob/master/mConfigBasic/README.md">mconfigbasic</a> (JPMS <code>requires</code> section)</li>
 <li><a href="https://github.com/meta-bit/mconfig/blob/master/mConfigStandard/README.md">mconfigstandard</a> (JPMS <code>requires</code> section)</li>
-<li><a href="https://github.com/meta-bit/mconfig/blob/master/mConfigBasicBinary/README.md">mconfigbasicbinary</a> (JPMS <code>requires</code> section)</li>
+<li><code>mconfigbasicbinary</code> is for the class path only; on the module path use <code>mconfigbasic</code> instead.</li>
 </ul>
 <p>See also <a href="examples/java-modules.html">JPMS introduction</a>.</p>
 <h3 id="config-values-always-returning-defaults-or-null">Config values always returning defaults or null<a class="headerlink" href="#config-values-always-returning-defaults-or-null" title="Permanent link">&para;</a></h3>
@@ -425,7 +429,8 @@ See <a href="42_logging.html">Logging</a>.</p>
    double a literal <code>_</code>, so the names are the same only for keys without an underscore.
    It is the reverse of the .NET and Airflow custom, though, where <code>__</code> separates the levels:
    here <code>MYAPP_NETWORK_DB__HOST</code> is the key <code>db_host</code>, and <code>MYAPP_NETWORK_DB_HOST</code> is <code>db/host</code>.
-   Up to 0.8.16 the underscore was not doubled; a WARNING names a variable still in the old naming.
+   Up to 0.8.16 the underscore was not doubled; rename variables still in the old naming (since 0.9.0 no
+   WARNING points them out).
    On Linux and macOS env var names are case-sensitive, so a lowercase name is not found.
 3. Scope: <code>SESSION</code> (overrides USER).
 4. Verify via <code>mConfigTool</code> or enable logging.

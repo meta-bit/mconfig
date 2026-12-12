@@ -55,6 +55,8 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="15_test_mode.html">1.5 Test Mode</a>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="16_configuring_mconfig.html">1.6 Configuring mConfig and its Modules</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">Part 2 Core Concepts</span></p>
               <ul>
@@ -150,6 +152,8 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="snippets.html">4.7 Snippets Reference</a>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="48_migrating_to_0_9.html">4.8 Migrating to 0.9</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">Examples</span></p>
               <ul>
@@ -221,28 +225,36 @@
 <pre class="highlight"><code class="language-java">import org.metabit.platform.support.config.ConfigFeature;
 import org.metabit.platform.support.config.ConfigFeatureBase;
 import org.metabit.platform.support.config.ConfigFeatureInterface;
-import org.metabit.platform.support.config.ConfigFeatureRegistry;
 
 public class MyModuleFeatures {
     public static final ConfigFeatureInterface MY_SETTING = 
         new ConfigFeatureBase("MY_MODULE_SETTING", ConfigFeature.ValueType.STRING, "default_val");
 
-    static {
-        // Register the feature so it can be set by its string name
-        ConfigFeatureRegistry.register(MY_SETTING);
+    public static final java.util.List&lt;ConfigFeatureInterface&gt; ALL = java.util.List.of(MY_SETTING);
+}</code></pre>
+<p>Since 0.9.0 the module declares its features in its module descriptor, with a capability whose prefix starts
+every feature name (no static registration block; <code>ConfigFeatureRegistry</code> is deprecated):</p>
+<pre class="highlight"><code class="language-java">public final class MyModule implements ConfigModuleInterface {
+    @Override
+    public ConfigModuleDescriptor describe() {
+        return ConfigModuleDescriptor.builder("my-module")
+                .capability("my-module", "MY_MODULE_")
+                .features(MyModuleFeatures.ALL)
+                .build();
     }
 }</code></pre>
-<p>By registering the feature in the <code>ConfigFeatureRegistry</code>, you enable the library to:
+<p>Register <code>MyModule</code> in <code>META-INF/services/org.metabit.platform.support.config.interfaces.ConfigModuleInterface</code>
+(and with <code>provides</code> in <code>module-info.java</code>). Declaring the feature enables the library to:
 1. Validate values set via string names: <code>builder.setFeature("MY_MODULE_SETTING", "custom_val")</code>.
 2. Access the feature without a direct dependency on the module's feature class.
 3. Support "self-configuration" via the component's <code>.config/&lt;company&gt;/&lt;application&gt;/mconfig.properties</code>
-   (module features are level <code>ANY</code> unless the module overrides <code>getSettingLevel()</code>).
+   (module features are level <code>COMPONENT</code> unless the module overrides <code>getSettingLevel()</code>).
 4. Provide case-insensitive lookups (ignoring underscores and case).</p>
 <p>For example, a user of your module could configure it without importing <code>MyModuleFeatures</code>:</p>
 <pre class="highlight"><code class="language-java">ConfigFactoryBuilder builder = ConfigFactoryBuilder.create("ACME", "App")
     .setFeature("MY_MODULE_SETTING", "some-value");</code></pre>
 <h3 id="3712-writing-custom-extensions">3.7.1.2 Writing Custom Extensions<a class="headerlink" href="#3712-writing-custom-extensions" title="Permanent link">&para;</a></h3>
-<p>For details on implementing custom <code>ConfigStorageInterface</code> or <code>ConfigFormatInterface</code>, please refer to the developer documentation in project <code>devdocs/library_development.md</code> (not included in public docs).</p>
+<p>For details on implementing a custom storage (<code>ConfigStorageProvider</code> and <code>ConfigStorageInstance</code>) or <code>ConfigFormatInterface</code>, please refer to the developer documentation in project <code>devdocs/library_development.md</code> (not included in public docs).</p>
 <p>For common utility adapters (Properties, Overrides, Remapping), see <a href="39_utilities_and_adapters.html">3.9 Utilities and Adapters</a>.</p>
 <h2 id="372-advanced-use">3.7.2 Advanced use<a class="headerlink" href="#372-advanced-use" title="Permanent link">&para;</a></h2>
 <p>Why perform</p>
@@ -311,7 +323,9 @@ try (ConfigFactory factory = builder.build())
         {
         // ...
         }</code></pre>
-Default IDs include: <code>RAM</code>, <code>secrets</code>, <code>files</code>, <code>registry</code>, <code>registryjni</code>, <code>JAR</code>.</p>
+mConfig's own storage IDs include <code>RAM</code>, <code>envvar</code>, <code>files</code>, <code>registry</code>, <code>registryjni</code>, <code>vault</code>, <code>aws-secrets</code>,
+<code>kubernetes</code>, <code>JAR</code>. Since 0.9.0 a list you set may name only some storages; the others follow in the order of
+their <a href="21_how_it_works.html#default-scope-and-source-hierarchy">storage categories</a>.</p>
 <p>Additional directories provided via features like <code>ADDITIONAL_USER_DIRECTORIES</code> are typically <strong>prepended</strong> to the search list for their scope. This makes them the preferred location for creating new configuration files, while still allowing default files in standard locations to provide values (unless the same key is defined in the additional directory).</p>
               
             </div>

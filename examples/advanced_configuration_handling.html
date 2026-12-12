@@ -55,6 +55,8 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../15_test_mode.html">1.5 Test Mode</a>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../16_configuring_mconfig.html">1.6 Configuring mConfig and its Modules</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">Part 2 Core Concepts</span></p>
               <ul>
@@ -113,6 +115,8 @@
                   <li class="toctree-l1"><a class="reference internal" href="../47_glossary.html">4.6 Glossary</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../snippets.html">4.7 Snippets Reference</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../48_migrating_to_0_9.html">4.8 Migrating to 0.9</a>
                   </li>
               </ul>
               <p class="caption"><span class="caption-text">Examples</span></p>
@@ -248,10 +252,14 @@ e.g. thread restarts.</p>
     // Files override registry, registry overrides JAR defaults.
     }</code></pre>
 <h2 id="8-use-secrets-providers">8. Use secrets providers<a class="headerlink" href="#8-use-secrets-providers" title="Permanent link">&para;</a></h2>
-<p>If you have secrets in schemas, add a secrets provider to resolve them:</p>
+<p>Secrets marked <code>"SECRET": true</code> in a schema are read from the ordinary storages. A secrets provider (a module's
+<code>ConfigSecretsProvider</code>; needs <code>mconfigsecrets</code>) can supply single secrets on request. mConfig ships none, so the
+ID below stands for your own or a third-party provider. Add an instance as a source:</p>
 <pre class="highlight"><code class="language-java">ConfigFactoryBuilder builder = ConfigFactoryBuilder.create("ACME", "ourApp")
-        .setFeature(ConfigFeature.SECRETS_PROVIDER_ID, "my-secrets")
-        .setSecretsProviderConfig(Map.of("endpoint", "https://vault.example"));</code></pre>
+        .addSource(SourceSpec.of(ConfigScope.USER,
+                                 StorageInstanceSpec.builder("&lt;providerID&gt;").build(),
+                                 null));</code></pre>
+<p>See <a href="../35_handling_secrets.html">Handling secrets</a>.</p>
 <p>Related docs:
 - <a href="../25_config_features.html">Config Features</a>
 - <a href="../22_priorities_and_hierarchies.html">Priorities and Hierarchies</a>

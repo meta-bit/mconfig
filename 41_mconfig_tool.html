@@ -55,6 +55,8 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="15_test_mode.html">1.5 Test Mode</a>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="16_configuring_mconfig.html">1.6 Configuring mConfig and its Modules</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">Part 2 Core Concepts</span></p>
               <ul>
@@ -136,6 +138,8 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="snippets.html">4.7 Snippets Reference</a>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="48_migrating_to_0_9.html">4.8 Migrating to 0.9</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">Examples</span></p>
               <ul>
@@ -213,7 +217,32 @@
 <li><code>search-paths</code>: List all directories and storage locations where mConfig looks for files.</li>
 <li><code>set</code>: Set or update a configuration entry. Supports <code>key=value</code> pairs or <code>-K/--key</code> with <code>-V/--value</code>. Requires a target <code>--scope</code> unless implied by schema.</li>
 <li><code>monitor</code>: Monitor a configuration for real-time changes. Keeps running until interrupted.</li>
+<li><code>modules</code> (since 0.9.0): For debugging and development. Lists the mConfig modules found, what each one
+  contributes (storages, formats, loggers, …), and whether each contribution was used or refused, and why
+  (disabled by <code>DISABLED_MODULE_IDS</code>, conflicting capability, failed self-test, not allowed). Also shows the
+  storage order in effect, with each storage's category, and the storage instances: each storage's default
+  instance and those made for sources the application added, used or not, and why. Takes
+  <code>[COMPANY:]APPLICATION</code>, like <code>search-paths</code>, since a component file can change the decisions. All output formats
+  (<code>-f JSON</code>, <code>CSV</code>, <code>YAML</code>, <code>TOML</code>); the reasons are for people to read, not to parse. In normal use you don't need
+  to think about modules.</li>
 </ul>
+<pre class="highlight"><code class="language-text">$ mconfig modules metabit:demoApp
+Modules for metabit / demoApp (report complete):
+Modules and contributions:
+  + core: accepted
+  + source-filesystem storage files: accepted
+  - source-winregistry storage registry: refused (its test() refused to run with the current settings)
+  …
+Storage order within a scope (highest first):
+  1. RAM-RUNTIME (IN_MEMORY)
+  …
+  5. files (LOCAL)
+  6. JAR (BUNDLED)
+Storage instances (in start order):
+  + files files default: used
+  …</code></pre>
+<p>From code, the same report comes from <code>ConfigFactoryDiagnostics.of(factory)</code> (a <code>ModuleReport</code>), e.g. for a test
+  that checks a module was really used.</p>
 <h3 id="experimental-commands">Experimental commands<a class="headerlink" href="#experimental-commands" title="Permanent link">&para;</a></h3>
 <p>These commands are not complete yet. They are hidden from <code>mconfig --help</code> and refused unless
 <code>-X</code> / <code>--experimental</code> is given, before or after the command name (<code>mconfig -X validate …</code>).
@@ -277,6 +306,14 @@ extra information you can get out of it.</p>
 - <code>mconfig mycompany:myapp:database show</code> (with company)
 - <code>mconfig :myapp:database show</code> (app-only)
   Both equivalent to <code>mconfig --company [""""] --app myapp --config database show</code>.</p>
+<p>If company and application are already given, by <code>MCONFIG_COMPANY</code> and <code>MCONFIG_APP</code> or by <code>-c</code>/<code>-a</code>,
+a single word is the configuration name for commands that work on one configuration
+(<code>show</code>, <code>get</code>, <code>set</code>, <code>monitor</code>, <code>validate</code>); then you specify neither company nor application:</p>
+<pre class="highlight"><code class="language-bash">export MCONFIG_COMPANY=mycompany MCONFIG_APP=myapp
+mconfig mailer show
+mconfig mailer@smtp/port get</code></pre>
+<p>Without both of them, a single word is the application, as before. For <code>list</code> and <code>search-paths</code>, which
+take no configuration name, a single word is always the application.</p>
 <h2 id="415-environment-variables">4.1.5 Environment Variables<a class="headerlink" href="#415-environment-variables" title="Permanent link">&para;</a></h2>
 <p>The tool automatically picks up the following environment variables if the corresponding options are not provided:
 - <code>MCONFIG_COMPANY</code>
@@ -287,7 +324,10 @@ extra information you can get out of it.</p>
 <ol>
 <li>
 <p>List configurations:
-   <pre class="highlight"><code class="language-bash">mconfig --company mycomp --app myapp list</code></pre></p>
+   <pre class="highlight"><code class="language-bash">mconfig --company mycomp --app myapp list</code></pre>
+   A search path that cannot be read for lack of access rights is reported on stderr
+   (<code>Warning: search path not readable (permission denied): ...</code>), also for a directory below a parent
+   without access rights; the list is incomplete then.</p>
 </li>
 <li>
 <p>Show effective configuration:
@@ -297,11 +337,11 @@ mconfig show --company mycomp --app myapp --config settings</code></pre></p>
 </li>
 <li>
 <p>Get value and metadata for a specific key:
-   <pre class="highlight"><code class="language-bash">mconfig mycomp:myapp:db:password get</code></pre></p>
+   <pre class="highlight"><code class="language-bash">mconfig mycomp:myapp:db@password get</code></pre></p>
 </li>
 <li>
 <p>Change output to JSON for scripting:
-   <pre class="highlight"><code class="language-bash">mconfig mycomp:myapp:settings show -o JSON</code></pre></p>
+   <pre class="highlight"><code class="language-bash">mconfig mycomp:myapp:settings show -f JSON</code></pre></p>
 </li>
 <li>
 <p>See where the values in your configuration are coming from:

@@ -55,6 +55,8 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="15_test_mode.html">1.5 Test Mode</a>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="16_configuring_mconfig.html">1.6 Configuring mConfig and its Modules</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">Part 2 Core Concepts</span></p>
               <ul>
@@ -125,6 +127,8 @@
     </ul>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="snippets.html">4.7 Snippets Reference</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="48_migrating_to_0_9.html">4.8 Migrating to 0.9</a>
                   </li>
               </ul>
               <p class="caption"><span class="caption-text">Examples</span></p>
@@ -214,7 +218,7 @@ the last column says so.</p>
 </tr>
 <tr>
 <td><strong>Entry / key</strong></td>
-<td>One value with its metadata. The key is hierarchical, with <code>/</code> as separator; a dot is part of the key.</td>
+<td>One value with its metadata. The key is hierarchical, with <code>/</code> as separator: a relative path, the same in every storage. A dot is part of the key (names such as <code>db.password</code> or <code>tls.crt</code> contain dots).</td>
 <td><code>server/port</code></td>
 <td>–</td>
 </tr>
@@ -280,22 +284,28 @@ the last column says so.</p>
 <td>–</td>
 </tr>
 <tr>
-<td><strong>Storage provider</strong> (<em>planned, 0.9.0</em>)</td>
-<td>The plug-in for one kind of storage: it decides whether the storage may run, proposes default instances, and creates instances. "Provider" in the sense of a Terraform or OAuth provider. Today one storage object does both jobs, provider and instance.</td>
+<td><strong>Storage provider</strong> (since 0.9.0)</td>
+<td>The plug-in for one kind of storage, implemented as <code>ConfigStorageProvider</code>: it decides whether the storage may run, proposes default instances, and creates instances. "Provider" in the sense of a Terraform or OAuth provider. A storage with exactly one instance uses <code>SingleInstanceStorageProvider</code>.</td>
 <td>the Vault provider</td>
 <td>a ServiceLoader "service provider" (Java's term for any implementation found through <code>META-INF/services</code>)</td>
 </tr>
 <tr>
-<td><strong>Storage instance</strong> (<em>planned, 0.9.0</em>)</td>
-<td>One configured use of a storage, created by its provider.</td>
+<td><strong>Storage instance</strong> (since 0.9.0)</td>
+<td>One configured use of a storage, implemented as <code>ConfigStorageInstance</code> and created by its provider; its parameters are a <code>StorageInstanceSpec</code>.</td>
 <td>Vault at <code>https://vault.example.com:8200</code></td>
 <td>storage (the kind)</td>
 </tr>
 <tr>
+<td><strong>Storage category</strong> (since 0.9.0)</td>
+<td>What kind of source a storage is. Within one scope, the category sets a storage's rank; mConfig defines the categories and their order. See <a href="21_how_it_works.html#default-scope-and-source-hierarchy">storage categories</a>.</td>
+<td><code>DEPLOYMENT</code> (environment variables, Kubernetes), <code>SECRET_STORE_SHARED</code> (Vault)</td>
+<td>scope (ranks locations across the hierarchy; the category ranks storages within one scope)</td>
+</tr>
+<tr>
 <td><strong>Secrets provider</strong></td>
-<td>A provider whose instances supply secret values.</td>
-<td>–</td>
-<td>the <code>SECRET</code> schema property (marks an entry; see <a href="26_secrets_concept.html">Secrets Concept</a>)</td>
+<td>A provider whose instances supply secret values one at a time, on request. It implements <code>ConfigSecretsProvider</code> (since 0.9.0), and its instances <code>ConfigSecretsInstance</code>; <code>mconfigsecrets</code> presents each provider as a storage provider and each instance as a storage instance. mConfig ships none.</td>
+<td>an OS credential store (not yet shipped)</td>
+<td>the <code>SECRET</code> schema property (marks an entry; see <a href="26_secrets_concept.html">Secrets Concept</a>); a storage that also delivers secrets, such as Vault</td>
 </tr>
 </tbody>
 </table>
@@ -369,7 +379,7 @@ the last column says so.</p>
 </tr>
 <tr>
 <td><strong>Factory hook</strong></td>
-<td>A contribution that takes part in the factory's life cycle (initialise, post-initialise, close). Implemented today through the interface <code>ConfigFactoryComponent</code>, which will be renamed at a later interface change.</td>
+<td>A contribution that takes part in the factory's life cycle (initialise, post-initialise, close). Implemented through the interface <code>ConfigFactoryHook</code> (called <code>ConfigFactoryComponent</code> before 0.9.0). "Hook" in the sense of a hook point: core calls the registered code at given moments. It intercepts or replaces nothing.</td>
 <td>the secrets adapter in <code>mConfigSecrets</code>, the schema exporter in <code>mConfigSourceFilesystem</code></td>
 <td>component</td>
 </tr>
@@ -387,7 +397,7 @@ the last column says so.</p>
 </tr>
 <tr>
 <td><strong>Context</strong></td>
-<td>The object mConfig hands to a module during set-up: <code>BootstrapConfigContext</code> for storages, <code>ConfigFactoryInstanceContext</code> for factory hooks.</td>
+<td>The object mConfig hands to a module during set-up: <code>ConfigFactoryContext</code> when a storage instance, format or factory hook is initialised, <code>BootstrapConfigContext</code> when a storage instance reads its bootstrap configuration (<code>postInit</code>).</td>
 <td><code>ctx.getRestrictedConfig("vault", scopes)</code></td>
 <td>facts</td>
 </tr>

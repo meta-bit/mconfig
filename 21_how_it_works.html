@@ -55,6 +55,8 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="15_test_mode.html">1.5 Test Mode</a>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="16_configuring_mconfig.html">1.6 Configuring mConfig and its Modules</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">Part 2 Core Concepts</span></p>
               <ul class="current">
@@ -69,6 +71,12 @@
     <li class="toctree-l2"><a class="reference internal" href="#concept-scopes">Concept: Scopes</a>
         <ul>
     <li class="toctree-l3"><a class="reference internal" href="#default-scope-and-source-hierarchy">Default scope and source hierarchy</a>
+        <ul>
+    <li class="toctree-l4"><a class="reference internal" href="#why-secret-stores-rank-above-deployment-sources">Why secret stores rank above deployment sources</a>
+    </li>
+    <li class="toctree-l4"><a class="reference internal" href="#changes-from-08">Changes from 0.8</a>
+    </li>
+        </ul>
     </li>
     <li class="toctree-l3"><a class="reference internal" href="#filesystem-search-paths-fileconfigstorage">Filesystem search paths (FileConfigStorage)</a>
     </li>
@@ -170,6 +178,8 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="snippets.html">4.7 Snippets Reference</a>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="48_migrating_to_0_9.html">4.8 Migrating to 0.9</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">Examples</span></p>
               <ul>
@@ -247,17 +257,16 @@ During <code>build()</code>, the factory searches the classpath for the componen
 <p>Settings found in this file are used to populate the internal <code>ConfigFactorySettings</code>, filling in
 features that the code has not set. Because the file is bound to company and application, every
 component using mConfig configures only its own factories. Security-relevant switches such as
-<code>ALLOW_MCONFIG_RUNTIME_SETTINGS</code> can only be set in code. The global file
-<code>.config/metabit/mConfig/mconfig.properties</code> is deprecated and will be removed before 0.9.0.
+<code>ALLOW_MCONFIG_RUNTIME_SETTINGS</code> can only be set in code. The former global file
+<code>.config/metabit/mConfig/mconfig.properties</code> is not read since 0.9.0.
 See <a href="25_config_features.html#self-configuration-per-component">Self-configuration per component</a>.</p>
 <p>The ConfigFactory in turn produces individual Configuration objects.</p>
 <h3 id="2-phase-bootstrapping-post-initialization">2-Phase Bootstrapping (Post-Initialization)<a class="headerlink" href="#2-phase-bootstrapping-post-initialization" title="Permanent link">&para;</a></h3>
-<p>For advanced self-configuration, mConfig supports a 2-phase bootstrapping process. Once the <code>ConfigFactory</code> is fully initialized and the initial configuration stack is built, a <code>postInit</code> hook is called on all registered <code>ConfigStorageInterface</code>, <code>ConfigSecretsProviderInterface</code>, <code>ConfigFactoryComponent</code>, and <code>ConfigLoggingInterface</code> modules. Storages receive a <code>BootstrapConfigContext</code>; the other module types receive the <code>ConfigFactory</code>.</p>
+<p>For advanced self-configuration, mConfig supports a 2-phase bootstrapping process. Once the <code>ConfigFactory</code> is fully initialized and the initial configuration stack is built, a <code>postInit</code> hook is called on all storage instances (<code>ConfigStorageInstance</code>), factory hooks (<code>ConfigFactoryHook</code>) and loggers (<code>ConfigLoggingInterface</code>). Secrets providers take part as storages, through the secrets adapter of <code>mConfigSecrets</code>. Storage instances receive a <code>BootstrapConfigContext</code>; the other module types receive the <code>ConfigFactory</code>. Each object's <code>postInit</code> runs once.</p>
 <p>The execution order for the <code>postInit</code> hook is deterministic:
-1.  <strong><code>ConfigStorageInterface</code></strong>: Storages read their own connection settings via <code>BootstrapConfigContext.getRestrictedConfig(name, scopes)</code>, limited to scopes they do not serve themselves.
-2.  <strong><code>ConfigSecretsProviderInterface</code></strong>: Secrets providers can fetch credentials from the now-ready storages.
-3.  <strong><code>ConfigFactoryComponent</code></strong>: Administrative components (e.g., schema exporters) perform their tasks.
-4.  <strong><code>ConfigLoggingInterface</code></strong>: The logger refines its configuration (e.g., remote endpoints) using the complete stack.</p>
+1.  <strong><code>ConfigStorageInstance</code></strong>: Instances run in storage order (category rank, then <code>STORAGE_TYPE_PRIORITIES</code>, then storage ID). They read their own connection settings via <code>BootstrapConfigContext.getRestrictedConfig(name, scopes)</code>, limited to scopes they do not serve themselves.
+2. <strong><code>ConfigFactoryHook</code></strong>: Administrative components (e.g., schema exporters) perform their tasks.
+3.  <strong><code>ConfigLoggingInterface</code></strong>: The logger refines its configuration (e.g., remote endpoints) using the complete stack.</p>
 <p>This allows modules to use the fully functional <code>ConfigFactory</code> to retrieve their own settings from any available source (including other modules) or perform post-startup administrative tasks. For example, a cloud storage module could use <code>postInit</code> to fetch its access credentials from a secrets provider that was initialized in the first phase, or a schema exporter component could automatically write discovered schemas to a specific directory. Advanced logging implementations can also use this hook to refine their remote endpoints or tokens using the fully resolved configuration hierarchy.</p>
 <p>That's the startup phase; once that is done, you use the Configuration objects.</p>
 <hr />
@@ -265,25 +274,115 @@ See <a href="25_config_features.html#self-configuration-per-component">Self-conf
 <p>mConfig uses the concept of hierarchical <strong>Scopes</strong>. This determines the priority and visibility of configuration entries across different environments.</p>
 <p>See the dedicated <strong><a href="20_scopes.html">Scopes</a></strong> section for a detailed explanation of the scope hierarchy and its importance.</p>
 <h3 id="default-scope-and-source-hierarchy">Default scope and source hierarchy<a class="headerlink" href="#default-scope-and-source-hierarchy" title="Permanent link">&para;</a></h3>
-<p>Resolution priority between different storage types (within the same scope) is deterministic.</p>
-<p><strong>Default Storage Priority (Highest to Lowest):</strong>
-1. <code>RAM</code> (In-memory overrides)
-2. <code>secrets</code> (Encrypted/sensitive data)
-3. <code>vault</code> (HashiCorp Vault)
-4. <code>aws-secrets</code> (AWS Secrets Manager)
-5. <code>envvar</code> (Environment variables, SESSION scope)
-6. <code>files</code> (Local filesystem)
-7. <code>registry</code> (Windows Registry)
-8. <code>registryjni</code> (Windows Registry JNI)
-9. <code>zookeeper</code> (ZooKeeper module)
-10. <code>JAR</code> (Classpath resources/defaults)</p>
-<p>An entry also covers the IDs it prefixes up to a <code>-</code> or <code>.</code>: <code>RAM</code> covers <code>RAM-RUNTIME</code> and <code>RAM-SESSION</code>,
-<code>secrets</code> covers <code>secrets.&lt;provider&gt;</code>. So in the SESSION scope a value put by code wins over an environment
-variable, which wins over a SESSION file.
-Storages not in this list, such as <code>kubernetes</code> and <code>kubernetes-fabric8</code>, rank below all listed ones.
-The ConfigMap and Secret directories the Kubernetes modules mount into the <code>CLUSTER</code> scope are read
-through <code>files</code> and rank as such.</p>
-<p>Use <code>STORAGE_TYPE_PRIORITIES</code> to change this order within a scope.</p>
+<p>Scope ranks first: a value from a higher scope wins, whatever storage holds it. Within one scope, storages are
+ranked by their <strong>storage category</strong> (since 0.9.0): what kind of source a storage is. Each storage declares its
+category in its module descriptor; mConfig keeps the order of the categories. A storage does not need to appear in
+a list kept by mConfig to get a sensible rank.</p>
+<table>
+<thead>
+<tr>
+<th>Rank</th>
+<th>Category</th>
+<th>Meaning</th>
+<th>Storages</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><code>IN_MEMORY</code></td>
+<td>set by the program at run time</td>
+<td><code>RAM-RUNTIME</code>, <code>RAM-SESSION</code></td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>SECRET_STORE_LOCAL</code></td>
+<td>a secret store read locally, without network access: the operating system's credential store, secret volumes mounted and kept current by the platform</td>
+<td><code>kubernetes-secret-mounts</code></td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>SECRET_STORE_SHARED</code></td>
+<td>a remote secret store, read over the network</td>
+<td><code>aws-secrets</code>, <code>vault</code></td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>DEPLOYMENT</code></td>
+<td>injected by the deployment: process environment, pod spec, mounted ConfigMap volumes</td>
+<td><code>envvar</code>, <code>kubernetes</code>, <code>kubernetes-fabric8</code>, <code>kubernetes-mounts</code></td>
+</tr>
+<tr>
+<td>5</td>
+<td><code>LOCAL</code></td>
+<td>persistent on this machine</td>
+<td><code>files</code>, <code>registry</code>, <code>registryjni</code></td>
+</tr>
+<tr>
+<td>6</td>
+<td><code>SHARED</code></td>
+<td>remote, shared by several machines</td>
+<td><code>zookeeper</code></td>
+</tr>
+<tr>
+<td>7</td>
+<td><code>BUNDLED</code></td>
+<td>shipped with the program</td>
+<td><code>JAR</code></td>
+</tr>
+</tbody>
+</table>
+<p>So in the SESSION scope a value put by code wins over an environment variable, which wins over a SESSION file.</p>
+<ul>
+<li><strong>Ties within a category:</strong> storages are ordered alphabetically by storage ID, and the ID that sorts first ranks
+  higher. "Alphabetically" means character by character, by character code, case-sensitive, and the same in every
+  locale (Java's <code>String.compareTo</code>). Storage IDs contain only ASCII letters, digits, <code>-</code> and <code>_</code>, so this is ASCII
+  order: <code>-</code> before digits, digits before capital letters, capital letters before small ones, <code>_</code> between the two.
+  An ID ranks above any longer ID it starts with: <code>kubernetes</code> above <code>kubernetes-fabric8</code>. This rule only makes the
+  order repeatable; it says nothing about which storage is better. If the order of two storages in one category
+  matters to you, set it with <code>STORAGE_TYPE_PRIORITIES</code>.</li>
+<li><strong>Several instances of one storage</strong> (two Vault servers, say) keep the order in which they were configured.</li>
+<li><strong>Locations added later</strong>, with <code>ConfigFactoryBuilder.addSource()</code> or by factory hooks, are placed at their rank
+  too. Among locations of equal rank, the one added later ranks higher.</li>
+<li><strong><code>STORAGE_TYPE_PRIORITIES</code></strong>, if set, wins over the categories. It may name only some storages; the ones it does
+  not name follow in category order. An entry also covers the IDs it prefixes up to a <code>-</code> or <code>.</code>: <code>RAM</code> covers
+  <code>RAM-RUNTIME</code> and <code>RAM-SESSION</code>. Its default lists mConfig's own storages in category order.</li>
+<li><strong>Storages without a category</strong> rank below all categories. None of mConfig's own storages is without one; secrets
+  providers declare theirs (<code>SECRET_STORE_LOCAL</code> or <code>SECRET_STORE_SHARED</code>).</li>
+</ul>
+<p>The Kubernetes modules read ConfigMaps and Secrets through the API as <code>kubernetes</code> (or <code>kubernetes-fabric8</code>), in the
+<code>CLUSTER</code> scope: they are cluster objects. The volumes mounted into the pod come from the pod spec, like environment
+variables, so they are read in the <code>SESSION</code> scope (since 0.9.0): ConfigMap volumes as <code>kubernetes-mounts</code>
+(<code>DEPLOYMENT</code>), Secret volumes as <code>kubernetes-secret-mounts</code> (<code>SECRET_STORE_LOCAL</code>, one file per key, every entry
+secret; module <code>mConfigSourceMountedSecrets</code>). Within <code>SESSION</code> this gives: Secret volume &gt; environment variable &gt;
+ConfigMap volume. ConfigMap volumes are the pod's structured baseline; a single <code>env:</code> entry is how operators
+override one key (a Deployment patch, <code>kubectl set env</code>, a CI/CD pipeline) without editing the ConfigMap. Local
+files (<code>USER</code>, <code>HOST</code>, <code>APPLICATION</code>) no longer shadow the mounts; to let a local directory win, add it at <code>RUNTIME</code>
+with <code>ADDITIONAL_RUNTIME_DIRECTORIES</code>.</p>
+<h4 id="why-secret-stores-rank-above-deployment-sources">Why secret stores rank above deployment sources<a class="headerlink" href="#why-secret-stores-rank-above-deployment-sources" title="Permanent link">&para;</a></h4>
+<p>Secret stores are run by people and services trusted specifically with secrets. Environment variables, Helm values
+and other deployment values can be changed by everyone who deploys. A component built for secrets therefore takes
+precedence for secrets.</p>
+<p>Spring Boot, Quarkus and .NET rank the other way round by default: command-line arguments, then environment
+variables, then application properties, with a secret store integration (such as Spring Cloud Vault) as just
+another property source below the environment. That order comes from the 12-Factor App methodology (around 2011),
+which assumed that all environment-specific configuration and secrets come in through the process environment,
+within one trust boundary. It did not anticipate dynamic secret engines (short-lived database credentials),
+automated rotation, dedicated out-of-process secret managers, zero-trust architectures or multi-tenant clusters.</p>
+<p><strong>Scope still ranks before category.</strong> With the default scopes, environment variables (<code>SESSION</code>) and Kubernetes
+values (<code>CLUSTER</code>) still override Vault and AWS Secrets Manager (<code>CLOUD</code>); the category only decides between
+storages in one scope. Values that must not be overridden belong in the <code>POLICY</code> scope.</p>
+<h4 id="changes-from-08">Changes from 0.8<a class="headerlink" href="#changes-from-08" title="Permanent link">&para;</a></h4>
+<ul>
+<li>Secret stores and Kubernetes have a rank of their own. Before, <code>kubernetes</code> and <code>kubernetes-fabric8</code> ranked below
+  all listed storages, and the mounted volumes were read through <code>files</code> and ranked as such.</li>
+<li><code>secrets.&lt;provider&gt;</code> ranked second; without a category it now ranks last.</li>
+<li>Locations added with <code>addSource()</code> or by factory hooks always ranked highest in their scope; now they are placed
+  at their rank. A file location added in <code>SESSION</code>, for example, now ranks below the environment variables.</li>
+</ul>
+<p>See <a href="48_migrating_to_0_9.html#behaviour-changes-to-check">Migrating to 0.9</a>.</p>
+<p>The category list is a working list. It is reviewed and completed before 1.0; categories can be added or split
+without breaking existing modules.</p>
 <h3 id="filesystem-search-paths-fileconfigstorage">Filesystem search paths (FileConfigStorage)<a class="headerlink" href="#filesystem-search-paths-fileconfigstorage" title="Permanent link">&para;</a></h3>
 <p>The lists below show the default candidate search paths <em>as considered for the search list</em>.
 Earlier entries are preferred for <strong>creation</strong>; later entries override earlier ones
@@ -302,6 +401,9 @@ e.g. on Linux <code>/usr/local/etc/&lt;app&gt;</code> overrides <code>/etc/opt/&
 </blockquote>
 <p><strong>Linux (and most Unix-like systems)</strong></p>
 <p>HOST scope:
+- <code>/etc/&lt;app&gt;/&lt;subPath&gt;</code>: the traditional place of distribution-packaged software (<code>/etc/nginx/</code>). Lowest in HOST,
+  so every location below overrides it; read so that existing installations keep working (read in 0.8.0 to 0.8.9,
+  not in 0.8.12 to 0.8.17, again since 0.9.0).
 - <code>$XDG_CONFIG_DIRS</code> (default <code>/etc/xdg</code>), each entry: <code>&lt;dir&gt;/&lt;app&gt;</code>
 - <code>/etc/opt/[&lt;company&gt;/]&lt;app&gt;/&lt;subPath&gt;</code>
 - <code>/etc/opt/&lt;app&gt;/&lt;subPath&gt;</code>
@@ -387,7 +489,7 @@ entries, and some information about them.</p>
 <h4 id="the-validation-process">The Validation Process<a class="headerlink" href="#the-validation-process" title="Permanent link">&para;</a></h4>
 <p>When a configuration is accessed:
 1. <strong>Discovery</strong>: The library searches for the key through the layered stack.
-2. <strong>Type Enforcement</strong>: If a schema is active, the raw data from a <code>ConfigSource</code> is checked against the type specified in the schema. If it does not fit (e.g., "abc" for a <code>NUMBER</code>), the value is invalid.
+2. <strong>Type Enforcement</strong>: If a schema is active, the raw data from a layer is checked against the type specified in the schema. If it does not fit (e.g., "abc" for a <code>NUMBER</code>), the value is invalid.
 3. <strong>Constraint Checking</strong>: The value is checked against validation rules (regex, ranges, enums, named formats, arity).
 4. <strong>Outcome</strong>:
    - <strong>Valid</strong>: The entry is returned.
@@ -412,7 +514,7 @@ entries, and some information about them.</p>
 <p>There's two different aspects to changes.</p>
 <p>First, getting notifications when the <em>value</em> of a config entry changes.
 This is actively checking, even polling, for changes, to notify your code about
-such events. It checks across different ConfigSources, formats, and the like.</p>
+such events. It checks across different storages, formats, and the like.</p>
 <p>mConfig provides a subscription mechanism via <code>subscribeToUpdates(Consumer&lt;ConfigLocation&gt;)</code>. 
 This allows applications (and tools like the <code>mconfig monitor</code> command) to react
 to configuration changes in real-time.</p>
@@ -425,9 +527,9 @@ refresh automatically. → <code>ConfigFeature.UPDATE_CHECK_FREQUENCY_MS</code><
 <p>mConfig uses these concepts for separation of concerns:</p>
 <ul>
 <li>
-<p><strong>ConfigStorage</strong> (<code>ConfigStorageInterface</code>) is an access medium: filesystem, classpath/JAR resources,
-  Windows registry, environment variables, network services such as ZooKeeper or Vault.
-  It provides the technical access. Examples: <code>FileConfigStorage</code>, <code>JARConfigSource</code>, <code>EnvVarConfigStorage</code>,
+<p><strong>ConfigStorage</strong> (<code>ConfigStorageProvider</code> for the kind, <code>ConfigStorageInstance</code> for one configured use) is an
+  access medium: filesystem, classpath/JAR resources, Windows registry, environment variables, network services
+  such as ZooKeeper or Vault. It provides the technical access. Examples: <code>FileConfigStorage</code>, <code>JARConfigSource</code>, <code>EnvVarConfigStorage</code>,
   <code>WindowsRegistryConfigSource</code>, <code>VaultConfigStorage</code>, <code>SchemaDefaultConfigStorage</code>.</p>
 </li>
 <li>
@@ -441,15 +543,16 @@ refresh automatically. → <code>ConfigFeature.UPDATE_CHECK_FREQUENCY_MS</code><
 <p><strong>ConfigLocation</strong>: a place where a configuration may be found: storage, storage-specific handle
   (e.g. a directory), and scope. The <code>ConfigSearchList</code> of a factory is a list of these.</p>
 </li>
-<li>
-<p><strong>ConfigSource</strong>: a <code>ConfigLocation</code> that has been instantiated, so there is a layer to it.</p>
-</li>
-<li>
-<p><strong>ConfigLayer</strong>: the concrete data read from one location, mapped to hierarchical keys.
+</ul>
+<p>Since 0.9.0 the public <code>ConfigLocation</code> is read-only: scope, location string, URI. Storages and formats work
+  with its SPI subtype <code>ConfigStorageLocation</code>, which adds the storage, its opaque handle and the format. One
+  location type covers two levels, linked by <code>getParent()</code>: a <em>search location</em> in the search list, and a
+  <em>layer location</em> for the place one layer was read from (a specific file, for example).</p>
+<ul>
+<li><strong>ConfigLayer</strong>: the concrete data read from one location, mapped to hierarchical keys.
   For blob-like storages (files, ZooKeeper BLOBs, JAR resources) a format produces the layer;
   storages with structured data of their own (Windows registry, environment variables, Vault)
-  produce it themselves.</p>
-</li>
+  produce it themselves.</li>
 </ul>
 <p><strong>Module naming</strong>: a module named <code>mConfigSource&lt;Name&gt;</code> (e.g. <code>mConfigSourceFilesystem</code>,
 <code>mConfigSourceVault</code>) provides a storage, despite "Source" in its name.</p>
@@ -459,8 +562,8 @@ refresh automatically. → <code>ConfigFeature.UPDATE_CHECK_FREQUENCY_MS</code><
     ConfigSearchList ||--|{ ConfigLocation : contains
     ConfigLocation   }|--|| ConfigStorage : "accessed through"
     Configuration    ||--|{ ConfigLayer : "stacks"
-    ConfigLayer      ||--|| ConfigSource : "read from"
-    ConfigSource     ||--|| ConfigLocation : "is an instantiated"
+    ConfigLayer      ||--|| ConfigLocation : "holds its (layer) location"
+    ConfigLocation   |o--o| ConfigLocation : "parent (search location)"
     ConfigStorage    ||--o{ ConfigFormat : "may use"
 
     Configuration    ||--o| ConfigSchema : "may use"

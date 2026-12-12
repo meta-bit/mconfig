@@ -55,6 +55,8 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../15_test_mode.html">1.5 Test Mode</a>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../16_configuring_mconfig.html">1.6 Configuring mConfig and its Modules</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">Part 2 Core Concepts</span></p>
               <ul>
@@ -113,6 +115,8 @@
                   <li class="toctree-l1"><a class="reference internal" href="../47_glossary.html">4.6 Glossary</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../snippets.html">4.7 Snippets Reference</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../48_migrating_to_0_9.html">4.8 Migrating to 0.9</a>
                   </li>
               </ul>
               <p class="caption"><span class="caption-text">Examples</span></p>
@@ -233,18 +237,19 @@ public final class MyModuleFeatures {
     // .setFeature("My_Custom_API_URL", "https://api.test.com")
     .build();</code></pre>
 <h3 id="3-using-self-configuration">3. Using Self-Configuration<a class="headerlink" href="#3-using-self-configuration" title="Permanent link">&para;</a></h3>
-<p>You can also set extension features in the <code>mconfig.properties</code> file located in the <code>.config/metabit/mConfig/</code> classpath directory:</p>
-<pre class="highlight"><code class="language-properties"># .config/metabit/mConfig/mconfig.properties
+<p>You can also set extension features in the component's own <code>mconfig.properties</code>, in the
+<code>.config/&lt;company&gt;/&lt;application&gt;/</code> classpath directory (the global <code>.config/metabit/mConfig/mconfig.properties</code> is
+not read since 0.9.0):</p>
+<pre class="highlight"><code class="language-properties"># .config/&lt;company&gt;/&lt;application&gt;/mconfig.properties
 MY_CUSTOM_API_URL = https://api.prod.com
 TEST_MODE = true</code></pre>
 <h2 id="implementation-tip-accessing-the-feature-in-a-module">Implementation Tip: Accessing the Feature in a Module<a class="headerlink" href="#implementation-tip-accessing-the-feature-in-a-module" title="Permanent link">&para;</a></h2>
-<p>Inside your <code>ConfigStorageInterface</code> or <code>ConfigFormatInterface</code> implementation, you can retrieve the value from the settings context:</p>
-<pre class="highlight"><code class="language-java">public void updateConfigurationLayers(ConfigFactorySettings settings) {
-    // Access using the constant
-    String apiUrl = (String) settings.getFeature(MyModuleFeatures.CUSTOM_API_URL);
-
-    // Or use the provided helper in Settings for core types
-    // String apiUrl = settings.getString(MyModuleFeatures.CUSTOM_API_URL);
+<p>Inside your <code>ConfigStorageInstance</code> (or <code>ConfigStorageProvider</code>, in <code>test(FactorySettings, logger)</code>), you can retrieve the value from the factory's settings. An instance gets them in <code>init(ConfigFactoryContext)</code>:</p>
+<pre class="highlight"><code class="language-java">public boolean init(ConfigFactoryContext ctx) {
+    FactorySettings settings = ctx.getSettings();
+    String apiUrl = settings.getString(MyModuleFeatures.CUSTOM_API_URL);
+    // ...
+    return true;
 }</code></pre>
               
             </div>

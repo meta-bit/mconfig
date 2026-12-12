@@ -55,6 +55,8 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="15_test_mode.html">1.5 Test Mode</a>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="16_configuring_mconfig.html">1.6 Configuring mConfig and its Modules</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">Part 2 Core Concepts</span></p>
               <ul class="current">
@@ -99,6 +101,10 @@
     <li class="toctree-l2"><a class="reference internal" href="#234-configschemafactory">2.3.4 ConfigSchemaFactory</a>
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#235-future-proofing-with-the-mandatory-block">2.3.5 Future-Proofing with the MANDATORY block</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#why-a-schema-is-refused-instead-of-loaded-with-a-warning">Why a schema is refused instead of loaded with a warning</a>
+    </li>
+        </ul>
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#236-formats">2.3.6 Formats</a>
         <ul>
@@ -165,6 +171,8 @@
                   <li class="toctree-l1"><a class="reference internal" href="47_glossary.html">4.6 Glossary</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="snippets.html">4.7 Snippets Reference</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="48_migrating_to_0_9.html">4.8 Migrating to 0.9</a>
                   </li>
               </ul>
               <p class="caption"><span class="caption-text">Examples</span></p>
@@ -260,6 +268,14 @@ When a configuration is loaded (e.g., via <code>getConfig(name)</code>), mConfig
 }</code></pre></p>
 <h2 id="233-schema-structure">2.3.3 Schema Structure<a class="headerlink" href="#233-schema-structure" title="Permanent link">&para;</a></h2>
 <p>Schemas are typically defined in JSON format. A schema file can contain a single schema or multiple named schemas.</p>
+<p>A named schema object may carry, next to <code>NAME</code> and <code>ENTRIES</code>:</p>
+<ul>
+<li><code>VERSION</code>: the revision of your own contract (a string, e.g. <code>"1.2.0"</code>); mConfig stores it and does not interpret it.</li>
+<li><code>EDITION</code> (since 0.9.0): the edition of the schema file format, a positive integer; absent means 1. mConfig 0.9
+  reads edition 1. A schema with a higher edition, or with an <code>EDITION</code> that is not a positive integer, is refused
+  with <code>ConfigSchemaException</code>: a newer edition may change what properties mean, and a schema is not loaded half
+  understood. Leave it out unless a tool wrote it; the plain entry array is always edition 1.</li>
+</ul>
 <h3 id="2331-schema-entry-properties">2.3.3.1 Schema Entry Properties<a class="headerlink" href="#2331-schema-entry-properties" title="Permanent link">&para;</a></h3>
 <p>Each entry in a schema (within the <code>ENTRIES</code> list) can have the following properties:</p>
 <table>
@@ -300,11 +316,6 @@ When a configuration is loaded (e.g., via <code>getConfig(name)</code>), mConfig
 <td style="text-align: left;"><code>SECRET</code></td>
 <td style="text-align: left;">Boolean</td>
 <td style="text-align: left;">If <code>true</code>, the entry holds a cryptographic secret or credential: it is redacted in logs, kept out of the JVM String pool, and retrieved via <code>getSecret()</code>. (Optional, defaults to <code>false</code>)</td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>SENSITIVE</code></td>
-<td style="text-align: left;">Boolean</td>
-<td style="text-align: left;">If <code>true</code>, the entry holds information that must not be disclosed, typically personal data under GDPR. <strong>Defined but not yet enforced</strong> — see below. (Optional, defaults to <code>false</code>)</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>HIDDEN</code></td>
@@ -391,17 +402,17 @@ findable, correctable and erasable.</p>
 <tr>
 <td style="text-align: left;"><code>SENSITIVE</code></td>
 <td style="text-align: left;">no</td>
-<td style="text-align: left;">recognised and stored; no redaction or export suppression yet</td>
+<td style="text-align: left;">planned (personal data); a schema using it is refused until then</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>READ_ONLY</code></td>
 <td style="text-align: left;">no</td>
-<td style="text-align: left;">recognised and stored; writes are not blocked yet</td>
+<td style="text-align: left;">planned (0.9.5); a schema using it is refused until then</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>WRITE_ONLY</code></td>
 <td style="text-align: left;">no</td>
-<td style="text-align: left;">recognised and stored; reads are not blocked yet</td>
+<td style="text-align: left;">planned (0.9.5); a schema using it is refused until then</td>
 </tr>
 </tbody>
 </table>
@@ -411,10 +422,12 @@ stored but is not consulted by the secrets handling, which reads only the separa
 property. Always write <code>"SECRET": true</code>. Using the flag alone means the value is <em>not</em>
 protected — no redaction, no <code>SecretValue</code>, no wiping.</p>
 </blockquote>
-<p>Since 0.8.15, loading a schema logs a WARNING for each entry that uses a marker without effect:
-<code>SECRET</code> in <code>FLAGS</code> without <code>"SECRET": true</code> (the value is not protected), and <code>SENSITIVE</code>,
-<code>READ_ONLY</code> or <code>WRITE_ONLY</code> (not enforced yet). <code>SECRET</code> in <code>FLAGS</code> next to <code>"SECRET": true</code> is
-redundant and not reported. 0.9.0 will be stricter.</p>
+<p>Since 0.9.0, a schema with an entry that uses a marker without effect is <strong>refused as a whole</strong>: <code>SECRET</code> in
+<code>FLAGS</code> without <code>"SECRET": true</code> (the value would not be protected), and <code>SENSITIVE</code>, <code>READ_ONLY</code> or <code>WRITE_ONLY</code>
+(not enforced yet). A schema is a contract, just like code; one that promises protection mConfig does not give fails
+at load, with all such entries named in one message, so a test run finds them all at once (see
+<a href="#why-a-schema-is-refused-instead-of-loaded-with-a-warning">why</a>). <code>SECRET</code> in <code>FLAGS</code> next to
+<code>"SECRET": true</code> is redundant and accepted. (0.8.15 to 0.8.17 only logged a WARNING.)</p>
 <h3 id="2332-arity-arity">2.3.3.2 Arity (<code>ARITY</code>)<a class="headerlink" href="#2332-arity-arity" title="Permanent link">&para;</a></h3>
 <p>The <code>ARITY</code> property defines the constraints on the number of elements for an entry. This is especially useful for <code>MULTIPLE_STRINGS</code> and <code>ENUM_SET</code> types.</p>
 <ul>
@@ -540,7 +553,22 @@ schema.addSchemaEntry(entry);</code></pre>
   }
 }</code></pre>
 In this example, if a future version of mConfig introduces a <code>UNIT</code> feature and it's placed inside <code>MANDATORY</code>, an older version that doesn't know about <code>UNIT</code> will refuse to load the schema, preventing potential misconfiguration (e.g., interpreting milliseconds as seconds).</p>
-<p>Features outside the <code>MANDATORY</code> block that are unknown to the library are silently ignored.</p>
+<p>Keys outside the <code>MANDATORY</code> block that are unknown to the library are optional: they are ignored with a WARNING,
+so a schema written for a newer mConfig still loads. Since 0.9.0 there are two exceptions, which refuse the schema:</p>
+<ul>
+<li>a key that looks like a typing error of a known key (<code>SECERT</code>, <code>DEFUALT</code>, <code>KEYS</code>); the message names the key it
+  probably means. A mistyped <code>SECRET</code> would otherwise leave a credential unprotected without a word. The check
+  compares spelling (one or two letters off); any key containing <code>SECRET</code> (<code>IS_SECRET</code>, <code>SECRET_KEY</code>) counts as
+  meaning <code>SECRET</code> too;</li>
+<li><code>SENSITIVE</code>, <code>READ_ONLY</code> or <code>WRITE_ONLY</code> written as a property: they exist only as <code>FLAGS</code> values, and are not
+  enforced yet.</li>
+</ul>
+<p>Keys starting with <code>x-</code> or <code>$</code> (<code>"x-owner"</code>, <code>"$comment"</code>) are your own annotations and pass silently.</p>
+<h3 id="why-a-schema-is-refused-instead-of-loaded-with-a-warning">Why a schema is refused instead of loaded with a warning<a class="headerlink" href="#why-a-schema-is-refused-instead-of-loaded-with-a-warning" title="Permanent link">&para;</a></h3>
+<p>A schema is a contract, just like code. A program that does not compile is not run with a warning; a schema that
+promises something mConfig would not do (protect a value marked with an unenforced flag, apply a mistyped
+<code>DEFAULT</code>) is not loaded either. Every problem of a file is named in one message, so a single test run or CI job
+finds them all.</p>
 <h2 id="236-formats">2.3.6 Formats<a class="headerlink" href="#236-formats" title="Permanent link">&para;</a></h2>
 <p>mConfig supports several JSON structures for defining schemas:</p>
 <h3 id="2361-named-schema-object">2.3.6.1 Named Schema Object<a class="headerlink" href="#2361-named-schema-object" title="Permanent link">&para;</a></h3>
@@ -560,7 +588,13 @@ In this example, if a future version of mConfig introduces a <code>UNIT</code> f
 <h2 id="237-discovery">2.3.7 Discovery<a class="headerlink" href="#237-discovery" title="Permanent link">&para;</a></h2>
 <p>Schemas are automatically discovered from multiple locations:</p>
 <ol>
-<li><strong>Classpath</strong>: Scanned within <code>.config/</code> directories. Filenames should follow the pattern <code>name.mconfig-schema.json</code>.</li>
+<li><strong>Classpath</strong>: <code>&lt;configName&gt;.mconfig-schema.json</code> next to the configuration's defaults, at the levels the
+    configuration files are read from, most specific first: <code>.config/&lt;company&gt;/&lt;application&gt;/</code>, <code>.config/&lt;application&gt;/</code>,
+    then <code>.config/</code> itself (with <code>SUB_PATH</code>, its subdirectory of the first two). The most specific level wins. Since
+    0.9.0 schemas below other companies' or applications' directories do not apply: each component that uses mConfig
+    gets only its own schemas. When a configuration is opened and no schema is known for it, mConfig also looks for the
+    file by its exact name, so a schema is found in a JAR built without directory entries too (where listing
+    <code>.config/</code> finds nothing). Modules' own schemas are not found here; they are declared in the module descriptor.</li>
 <li><strong>Filesystem (Local Repository)</strong>: Scanned in prioritized OS-specific locations to allow system-wide sharing and hardening. Schemas are stored under an app-scoped subdirectory:<ul>
 <li><code>[&lt;company&gt;/]&lt;application&gt;/&lt;configName&gt;.mconfig-schema.json</code></li>
 <li>If company is blank/null/whitespace, the company segment is omitted (app-only paths).</li>
@@ -573,7 +607,7 @@ In this example, if a future version of mConfig introduces a <code>UNIT</code> f
 <h3 id="2371-precedence-and-control">2.3.7.1 Precedence and Control<a class="headerlink" href="#2371-precedence-and-control" title="Permanent link">&para;</a></h3>
 <p>By default, schemas found in the filesystem take precedence over those found on the classpath. This allows administrators to override or harden configuration contracts without modifying the application binaries.</p>
 <p>This behavior can be controlled via <code>ConfigFeature</code>:
-*   <code>ALLOW_LOCAL_SCHEMA_OVERRIDE</code> (default <code>true</code>): Set to <code>false</code> to ignore filesystem schemas and lock the application to bundled contracts. Deprecated since 0.8.17: 0.9.0 replaces it with an allowlist of schema sources. It keeps working in 0.8.x; keep using it until then.
+*   <code>ALLOW_LOCAL_SCHEMA_OVERRIDE</code> (default <code>true</code>): Set to <code>false</code> to ignore filesystem schemas and lock the application to bundled contracts. Deprecated since 0.8.17: 0.9.6 replaces it with an allowlist of schema sources, 0.9.10 removes it. It keeps working until then.
 *   <code>LOCAL_SCHEMA_DIRECTORY</code>: Can be used to specify a custom directory for schema discovery instead of the OS defaults.</p>
 <h2 id="developer-notes">Developer Notes<a class="headerlink" href="#developer-notes" title="Permanent link">&para;</a></h2>
 <p>For internals/parsing/validation details, see project <code>devdocs/config_schemas_internals.md</code> (not included in public docs).</p>

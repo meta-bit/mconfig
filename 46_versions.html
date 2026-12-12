@@ -55,6 +55,8 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="15_test_mode.html">1.5 Test Mode</a>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="16_configuring_mconfig.html">1.6 Configuring mConfig and its Modules</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">Part 2 Core Concepts</span></p>
               <ul>
@@ -110,7 +112,7 @@
                   </li>
                   <li class="toctree-l1 current"><a class="reference internal current" href="#">4.5 Versions</a>
     <ul class="current">
-    <li class="toctree-l2"><a class="reference internal" href="#release-plan-as-of-2026-11-21">Release plan (as of 2026-11-21)</a>
+    <li class="toctree-l2"><a class="reference internal" href="#release-plan-as-of-2026-12-06">Release plan (as of 2026-12-06)</a>
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#released-versions">Released versions</a>
     </li>
@@ -119,6 +121,8 @@
                   <li class="toctree-l1"><a class="reference internal" href="47_glossary.html">4.6 Glossary</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="snippets.html">4.7 Snippets Reference</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="48_migrating_to_0_9.html">4.8 Migrating to 0.9</a>
                   </li>
               </ul>
               <p class="caption"><span class="caption-text">Examples</span></p>
@@ -184,27 +188,55 @@
             <div class="section" itemprop="articleBody">
               
                 <h1 id="45-versions">4.5 Versions<a class="headerlink" href="#45-versions" title="Permanent link">&para;</a></h1>
-<h2 id="release-plan-as-of-2026-11-21">Release plan (as of 2026-11-21)<a class="headerlink" href="#release-plan-as-of-2026-11-21" title="Permanent link">&para;</a></h2>
+<h2 id="release-plan-as-of-2026-12-06">Release plan (as of 2026-12-06)<a class="headerlink" href="#release-plan-as-of-2026-12-06" title="Permanent link">&para;</a></h2>
 <p>This is a plan, not a promise; the CHANGELOG lists what each release actually contains.</p>
 <p><strong>Compatibility.</strong> Before 1.0, incompatible changes come with a new minor version. The incompatible changes of the
 0.9 line are collected in <strong>0.9.0</strong>. Releases 0.9.1 to 0.9.9 add features and fix bugs; code that works with 0.9.0
 keeps working. One exception is announced here in advance: <strong>0.9.10</strong> turns the stricter behaviour that 0.9.x
 introduces as an option into the default, and removes what 0.9.x deprecated.</p>
-<p>0.9.0 (next release)
-fixes since 0.8.17: environment-variable overrides take effect (a factory built the normal way ignored them); INI and
-YAML read and written as UTF-8; a malformed INI line rejects the file.
-values that fail schema validation are reported (WARNING and event) instead of being dropped silently, and no longer
-show up as "missing"; optional fail-fast, per schema entry or globally; validation of all entries at start-up.
-incompatible changes, once, with a migration guide: <code>ConfigLocation</code> becomes read-only and <code>ConfigSource</code> is removed;
-internal packages hidden by JPMS qualified exports; new module SPI (one module descriptor per module, storage
-providers and instances, secrets-provider interface), per-kind service files no longer read; deprecated setting
-names removed. Code that only uses <code>ConfigFactoryBuilder</code>, <code>ConfigFactory</code>, <code>Configuration</code> and <code>ConfigEntry</code> needs no
-changes beyond renamed settings. API stability marked in the Javadoc.</p>
+<p><strong>API stability</strong> (since 0.9.0). The Javadoc of each package says how far you can rely on it not to change; a type or method that
+differs says so itself:</p>
+<table>
+<thead>
+<tr>
+<th>Stability</th>
+<th>Promise</th>
+<th>Examples</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>stable</strong></td>
+<td>kept compatible within 0.9.x; frozen at 1.0</td>
+<td><code>org.metabit.platform.support.config</code> (builder, factory, <code>Configuration</code>, <code>ConfigEntry</code>)</td>
+</tr>
+<tr>
+<td><strong>evolving</strong></td>
+<td>may change within 0.9.x, with a deprecation first</td>
+<td>the SPI (<code>config.interfaces</code>, <code>config.spi</code>), schemas (including <code>impl.format.jsonschema</code>), the modules' settings and builders, <code>mconfigmapper</code>, <code>mconfigutil</code></td>
+</tr>
+<tr>
+<td><strong>experimental</strong></td>
+<td>may change or be removed at any time</td>
+<td>ZooKeeper storage, <code>ConfigCursor</code></td>
+</tr>
+<tr>
+<td><strong>internal</strong></td>
+<td>exported for mConfig's own modules only; not for applications</td>
+<td>every <code>impl</code> package except <code>impl.format.jsonschema</code>, <code>config.source.core</code></td>
+</tr>
+</tbody>
+</table>
+<p>Since 0.9.0, <code>mconfigcore</code> no longer exports its internal packages to other JPMS modules; two modules
+(<code>mconfigformatjsonwithjackson</code>, <code>mconfigsourcefilesystem</code>) still export one <code>impl</code> package each. On the class path
+that can't be enforced; there the Javadoc marker is the warning. A <code>@Stability</code> annotation is planned for a later 0.9.x.</p>
 <p>0.9.1
+change detection fixed where several <code>Configuration</code> instances watch one source (known issue since 0.8.17);
 module settings handled the same way in every module; internal consolidation.</p>
 <p>0.9.2
 context facts: what mConfig finds out about its environment (host, zone, role).
-diagnostics: all entries for a key in priority order, where a write would go, fragments in location URIs.</p>
+diagnostics: all entries for a key in priority order, where a write would go, fragments in location URIs; a
+warning when a secret from a secret store is overridden by another storage in the same scope.</p>
 <p>0.9.3
 multi-step bootstrap: a storage may take its own settings from another remote storage (for example a Vault token from
 a credential store, a ZooKeeper address from Vault), in a checked order.</p>
@@ -218,7 +250,7 @@ locations, as options (default in 0.9.10). Secret values wiped on close in all l
 schema format: specified, with an <code>EDITION</code> marker, aligned with JSON Schema; allowlist for schema sources;
 the CLI commands <code>validate</code> and <code>propose-schema</code> complete.</p>
 <p>0.9.7
-new sources: command-line arguments (picocli), <code>.env</code> files, one file per key; framework bridges; PKCS#11;
+new sources: command-line arguments (picocli), <code>.env</code> files; framework bridges; PKCS#11;
 Kubernetes RBAC role generator.</p>
 <p>0.9.8, 0.9.9
 reserved for additions as they become ready, such as the first secrets providers (OS credential stores) and
@@ -227,6 +259,27 @@ encrypted values.</p>
 the stricter options from 0.9.x become the default; items deprecated in 0.9.x are removed. Then: preparation for the
 1.0 API freeze.</p>
 <h2 id="released-versions">Released versions<a class="headerlink" href="#released-versions" title="Permanent link">&para;</a></h2>
+<p>0.9.0
+collects the incompatible changes of the 0.9 line, once, with a <a href="48_migrating_to_0_9.html">migration guide</a>.
+fixes since 0.8.17: environment-variable overrides take effect (a factory built the normal way ignored them); INI and
+YAML read and written as UTF-8; a malformed INI line rejects the file; Linux reads <code>/etc/&lt;app&gt;/</code> again.
+values that fail schema validation are reported (WARNING and event) instead of being dropped silently, and no longer
+show up as "missing"; optional fail-fast, per schema entry or globally; validation of all entries at start-up.
+a schema using entry flags that mConfig does not enforce is refused; schema files carry an <code>EDITION</code>.
+configuration and schema files are read with a size limit (16 MiB, lower it anywhere, raise it in code only).
+incompatible: <code>ConfigLocation</code> becomes read-only and <code>ConfigSource</code> is removed; core's internal packages no longer
+exported (module authors use the public <code>config.spi</code> package); new module SPI (one module descriptor per module,
+storage providers and instances, secrets SPI), per-kind service files no longer read; deprecated settings removed;
+<code>mconfigloggingslf4j</code> under the common groupId <code>org.metabit.platform.support.config</code>.
+Secrets providers get their own small interface (<code>ConfigSecretsProvider</code> / <code>ConfigSecretsInstance</code>), replacing
+<code>ConfigSecretsProviderInterface</code> and <code>addSecretsProvider()</code>. Within a scope, storages rank by storage category: secret
+stores above deployment sources (environment variables, Kubernetes ConfigMaps), these above local files;
+<code>mconfig modules</code> shows modules and the order in effect. A format or storage that can't be loaded (e.g. on too old a
+Java) is left out with a WARNING instead of stopping the factory.
+new module <code>mconfigsourcemountedsecrets</code>: secret directories, one file per key, values secret by source; Kubernetes
+Secret volumes read this way. Kubernetes volume mounts rank at SESSION scope, with the environment variables.
+Code that only uses <code>ConfigFactoryBuilder</code>, <code>ConfigFactory</code>, <code>Configuration</code> and <code>ConfigEntry</code> needs no changes beyond
+renamed settings. API stability marked in the Javadoc. Known issue: change detection (fixed in 0.9.1).</p>
 <p>0.8.17
 first public release since 0.8.13; includes the internal steps 0.8.14 to 0.8.16, which were not published on their own.
 new on Maven Central: Kubernetes storage modules (API and Fabric8).

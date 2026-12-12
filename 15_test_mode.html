@@ -101,11 +101,13 @@
         <ul>
     <li class="toctree-l3"><a class="reference internal" href="#core-overrides">Core Overrides</a>
     </li>
-    <li class="toctree-l3"><a class="reference internal" href="#module-overrides-kubernetes">Module Overrides (Kubernetes)</a>
+    <li class="toctree-l3"><a class="reference internal" href="#module-settings-kubernetes">Module settings (Kubernetes)</a>
     </li>
         </ul>
     </li>
     </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="16_configuring_mconfig.html">1.6 Configuring mConfig and its Modules</a>
                   </li>
               </ul>
               <p class="caption"><span class="caption-text">Part 2 Core Concepts</span></p>
@@ -165,6 +167,8 @@
                   <li class="toctree-l1"><a class="reference internal" href="47_glossary.html">4.6 Glossary</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="snippets.html">4.7 Snippets Reference</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="48_migrating_to_0_9.html">4.8 Migrating to 0.9</a>
                   </li>
               </ul>
               <p class="caption"><span class="caption-text">Examples</span></p>
@@ -267,8 +271,8 @@ This switches an unchanged binary into test mode, e.g. in a CI/CD pipeline.</p>
 <p>A component can also switch on its own test mode in its self-configuration file
 <code>.config/&lt;company&gt;/&lt;application&gt;/mconfig.properties</code> (<code>TEST_MODE=true</code>), typically in <code>src/test/resources</code>.
 This is logged as a WARNING with the file's location, so a file accidentally shipped in <code>src/main/resources</code>
-is visible at once. It is subject to the same gates. The deprecated global file
-<code>.config/metabit/mConfig/mconfig.properties</code> cannot set test mode.
+is visible at once. It is subject to the same gates. The former global file
+<code>.config/metabit/mConfig/mconfig.properties</code> is not read since 0.9.0.
 See <a href="25_config_features.html#who-may-set-a-feature">Who may set a feature</a>.</p>
 <h4 id="effects-of-test-mode">Effects of Test Mode<a class="headerlink" href="#effects-of-test-mode" title="Permanent link">&para;</a></h4>
 <p>this will</p>
@@ -296,7 +300,7 @@ See <a href="25_config_features.html#who-may-set-a-feature">Who may set a featur
 - disable lookup in default network environments, if network config sources are active. For example, <code>mConfigSourceKubernetes</code> will automatically disable its API client when <code>TEST_MODE</code> is active to prevent accidental cluster communication.
 - enable lookup in test network environments, if available/configured (e.g., using <code>BYPASS_TEST</code> and mock endpoints). </p>
 <p><strong>Testing Networked Modules:</strong>
-  Modules that rely on external services (Kubernetes, Vault, AWS) can be tested by providing mock endpoints via the <code>mConfig</code> hierarchy. Instead of hardcoded values, these modules use <code>BootstrapConfigContext</code> to resolve their own settings (like <code>API_ENDPOINT</code>) from the standard 10-tier hierarchy.</p>
+  Modules that rely on external services (Kubernetes, Vault, AWS) can be tested by providing mock endpoints via the <code>mConfig</code> hierarchy. Instead of hardcoded values, these modules use <code>BootstrapConfigContext</code> to resolve their own settings (like <code>apiEndpoint</code>) from the standard 10-tier hierarchy.</p>
 <p>The module reads its settings from the application's configuration named <code>kubernetes</code>. It is an
   ordinary mConfig configuration of the application, resolved through the usual layers and storages within
   the scopes the module reads: bundled defaults, host- or user-wide files, other storages, and values the
@@ -304,16 +308,18 @@ See <a href="25_config_features.html#who-may-set-a-feature">Who may set a featur
   namespace. In tests, one convenient option is a test resource,
   e.g. <code>src/test/resources/.config/&lt;company&gt;/&lt;application&gt;/kubernetes.properties</code>:</p>
 <pre class="highlight"><code class="language-properties"># Mock API server for tests
-KUBERNETES_API_ENDPOINT=http://localhost:8080
+apiEndpoint=http://localhost:8080
 # send the ServiceAccount token to the http mock server
-KUBERNETES_ALLOW_INSECURE_TRANSPORT=true</code></pre>
-<p>For an <code>https</code> mock server with a self-signed certificate, point <code>KUBERNETES_SA_CA_CERT_PATH</code> to its CA
+allowInsecureTransport=true</code></pre>
+<p>For an <code>https</code> mock server with a self-signed certificate, point <code>serviceAccount/caCertPath</code> to its CA
   certificate, or set <code>KubernetesFeatures.TRUST_ALL_CERTIFICATES</code> in code. That feature switches certificate
   checks off and is therefore taken from code only, never from a file or an environment variable.
-  Settings made in code or in <code>mconfig.properties</code> win over this bootstrap file.</p>
+  The module bundles the schema of this configuration, so keys you leave out keep their defaults (since 0.9.0;
+  before, the keys were the setting names, such as <code>KUBERNETES_API_ENDPOINT</code>).</p>
 <p>To let the module run in <code>TEST_MODE</code> at all, set the feature <code>KUBERNETES_BYPASS_TEST=true</code>, in code or in
   the component's <code>src/test/resources/.config/&lt;company&gt;/&lt;application&gt;/mconfig.properties</code>.</p>
-<p>Alternatively, use environment variables (see <a href="#runtime-overrides">Runtime Overrides</a> below).</p>
+<p>Alternatively, with <code>mconfigsourceenvvar</code>, give the keys as environment variables <code>&lt;APP&gt;_KUBERNETES_&lt;KEY&gt;</code>
+  (<code>/</code> as <code>_</code>, upper case), e.g. through <code>setTestEnvironment(Map.of("MYAPP_KUBERNETES_APIENDPOINT", "http://localhost:8080"))</code>.</p>
 <ul>
 <li>
 <p>switch JAR lookup from regular resources folder to test resources.
@@ -513,7 +519,7 @@ else
 <p>Self-configuration is per component: <code>.config/&lt;company&gt;/&lt;application&gt;/mconfig.properties</code> applies only to
 factories for that company and application, and settings made in code always win over it. Features such as
 <code>ALLOW_MCONFIG_RUNTIME_SETTINGS</code> or <code>ALLOW_APPLICATION_POLICY_LOCATIONS</code> can only be set in code; the
-deprecated global file <code>.config/metabit/mConfig/mconfig.properties</code> cannot set any test-mode feature either.
+former global file <code>.config/metabit/mConfig/mconfig.properties</code> is not read since 0.9.0.
 See <a href="25_config_features.html#who-may-set-a-feature">Who may set a feature</a>.
 Disabling self-configuration keeps all classpath settings out, which is useful if the classpath is not "closed".</p>
 <h2 id="runtime-overrides">Runtime Overrides<a class="headerlink" href="#runtime-overrides" title="Permanent link">&para;</a></h2>
@@ -549,49 +555,21 @@ neither by an environment variable nor by a classpath resource.</p>
 </tr>
 </tbody>
 </table>
-<p><code>MCONFIG_RUNTIME_MODULES</code> (<code>ADDITIONAL_MODULE_PATHS</code>) is refused since 0.8.15: it loads code, so only code may set it.</p>
-<h3 id="module-overrides-kubernetes">Module Overrides (Kubernetes)<a class="headerlink" href="#module-overrides-kubernetes" title="Permanent link">&para;</a></h3>
-<p>These overrides are specifically useful for configuring the <code>mConfigSourceKubernetes</code> and <code>mConfigSourceKubernetesFabric8</code> modules without hardcoded values.</p>
-<table>
-<thead>
-<tr>
-<th style="text-align: left;">Environment Variable</th>
-<th style="text-align: left;">Description</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td style="text-align: left;"><code>MCONFIG_RUNTIME_KUBERNETES_API_ENDPOINT</code></td>
-<td style="text-align: left;">The URL of the Kubernetes API server.</td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>MCONFIG_RUNTIME_KUBERNETES_CONFIG_DIR</code></td>
-<td style="text-align: left;">Colon-separated list of paths for ConfigMap mounts.</td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>MCONFIG_RUNTIME_KUBERNETES_SECRETS_DIR</code></td>
-<td style="text-align: left;">Colon-separated list of paths for Secret mounts.</td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>MCONFIG_RUNTIME_KUBERNETES_SA_TOKEN_PATH</code></td>
-<td style="text-align: left;">Path to the ServiceAccount token file.</td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>MCONFIG_RUNTIME_KUBERNETES_SA_NAMESPACE_PATH</code></td>
-<td style="text-align: left;">Path to the ServiceAccount namespace file.</td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>MCONFIG_RUNTIME_KUBERNETES_SA_CA_CERT_PATH</code></td>
-<td style="text-align: left;">Path to the CA certificate for API validation.</td>
-</tr>
-</tbody>
-</table>
+<p><code>MCONFIG_RUNTIME_MODULES</code> (<code>ADDITIONAL_MODULE_PATHS</code>) is removed in 0.9.0; nothing read it.</p>
+<h3 id="module-settings-kubernetes">Module settings (Kubernetes)<a class="headerlink" href="#module-settings-kubernetes" title="Permanent link">&para;</a></h3>
+<p>Since 0.9.0 modules declare their runtime-setting names in their module descriptor, always starting with their feature
+prefix; an <code>MCONFIG_RUNTIME_…</code> name that neither core nor a module declares gets a WARNING. The Kubernetes modules
+declare none any more: the former <code>MCONFIG_RUNTIME_KUBERNETES_API_ENDPOINT</code>, <code>…_CONFIG_DIR</code>, <code>…_SECRETS_DIR</code>,
+<code>…_SA_TOKEN_PATH</code>, <code>…_SA_NAMESPACE_PATH</code> and <code>…_SA_CA_CERT_PATH</code> are removed with the settings behind them. Their
+values are keys of the bootstrap configuration <code>kubernetes</code> now (<code>apiEndpoint</code>, <code>configDirs</code>, <code>secretsDirs</code>,
+<code>serviceAccount/tokenPath</code>, <code>serviceAccount/namespacePath</code>, <code>serviceAccount/caCertPath</code>), which the module also reads
+from environment variables (<code>&lt;APP&gt;_KUBERNETES_APIENDPOINT</code>, with <code>mconfigsourceenvvar</code>); module README.</p>
               
             </div>
           </div><footer>
     <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
         <a href="14_regular_use.html" class="btn btn-neutral float-left" title="1.4 Regular Use"><span class="icon icon-circle-arrow-left"></span> Previous</a>
-        <a href="20_scopes.html" class="btn btn-neutral float-right" title="2.0 Scopes">Next <span class="icon icon-circle-arrow-right"></span></a>
+        <a href="16_configuring_mconfig.html" class="btn btn-neutral float-right" title="1.6 Configuring mConfig and its Modules">Next <span class="icon icon-circle-arrow-right"></span></a>
     </div>
 
   <hr/>
@@ -617,7 +595,7 @@ neither by an environment variable nor by a classpath resource.</p>
       <span><a href="14_regular_use.html" style="color: #fcfcfc">&laquo; Previous</a></span>
     
     
-      <span><a href="20_scopes.html" style="color: #fcfcfc">Next &raquo;</a></span>
+      <span><a href="16_configuring_mconfig.html" style="color: #fcfcfc">Next &raquo;</a></span>
     
   </span>
 </div>

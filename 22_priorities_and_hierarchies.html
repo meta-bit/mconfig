@@ -55,6 +55,8 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="15_test_mode.html">1.5 Test Mode</a>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="16_configuring_mconfig.html">1.6 Configuring mConfig and its Modules</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">Part 2 Core Concepts</span></p>
               <ul class="current">
@@ -119,6 +121,8 @@
                   <li class="toctree-l1"><a class="reference internal" href="47_glossary.html">4.6 Glossary</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="snippets.html">4.7 Snippets Reference</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="48_migrating_to_0_9.html">4.8 Migrating to 0.9</a>
                   </li>
               </ul>
               <p class="caption"><span class="caption-text">Examples</span></p>
@@ -197,7 +201,13 @@
     Within the <strong>same scope</strong>, however, the search list determines priority:
     layers from locations appearing <strong>later</strong> in the search list are added later
     to the configuration stack and thus <strong>override</strong> layers from locations
-    appearing earlier in the same scope.</li>
+    appearing earlier in the same scope.
+    Since 0.9.0 the order of storages within a scope comes from their <strong>storage category</strong> (in memory,
+    secret stores, deployment, local, shared, bundled), unless <code>STORAGE_TYPE_PRIORITIES</code> is set; see
+    <a href="21_how_it_works.html#default-scope-and-source-hierarchy">How it works</a>.
+    Example, <code>SESSION</code> in a Kubernetes pod (since 0.9.0): a mounted Secret volume (secret store) overrides an
+    environment variable (deployment), which overrides a mounted ConfigMap volume (deployment, by storage ID).
+    All three come from the pod spec, so local files in <code>USER</code> or <code>HOST</code> do not override them; <code>RUNTIME</code> does.</li>
 </ol>
 <h2 id="222-potential-candidate-locations-vs-instantiated-layers">2.2.2 Potential (Candidate) Locations vs. Instantiated Layers<a class="headerlink" href="#222-potential-candidate-locations-vs-instantiated-layers" title="Permanent link">&para;</a></h2>
 <p>An important architectural aspect of mConfig is the separation between candidate search locations and active configuration layers:</p>

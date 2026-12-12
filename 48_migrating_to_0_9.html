@@ -1,0 +1,943 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><link rel="canonical" href="https://meta-bit.github.io/mconfig/48_migrating_to_0_9.html" />
+      <link rel="shortcut icon" href="img/favicon.ico" />
+    <title>4.8 Migrating to 0.9 - mConfig Documentation</title>
+    <link rel="stylesheet" href="css/theme.css" />
+    <link rel="stylesheet" href="css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "4.8 Migrating to 0.9";
+        var mkdocs_page_input_path = "48_migrating_to_0_9.md";
+        var mkdocs_page_url = "/mconfig/48_migrating_to_0_9.html";
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href="index.html" class="icon icon-home"> mConfig Documentation
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="./search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="index.html">Home</a>
+                </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 1 Introduction & Basics</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="11_what_is_mconfig.html">1.1 What is mConfig?</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="12_features_and_use_cases.html">1.2 Features and Use Cases</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="13_getting_started.html">1.3 Getting Started</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="14_regular_use.html">1.4 Regular Use</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="15_test_mode.html">1.5 Test Mode</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="16_configuring_mconfig.html">1.6 Configuring mConfig and its Modules</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 2 Core Concepts</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="20_scopes.html">2.0 Scopes</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="21_how_it_works.html">2.1 How it Works</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="22_priorities_and_hierarchies.html">2.2 Priorities and Hierarchies</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="23_configuration_schemas.html">2.3 Configuration Schemas</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="24_comment_handling.html">2.4 Comment Handling</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="25_config_features.html">2.5 Config Features</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="26_secrets_concept.html">2.6 Secrets Concept</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 3 Advanced Topics</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="31_writing_configurations.html">3.1 Writing Configurations</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="32_updates.html">3.2 Updates</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="33_getting_information.html">3.3 Getting Information</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="34_definitions_and_valid_values.html">3.4 Definitions and Valid Values</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="45_events.html">3.5 Config Events</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="35_handling_secrets.html">3.6 Handling Secrets</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="36_windows_registry.html">3.7 Windows Registry Access</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="37_extensions_and_advanced_use.html">3.8 Extensions and Advanced Use</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="39_utilities_and_adapters.html">3.9 Utilities and Adapters</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="38_code_improvements.html">3.10 Better Practice: Replace This With That</a>
+                  </li>
+                  <li class="toctree-l1"><a class="" href="https://github.com/meta-bit/mconfig/blob/master/mConfigMapper/README.md">3.11 Experimental POJO Mapping</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 4 Reference</span></p>
+              <ul class="current">
+                  <li class="toctree-l1"><a class="reference internal" href="41_mconfig_tool.html">4.1 mConfig Tool</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="42_logging.html">4.2 Logging</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="43_faq.html">4.3 FAQ</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="44_design_consolidated.html">4.4 Design Consolidated</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="46_versions.html">4.5 Versions</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="47_glossary.html">4.6 Glossary</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="snippets.html">4.7 Snippets Reference</a>
+                  </li>
+                  <li class="toctree-l1 current"><a class="reference internal current" href="#">4.8 Migrating to 0.9</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#are-you-affected">Are you affected?</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#locations-are-read-only">Locations are read-only</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#configfactory-without-internal-methods">ConfigFactory without internal methods</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#removed-and-renamed">Removed and renamed</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#bootstrap-configurations-of-the-modules">Bootstrap configurations of the modules</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#schemas-on-the-class-path">Schemas on the class path</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#module-names">Module names</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#mconfigbasicbinary-is-class-path-only">mConfigBasicBinary is class-path only</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#internal-packages">Internal packages</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#own-modules-storages-formats-layers">Own modules (storages, formats, layers)</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#behaviour-changes-to-check">Behaviour changes to check</a>
+    </li>
+    </ul>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Examples</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/index.html">Overview</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/simple_configuration_loading.html">Simple Configuration Loading</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/advanced_configuration_handling.html">Advanced Configuration Handling</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/integration_with_cicd.html">Integration with CI/CD</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/testing_configurations.html">Testing Configurations</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/mconfig-modules.html">mConfig Modules</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/java-modules.html">JPMS (Java Modules)</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/configuration_views.html">Configuration Views</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/zookeeper.html">ZooKeeper</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/handling_crypto_keys_and_certificates.html">Handling Crypto Keys and Certificates</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/schemas.html">Schemas</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/extension_features.html">Extension Features</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 5 Project</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="50_contributing.html">5.1 Contributing</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="51_legal.html">5.2 Legal</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="52_ai_guidance.html">5.3 AI Guidance</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="53_links.html">5.4 Links</a>
+                  </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">mConfig Documentation</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href="index.html" class="icon icon-home" aria-label="Docs"></a></li>
+          <li class="breadcrumb-item">Part 4 Reference</li>
+      <li class="breadcrumb-item active">4.8 Migrating to 0.9</li>
+    <li class="wy-breadcrumbs-aside">
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="48-migrating-to-09">4.8 Migrating to 0.9<a class="headerlink" href="#48-migrating-to-09" title="Permanent link">&para;</a></h1>
+<p>0.9.0 collects every incompatible change of the 0.9 line, so that 0.9.1 to 0.9.9 stay compatible
+(see <a href="46_versions.html">Versions</a>). Most applications need no change at all. Why things changed: the overview of 0.9.0
+in the CHANGELOG.</p>
+<p>Who has to do what:</p>
+<ul>
+<li><strong>Every application:</strong> recompile against 0.9, and read <a href="#behaviour-changes-to-check">Behaviour changes to check</a>:
+  some changes alter which value is used without any change in your code (environment variables, <code>/etc/&lt;app&gt;/</code>,
+  schemas, storage order).</li>
+<li><strong>Code that uses only <code>ConfigFactoryBuilder</code>, <code>ConfigFactory</code>, <code>Configuration</code> and <code>ConfigEntry</code></strong> needs no change
+  beyond renamed settings (<a href="#removed-and-renamed">Removed and renamed</a>).</li>
+<li><strong>Applications using Vault, AWS Secrets Manager, ZooKeeper or Kubernetes:</strong> the keys of their connection settings
+  changed (<a href="#bootstrap-configurations-of-the-modules">Bootstrap configurations</a>).</li>
+<li><strong>Authors of own storages, formats, factory hooks or secrets providers:</strong> the module interface is new
+  (<a href="#own-modules-storages-formats-layers">Own modules</a>).</li>
+</ul>
+<p>The table below goes into detail.</p>
+<h2 id="are-you-affected">Are you affected?<a class="headerlink" href="#are-you-affected" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Your code …</th>
+<th>Affected?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>only uses <code>ConfigFactoryBuilder</code>, <code>ConfigFactory</code>, <code>Configuration</code> and <code>ConfigEntry</code>: typed getters, <code>put</code>, settings (features), schemas</td>
+<td><strong>No</strong>, apart from renamed settings (below). Recompile against 0.9.</td>
+</tr>
+<tr>
+<td>uses locations beyond reading them: <code>ConfigSource</code>, <code>ConfigLocation.getStorage()</code>, <code>getStorageInstanceHandle()</code>, <code>derive(…)</code>, or casts a <code>ConfigLocation</code> to an implementation class</td>
+<td>Yes: <a href="#locations-are-read-only">Locations</a></td>
+</tr>
+<tr>
+<td>imports from <code>org.metabit.platform.support.config.impl…</code> (other than <code>impl.format.jsonschema</code>) or <code>…config.source.core</code></td>
+<td>Yes: these are internal; see <a href="#internal-packages">Internal packages</a></td>
+</tr>
+<tr>
+<td>ships its own storage, format, layer, secrets provider or factory component</td>
+<td>Yes: <a href="#own-modules-storages-formats-layers">Own modules</a></td>
+</tr>
+<tr>
+<td>names <code>InMemoryLayerSource</code>, <code>RuntimeInMemoryLayerSource</code> or <code>SessionInMemoryLayerSource</code></td>
+<td>Yes: renamed to <code>…LayerStorage</code></td>
+</tr>
+<tr>
+<td>uses <code>setTestParameters()</code> or the settings <code>REGISTRY_BASE_PATH</code>, <code>AWS_BYPASS_TEST</code>, <code>AWS_BOOTSTRAP_CONFIG_NAME</code>, <code>KUBERNETES_ALLOW_ENV_SECRETS</code></td>
+<td>Yes: <a href="#removed-and-renamed">Removed and renamed</a></td>
+</tr>
+<tr>
+<td>ships a <code>.config/metabit/mConfig/mconfig.properties</code>, or names <code>SettingLevel.ANY</code></td>
+<td>Yes: <a href="#removed-and-renamed">Removed and renamed</a></td>
+</tr>
+<tr>
+<td>has a <code>module-info.java</code> that <code>requires</code> mConfig modules</td>
+<td>Maybe: <a href="#module-names">Module names</a></td>
+</tr>
+<tr>
+<td>imports <code>KubernetesFeatures</code> or <code>KubernetesFabric8Features</code></td>
+<td>Yes: <a href="#removed-and-renamed">Removed and renamed</a></td>
+</tr>
+<tr>
+<td>uses <code>mconfigbasicbinary</code> on the module path</td>
+<td>Yes: <a href="#mconfigbasicbinary-is-class-path-only">mConfigBasicBinary</a></td>
+</tr>
+<tr>
+<td>depends on <code>mconfigloggingslf4j</code> directly (groupId <code>…config.logging</code>), or uses <code>DEFAULT_ON_MISSING_ENTRY</code></td>
+<td>Yes: <a href="#removed-and-renamed">Removed and renamed</a></td>
+</tr>
+<tr>
+<td>ships a schema (<code>*.mconfig-schema.json</code>) under <code>.config/</code> in a directory other than its own company/application</td>
+<td>Yes: <a href="#schemas-on-the-class-path">Schemas on the class path</a></td>
+</tr>
+<tr>
+<td>configures Vault, AWS Secrets Manager, ZooKeeper or Kubernetes through <code>vault.*</code>, <code>aws.*</code>, <code>zookeeper.*</code>, <code>kubernetes.*</code>, <code>ZOOKEEPER_…</code> or <code>KUBERNETES_…</code> settings</td>
+<td>Yes: <a href="#bootstrap-configurations-of-the-modules">Bootstrap configurations</a></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Quick check on your sources</strong> (adapt the file types):</p>
+<pre class="highlight"><code class="language-bash">grep -rnE "support\.config\.(ConfigSource|impl\.|source\.core\.)|getStorageInstanceHandle|\.getStorage\(\)|\.derive\(|LayerSource|setTestParameters|REGISTRY_BASE_PATH|AWS_BYPASS_TEST|AWS_BOOTSTRAP_CONFIG_NAME|ALLOW_ENV_SECRETS" \
+     --include=*.java --include=*.kt --include=*.scala --include=*.groovy .</code></pre>
+<p>Every hit is a candidate; <code>.derive(</code> and <code>.getStorage()</code> may also match unrelated code. With binaries only:
+<code>jdeps -verbose:class your-app.jar | grep -E "support\.config\.(ConfigSource|impl\.|source\.core\.)"</code>.
+Or simply build against 0.9 and run your tests: the compile errors point to the places listed below.
+The lists on this page were checked against a japicmp comparison of every published module with 0.8.17 (internal
+packages left out).</p>
+<h2 id="locations-are-read-only">Locations are read-only<a class="headerlink" href="#locations-are-read-only" title="Permanent link">&para;</a></h2>
+<p><code>ConfigLocation</code>, as handed to update listeners and returned by <code>getSearchList()</code>, <code>getSourceLocations()</code> and
+<code>ConfigEntry.getLocation()</code>, now only tells where data comes from:</p>
+<table>
+<thead>
+<tr>
+<th>Still there</th>
+<th>Gone from <code>ConfigLocation</code></th>
+<th>Instead</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>getScope()</code>, <code>isWriteable()</code>, <code>toLocationString()</code>, <code>getURI(key, fragment)</code>, <code>toString()</code></td>
+<td><code>getStorage()</code>, <code>getStorageInstanceHandle()</code>, <code>derive(…)</code>, setters</td>
+<td>nothing for applications; storages and formats use the SPI type <code>interfaces.ConfigStorageLocation</code> (<code>getStorage()</code>, <code>getHandle()</code>, <code>getStorageFormat()</code>, <code>getParent()</code>, <code>child()</code>, <code>derive()</code>)</td>
+</tr>
+</tbody>
+</table>
+<p><code>ConfigSource</code> is removed. Two locations are equal when they have the same storage and handle; the scope does not
+count, so one file found at two scopes is one place.</p>
+<p><strong>New, and often the reason code used the storage before:</strong>
+- <code>Configuration.getEntryTrace(key)</code>: every entry for a key, highest priority first, rejected values marked.
+- <code>Configuration.findWriteTarget(key, scope)</code>: where a <code>put()</code> would write, without writing.
+- <code>ConfigEntry.getURI()</code> points at the entry inside JSON, YAML and TOML files (<code>…/net.json#/server/port</code>).</p>
+<h2 id="configfactory-without-internal-methods"><code>ConfigFactory</code> without internal methods<a class="headerlink" href="#configfactory-without-internal-methods" title="Permanent link">&para;</a></h2>
+<p><code>ConfigFactory</code> no longer offers <code>prependSearchEntry()</code>, <code>appendSearchEntry()</code>, <code>initialize()</code>,
+<code>evaluateRequirements()</code> or <code>notifyConfigurationClosed()</code>. Applications never needed them; the factory is set up by
+<code>ConfigFactoryBuilder</code>. Additional locations come in with <code>ConfigFactoryBuilder.addSource(…)</code> or settings.</p>
+<h2 id="removed-and-renamed">Removed and renamed<a class="headerlink" href="#removed-and-renamed" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>0.8.x</th>
+<th>0.9</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ConfigFactoryBuilder.setTestParameters(…)</code>, setting <code>TESTMODE_PARAMETERS</code></td>
+<td>removed; nothing read them. Test environment variables: <code>setTestEnvironment(Map)</code></td>
+</tr>
+<tr>
+<td><code>setTestMode()</code>, <code>setTestConfigPaths()</code> returned <code>void</code></td>
+<td>return the builder. Source-compatible; <strong>recompile</strong> (binary incompatible)</td>
+</tr>
+<tr>
+<td><code>REGISTRY_BASE_PATH</code></td>
+<td><code>WINDOWS_REGISTRY_BASE_PATH</code></td>
+</tr>
+<tr>
+<td><code>AWS_BYPASS_TEST</code></td>
+<td><code>AWS_SECRETS_BYPASS_TEST</code></td>
+</tr>
+<tr>
+<td><code>AWS_BOOTSTRAP_CONFIG_NAME</code></td>
+<td><code>AWS_SECRETS_BOOTSTRAP_CONFIG_NAME</code></td>
+</tr>
+<tr>
+<td>groupId <code>org.metabit.platform.support.config.logging</code> of <code>mconfigloggingslf4j</code></td>
+<td><code>org.metabit.platform.support.config</code>, like all other modules; via <code>mconfigstandard</code> nothing changes</td>
+</tr>
+<tr>
+<td><code>ConfigFeature.DEFAULT_ON_MISSING_ENTRY</code></td>
+<td>removed; it never had an effect. Delete the line; schema <code>DEFAULT</code> values apply as before</td>
+</tr>
+<tr>
+<td><code>InMemoryLayerSource</code>, <code>RuntimeInMemoryLayerSource</code>, <code>SessionInMemoryLayerSource</code></td>
+<td><code>InMemoryLayerStorage</code>, <code>RuntimeInMemoryLayerStorage</code>, <code>SessionInMemoryLayerStorage</code>; storage IDs unchanged</td>
+</tr>
+<tr>
+<td>storage ID <code>defaults</code> of the schema defaults</td>
+<td><code>schema-defaults</code> (visible in diagnostics only)</td>
+</tr>
+<tr>
+<td><code>VaultConfigSource.builder()…withToken(String)</code></td>
+<td><code>VaultSource.at(address).token(secretValueOrChars).path(…).build()</code>, then <code>addSource(…)</code>; a token only as <code>SecretValue</code> or <code>char[]</code>. <code>VaultSource.configured()</code> for the server of <code>vault.properties</code></td>
+</tr>
+<tr>
+<td><code>…config.impl.secrets.SecretConfigEntryLeaf</code> (in <code>mConfigSecrets</code>)</td>
+<td><code>…config.spi.SecretConfigEntryLeaf</code> (in core); use the constructor with <code>ConfigEntryMetadata</code></td>
+</tr>
+<tr>
+<td><code>AwsSecretsManagerConfigSource.builder()…withRegion(…)</code></td>
+<td><code>AwsSource.inRegion(region).secret(…).build()</code> (or <code>AwsSource.configured()</code>), then <code>addSource(…)</code></td>
+</tr>
+<tr>
+<td><code>ConfigFactoryBuilder.addSecretsProvider(id, config, scope)</code>, <code>setSecretsProviderConfig(map)</code></td>
+<td>removed; add an instance of a secrets provider with <code>addSource(SourceSpec.of(scope, StorageInstanceSpec.builder("&lt;providerID&gt;").parameter(…).build(), null))</code>. Credentials in the spec only as <code>SecretValue</code>; the factory erases them at close</td>
+</tr>
+<tr>
+<td>settings <code>SECRETS_PROVIDER_ID</code>, <code>SECRETS_PROVIDER_CONFIG</code>, <code>ADDITIONAL_SECRETS_PROVIDERS</code></td>
+<td>removed; the provider's own parameters go into the <code>StorageInstanceSpec</code>, the scope into <code>SourceSpec</code></td>
+</tr>
+<tr>
+<td><code>ConfigSecretsProviderInterface</code> (own secrets provider)</td>
+<td><code>ConfigSecretsProvider</code> and <code>ConfigSecretsInstance</code> (core, <code>config.interfaces</code>), contributed with <code>.secretsProvider(id, category, supplier)</code> in the module descriptor; the module depends on <code>mconfigsecrets</code>. See "Own modules"</td>
+</tr>
+<tr>
+<td><code>ZooKeeperConfigLocation</code>, <code>ZooKeeperConfigSource</code></td>
+<td>removed; the storage uses ordinary locations</td>
+</tr>
+<tr>
+<td><code>…config.impl.source.kubernetes.KubernetesFeatures</code></td>
+<td><code>…config.source.kubernetes.KubernetesFeatures</code>; most settings moved into the bootstrap configuration, see <a href="#bootstrap-configurations-of-the-modules">Bootstrap configurations</a></td>
+</tr>
+<tr>
+<td><code>…config.impl.source.kubernetes.fabric8.KubernetesFabric8Features</code></td>
+<td><code>…config.source.kubernetes.fabric8.KubernetesFabric8Features</code>; likewise</td>
+</tr>
+<tr>
+<td>setting <code>KUBERNETES_ALLOW_ENV_SECRETS</code> (<code>ALLOW_ENV_SECRETS</code>), both Kubernetes modules</td>
+<td>removed; it never had an effect. Delete it</td>
+</tr>
+<tr>
+<td>global file <code>.config/metabit/mConfig/mconfig.properties</code></td>
+<td>no longer read (a WARNING names each copy); move its settings to <code>.config/&lt;company&gt;/&lt;application&gt;/mconfig.properties</code></td>
+</tr>
+<tr>
+<td>setting <code>ADDITIONAL_MODULE_PATHS</code> (<code>MCONFIG_RUNTIME_MODULES</code>)</td>
+<td>removed; nothing read it. Delete it</td>
+</tr>
+<tr>
+<td><code>ConfigUtil.copySchemeDefinedEntriesToJavaProperties()</code></td>
+<td><code>copySchemaDefinedEntriesToJavaProperties()</code>; the old name stays, deprecated, until 0.9.10</td>
+</tr>
+<tr>
+<td><code>ConfigFeature.SettingLevel.ANY</code>, <code>SettingLevel.allowsGlobalFile()</code></td>
+<td>removed; use <code>COMPONENT</code> (the default; same channels except the former global file)</td>
+</tr>
+</tbody>
+</table>
+<p>The old setting names do not work in 0.9: in a component file or the runtime settings they are reported as unknown
+(WARNING) and ignored. Rename them. The Java constants <code>WinRegistryFeatures.REGISTRY_BASE_PATH</code> and
+<code>WinRegistryJNIFeatures.REGISTRY_BASE_PATH</code> are gone too; use <code>WINDOWS_REGISTRY_BASE_PATH</code>.</p>
+<h2 id="bootstrap-configurations-of-the-modules">Bootstrap configurations of the modules<a class="headerlink" href="#bootstrap-configurations-of-the-modules" title="Permanent link">&para;</a></h2>
+<p>Modules that connect to an outside system read their settings from a <strong>bootstrap configuration</strong> of the application
+(<code>vault</code>, <code>aws</code>, <code>zookeeper</code>, …): an ordinary configuration, e.g. <code>src/main/resources/.config/&lt;company&gt;/&lt;app&gt;/vault.properties</code>.
+Since 0.9.0 each module bundles the schema of that configuration and declares it in its module descriptor, so its
+defaults, types and <code>SECRET</code> markings apply everywhere, on the module path too, and also when the configuration is
+renamed (<code>*_BOOTSTRAP_CONFIG_NAME</code>). With that, the keys follow one style: no module prefix, <code>/</code> for groups, camelCase,
+durations with their unit. Settings that duplicated these keys are removed; the bootstrap configuration is the one place.</p>
+<table>
+<thead>
+<tr>
+<th>Module</th>
+<th>0.8.x key or setting</th>
+<th>0.9 key</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Vault</td>
+<td><code>auth.kubernetes.role</code>, <code>auth.kubernetes.mount</code>, <code>auth.kubernetes.tokenPath</code></td>
+<td><code>auth/kubernetes/role</code>, <code>auth/kubernetes/mount</code>, <code>auth/kubernetes/tokenPath</code></td>
+</tr>
+<tr>
+<td>Vault</td>
+<td><code>auth.allowInsecureTransport</code></td>
+<td><code>auth/allowInsecureTransport</code></td>
+</tr>
+<tr>
+<td>Vault</td>
+<td>token file from <code>KUBERNETES_SA_TOKEN_PATH</code> when <code>auth.kubernetes.tokenPath</code> was unset</td>
+<td><code>auth/kubernetes/tokenPath</code> only (default: the standard ServiceAccount token)</td>
+</tr>
+<tr>
+<td>Vault, AWS Secrets Manager</td>
+<td><code>pollInterval</code></td>
+<td><code>pollIntervalMs</code></td>
+</tr>
+<tr>
+<td>ZooKeeper</td>
+<td><code>zookeeper/connectString</code>, setting <code>ZOOKEEPER_CONNECT_STRING</code></td>
+<td><code>connectString</code></td>
+</tr>
+<tr>
+<td>ZooKeeper</td>
+<td><code>zookeeper/rootPath</code>, setting <code>ZOOKEEPER_ROOT_PATH</code></td>
+<td><code>rootPath</code></td>
+</tr>
+<tr>
+<td>ZooKeeper</td>
+<td><code>zookeeper/sessionTimeoutMs</code>, setting <code>ZOOKEEPER_SESSION_TIMEOUT_MS</code></td>
+<td><code>sessionTimeoutMs</code></td>
+</tr>
+<tr>
+<td>ZooKeeper</td>
+<td><code>zookeeper/retryBaseSleepMs</code>, <code>zookeeper/retryMaxRetries</code>, settings <code>ZOOKEEPER_RETRY_BASE_SLEEP_MS</code>, <code>ZOOKEEPER_RETRY_MAX_RETRIES</code></td>
+<td><code>retryBaseSleepMs</code>, <code>retryMaxRetries</code></td>
+</tr>
+<tr>
+<td>Kubernetes (both)</td>
+<td>setting / key <code>KUBERNETES_API_ENDPOINT</code>, runtime setting <code>MCONFIG_RUNTIME_KUBERNETES_API_ENDPOINT</code></td>
+<td><code>apiEndpoint</code></td>
+</tr>
+<tr>
+<td>Kubernetes (both)</td>
+<td><code>KUBERNETES_NAMESPACE</code> (Fabric8)</td>
+<td><code>namespace</code> (both modules)</td>
+</tr>
+<tr>
+<td>Kubernetes (both)</td>
+<td><code>KUBERNETES_CONFIG_DIR_PATHS</code>, <code>KUBERNETES_SECRETS_DIR_PATHS</code>, runtime settings <code>…_CONFIG_DIR</code>, <code>…_SECRETS_DIR</code></td>
+<td><code>configDirs</code>, <code>secretsDirs</code> (comma-separated)</td>
+</tr>
+<tr>
+<td>Kubernetes (both)</td>
+<td><code>KUBERNETES_SA_TOKEN_PATH</code>, <code>KUBERNETES_SA_NAMESPACE_PATH</code>, <code>KUBERNETES_SA_CA_CERT_PATH</code>, runtime settings <code>…_SA_*_PATH</code></td>
+<td><code>serviceAccount/tokenPath</code>, <code>serviceAccount/namespacePath</code>, <code>serviceAccount/caCertPath</code></td>
+</tr>
+<tr>
+<td>Kubernetes (both)</td>
+<td><code>KUBERNETES_ALLOW_INSECURE_TRANSPORT</code></td>
+<td><code>allowInsecureTransport</code></td>
+</tr>
+<tr>
+<td>Kubernetes (both)</td>
+<td>configuration name fixed to <code>kubernetes</code></td>
+<td>renamable: <code>KUBERNETES_BOOTSTRAP_CONFIG_NAME</code></td>
+</tr>
+</tbody>
+</table>
+<p>Kubernetes keeps the settings <code>KUBERNETES_BYPASS_TEST</code>, <code>KUBERNETES_MAX_VALUE_SIZE</code> (a limit that may only be
+lowered) and <code>KUBERNETES_TRUST_ALL_CERTIFICATES</code> (code only). In a pod spec, set the keys as environment variables
+<code>&lt;APP&gt;_KUBERNETES_APIENDPOINT</code>, <code>&lt;APP&gt;_KUBERNETES_CONFIGDIRS</code>, … (with <code>mconfigsourceenvvar</code>: <code>/</code> becomes <code>_</code>, upper
+case). Code using the removed Java constants (<code>KubernetesFeatures.API_ENDPOINT</code>, …) no longer compiles. Whether the
+module runs is decided by the standard ServiceAccount token path; outside a pod set <code>KUBERNETES_BYPASS_TEST</code>.</p>
+<p>Old keys are ignored without a message, like any key a module does not read (with <code>SCHEMA_STRICT_MODE</code>, reading an
+undefined key is reported); the removed settings get the unknown-name WARNING. In a YAML or JSON file the new group
+keys nest: <code>auth: { kubernetes: { role: myapp } }</code>. In a <code>.properties</code> file write them as they are:
+<code>auth/kubernetes/role=myapp</code>.</p>
+<p>Quick check: <code>grep -rnE "auth\.kubernetes\.|auth\.allowInsecure|pollInterval[^M]|zookeeper/|ZOOKEEPER_(CONNECT|ROOT|SESSION|RETRY)" src/ deploy/</code>.</p>
+<p>If the application ships its own schema for a bootstrap configuration (<code>.config/&lt;company&gt;/&lt;app&gt;/vault.mconfig-schema.json</code>,
+<code>setSchemas()</code>, <code>addSchemaJson()</code>), that schema replaces the module's as a whole, with a WARNING. Copy the module's
+schema (<code>META-INF/mconfig/&lt;module ID&gt;.mconfig-schema.json</code> in its JAR) as a starting point.</p>
+<h2 id="schemas-on-the-class-path">Schemas on the class path<a class="headerlink" href="#schemas-on-the-class-path" title="Permanent link">&para;</a></h2>
+<p>A schema in a JAR now applies only to the component it belongs to: it is found next to the configuration's defaults,
+at <code>.config/&lt;company&gt;/&lt;app&gt;/</code>, <code>.config/&lt;app&gt;/</code> or <code>.config/</code>, the most specific level first (MLIB-184). Before, every
+<code>&lt;name&gt;.mconfig-schema.json</code> anywhere below <code>.config/</code> applied to configuration <code>&lt;name&gt;</code> of every component. If a
+schema of yours sits under another company's or application's directory, move it next to the configuration file it
+describes. Nothing changes for schemas already in their component's directory; they are now also found in JARs built
+without directory entries.</p>
+<h2 id="module-names">Module names<a class="headerlink" href="#module-names" title="Permanent link">&para;</a></h2>
+<p>Only for code on the module path: JPMS module names now follow one pattern, <code>metabit.mconfig.&lt;kind&gt;.&lt;name&gt;</code>.
+Adapt the <code>requires</code> lines of your <code>module-info.java</code>. Unchanged: <code>metabit.mconfig.core</code>, <code>.schema</code>, <code>.secrets</code>,
+<code>.util</code>, <code>.mapper</code>, <code>.format.javaproperties</code>, <code>.format.ini</code>, <code>.format.toml</code>, <code>.format.jsonschema</code>.</p>
+<table>
+<thead>
+<tr>
+<th>0.8.x</th>
+<th>0.9</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>metabit.mconfig.modules.format.raw</code></td>
+<td><code>metabit.mconfig.format.raw</code></td>
+</tr>
+<tr>
+<td><code>metabit.mconfig.modules.jsonwithjackson</code></td>
+<td><code>metabit.mconfig.format.json.jackson</code></td>
+</tr>
+<tr>
+<td><code>metabit.mconfig.modules.tomlwithjackson</code></td>
+<td><code>metabit.mconfig.format.toml.jackson</code></td>
+</tr>
+<tr>
+<td><code>metabit.mconfig.modules.yamlwithjackson</code></td>
+<td><code>metabit.mconfig.format.yaml.jackson</code></td>
+</tr>
+<tr>
+<td><code>metabit.mconfig.modules.yamlwithsnakeyaml</code></td>
+<td><code>metabit.mconfig.format.yaml.snakeyaml</code></td>
+</tr>
+<tr>
+<td><code>metabit.mconfig.modules.mConfigLoggingSlf4j</code></td>
+<td><code>metabit.mconfig.logging.slf4j</code></td>
+</tr>
+<tr>
+<td><code>metabit.mconfig.modules.envvar</code></td>
+<td><code>metabit.mconfig.source.envvar</code></td>
+</tr>
+<tr>
+<td><code>metabit.mconfig.modules.filesystem</code></td>
+<td><code>metabit.mconfig.source.filesystem</code></td>
+</tr>
+<tr>
+<td><code>metabit.mconfig.modules.jar</code></td>
+<td><code>metabit.mconfig.source.jar</code></td>
+</tr>
+<tr>
+<td><code>org.metabit.platform.support.config.source.aws</code></td>
+<td><code>metabit.mconfig.source.aws</code></td>
+</tr>
+<tr>
+<td><code>org.metabit.platform.support.config.source.vault</code></td>
+<td><code>metabit.mconfig.source.vault</code></td>
+</tr>
+<tr>
+<td><code>metabit.mconfig.winregistry</code>, <code>metabit.mconfig.winregistry.jni</code></td>
+<td><code>metabit.mconfig.source.winregistry</code>, <code>metabit.mconfig.source.winregistry.jni</code></td>
+</tr>
+<tr>
+<td><code>mConfigTools.main</code></td>
+<td><code>metabit.mconfig.tools</code></td>
+</tr>
+</tbody>
+</table>
+<p>Most applications need only <code>requires metabit.mconfig.core;</code>: the storage and format modules are found through
+<code>ServiceLoader</code> and need no <code>requires</code>.</p>
+<h2 id="mconfigbasicbinary-is-class-path-only">mConfigBasicBinary is class-path only<a class="headerlink" href="#mconfigbasicbinary-is-class-path-only" title="Permanent link">&para;</a></h2>
+<p><code>mconfigbasicbinary</code> is the single shaded JAR for setups without the module path. It no longer contains a
+<code>module-info</code>: before, the one JAR claimed to be a module while holding several. On the module path, depend on
+<code>mconfigbasic</code> with <code>&lt;type&gt;pom&lt;/type&gt;</code> (or the single modules) instead. Its POM no longer lists the bundled mConfig
+modules either; if you added exclusions to avoid duplicate classes, you can drop them.</p>
+<h2 id="internal-packages">Internal packages<a class="headerlink" href="#internal-packages" title="Permanent link">&para;</a></h2>
+<p>Every package now says its API stability in its Javadoc; see the table on the <a href="46_versions.html">Versions</a> page.
+Packages marked <strong>internal</strong> (every <code>…impl…</code> package except <code>impl.format.jsonschema</code>, <code>config.source.core</code>) are for
+mConfig's own modules. Code that
+imports them should move to the public API; tell us what you were missing.</p>
+<p>On the module path, these are no longer exported: <code>config.schema.impl</code>, <code>config.schema.impl.ext</code>,
+<code>config.util.impl</code> (use <code>ConfigUtil.remapped()</code>, <code>withOverrides()</code>, <code>fromProperties()</code> instead), the
+implementation packages of the INI, TOML and YAML formats, and core's internal packages <code>…config.impl</code>,
+<code>…impl.entry</code>, <code>…impl.logging</code> and <code>…source.core</code>. mConfig's own modules use only the public API
+(<code>config</code>, <code>config.interfaces</code>, <code>config.spi</code>); a build check keeps it so. A few internal packages of other modules
+that mConfig's own modules share (the JSON parser in <code>mconfigschema</code>, the JSON-Jackson format, the secret entries of
+<code>mconfigsecrets</code>) stay exported, marked internal. On the class path nothing is enforced; the Javadoc marker is the
+warning.</p>
+<p>What to use instead of core's internals:</p>
+<table>
+<thead>
+<tr>
+<th>0.8.x (internal)</th>
+<th>0.9 (public)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>new ConfigFactorySettings()</code> and setters</td>
+<td><code>FactorySettings.of(Map.of(feature, value, …))</code></td>
+</tr>
+<tr>
+<td><code>new ConfigFactoryInstanceContext(settings)</code>, to run a format, schema or storage on its own</td>
+<td><code>ConfigToolContexts.standalone(settings, logger)</code> or <code>ConfigToolContexts.builder()…build()</code> (<code>config.spi</code>)</td>
+</tr>
+<tr>
+<td><code>((DefaultConfigFactory) factory).ctx.getSettings()</code></td>
+<td><code>ConfigFactoryDiagnostics.settingsOf(factory)</code> (read-only)</td>
+</tr>
+<tr>
+<td><code>NullLogging.getSingletonInstance()</code>, <code>new ConsoleLogging()</code></td>
+<td><code>ConfigLoggers.none()</code>, <code>ConfigLoggers.console()</code> (<code>config.spi</code>)</td>
+</tr>
+<tr>
+<td><code>((LayeredConfiguration) cfg).getLayers()</code> in a storage</td>
+<td><code>LayeredConfigurationInterface.getLayers()</code></td>
+</tr>
+<tr>
+<td><code>((LayeredConfiguration) cfg).getConfigEntryFromFullKey(key, scopes)</code></td>
+<td><code>cfg.getEntryTrace(key, scopes)</code></td>
+</tr>
+<tr>
+<td><code>impl.PolicyLocationGuard</code></td>
+<td><code>config.spi.PolicyLocationGuard</code>, for storages that take locations from settings</td>
+</tr>
+<tr>
+<td><code>new InMemoryLayerStorage()</code> as a stand-in storage for a file</td>
+<td><code>ConfigStorageLocations.detached(scope, file, format)</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="own-modules-storages-formats-layers">Own modules (storages, formats, layers)<a class="headerlink" href="#own-modules-storages-formats-layers" title="Permanent link">&para;</a></h2>
+<p>If you ship your own storage, format or layer:
+- methods take <code>ConfigStorageLocation</code> instead of <code>ConfigLocation</code>/<code>ConfigSource</code>; <code>getStorageInstanceHandle()</code> is
+  <code>getHandle()</code>;
+- <code>ConfigLayerInterface.getSource()</code> is <code>getLocation()</code>;
+- a format may supply an entry's URI fragment: <code>ConfigFormatInterface.fragmentFor(key)</code> (optional);
+- the helper classes moved from internal packages to the public package <code>org.metabit.platform.support.config.spi</code>
+  (class names and methods unchanged; adapt the imports):</p>
+<table>
+<thead>
+<tr>
+<th>0.8.x</th>
+<th>0.9</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>…config.impl.entry.GenericConfigEntryLeaf</code>, <code>ConfigEntryMetadata</code>, <code>AbstractConfigEntry</code>, <code>ConfigEntryFactory</code>, <code>BasicSecretValue</code>, <code>BooleanLiterals</code>, <code>SecretRedaction</code>, <code>SecretConfigEntry</code></td>
+<td><code>…config.spi.…</code></td>
+</tr>
+<tr>
+<td><code>…config.source.core.InMemoryLayer</code></td>
+<td><code>…config.spi.InMemoryLayer</code></td>
+</tr>
+<tr>
+<td><code>…config.impl.logging.LogSafe</code></td>
+<td><code>…config.spi.LogSafe</code></td>
+</tr>
+<tr>
+<td><code>…config.impl.ParseProblemReporter</code>, <code>EventRecorder</code>, <code>UriFragments</code></td>
+<td><code>…config.spi.…</code></td>
+</tr>
+<tr>
+<td><code>new …config.impl.ConfigLocationImpl(scope, storage, format, handle)</code></td>
+<td><code>ConfigStorageLocations.of(scope, storage, format, handle)</code> (<code>config.spi</code>); locations below it with <code>child()</code> / <code>derive()</code> as before</td>
+</tr>
+<tr>
+<td>a stand-in storage (e.g. <code>new InMemoryLayerStorage()</code>) for a location of a file outside any factory</td>
+<td><code>ConfigStorageLocations.detached(scope, file, format)</code> (<code>config.spi</code>)</td>
+</tr>
+<tr>
+<td><code>…config.impl.ConfigEventImpl.builder()…build()</code></td>
+<td><code>ConfigEventBuilder.create()…build()</code> (<code>config.spi</code>); <code>build()</code> returns <code>ConfigEvent</code></td>
+</tr>
+<tr>
+<td><code>…config.impl.logging.NullLogging.getSingletonInstance()</code></td>
+<td><code>ConfigLoggers.none()</code> (<code>config.spi</code>)</td>
+</tr>
+</tbody>
+</table>
+<p><strong>One module descriptor per module.</strong> mConfig no longer reads per-kind service files
+(<code>META-INF/services/…ConfigStorageInterface</code>, <code>…ConfigFormatInterface</code>, <code>…ConfigLoggingInterface</code>,
+<code>…ConfigFactoryComponent</code>, <code>…ConfigSchemaProvider</code>, <code>…ConfigSecretsProviderInterface</code>); a module whose only
+registration is such a file is not loaded, with a WARNING naming this page. Instead:
+1. Write one class implementing <code>ConfigModuleInterface</code>. Its <code>describe()</code> returns a <code>ConfigModuleDescriptor</code> with
+   the module ID, the module's features (if any), and its contributions, each with an ID and a supplier:</p>
+<p><pre class="highlight"><code class="language-java">public final class AcmeModule implements ConfigModuleInterface
+{
+    @Override
+    public ConfigModuleDescriptor describe()
+        {
+        return ConfigModuleDescriptor.builder("acme-store")
+                .capability("acme-store", "ACME_STORE_")     // only if the module has features
+                .features(AcmeStoreFeatures.ALL)
+                .storage("acme", StorageCategory.SHARED, ()-&gt;new AcmeConfigStorage())
+                .format("ACMEFMT", ()-&gt;new AcmeFormat())
+                .build();
+        }
+}</code></pre>
+   Pick the storage category by what the source is
+   (<a href="21_how_it_works.html#default-scope-and-source-hierarchy">categories</a>). Write suppliers as lambdas, not
+   constructor references (<code>X::new</code>), so a class that can't be loaded refuses only that contribution.
+2. Register that class in <code>META-INF/services/org.metabit.platform.support.config.interfaces.ConfigModuleInterface</code>
+   and, with a <code>module-info.java</code>, as <code>provides …ConfigModuleInterface with …AcmeModule;</code>. Remove the per-kind
+   service files and <code>provides</code> lines.
+3. Features no longer register themselves from a static block; the descriptor's <code>features(…)</code> does it.
+4. A module that reads its own settings from a bootstrap configuration and ships a schema for it (formerly a
+   <code>.config/metabit/mConfig/&lt;name&gt;.mconfig-schema.json</code>, found only by the class-path scan) declares it:
+   <code>.bootstrapConfig(AcmeFeatures.BOOTSTRAP_CONFIG_NAME, "/META-INF/mconfig/&lt;module ID&gt;.mconfig-schema.json")</code>
+   and moves the file there. Core loads it through the module's class (module path included) and applies it under
+   the configuration's current name, also to the read in <code>postInit()</code>.</p>
+<p><strong>Secrets providers.</strong> <code>ConfigSecretsProviderInterface</code> is replaced, without a deprecation period, by <code>ConfigSecretsProvider</code>
+and <code>ConfigSecretsInstance</code>. Lookups are per configuration name (<code>lookup(configName, key)</code>); null means absent, an
+exception means unavailable; instances are read-only unless <code>isWriteable()</code> says otherwise, and are closed with the
+factory. Contribute the provider in the module descriptor and let the module depend on <code>mconfigsecrets</code>; without
+<code>mConfigSecrets</code> on the class path the provider is refused with a WARNING and a <code>SOURCE_UNAVAILABLE</code> event (detail
+code <code>SECRETS_ADAPTER_MISSING</code>). A backend that delivers whole configurations belongs in the storage SPI instead.</p>
+<p><strong>Factory hooks.</strong> The interface <code>ConfigFactoryComponent</code> is renamed <code>ConfigFactoryHook</code> (same package,
+<code>config.interfaces</code>), and its <code>getComponentID()</code> is renamed <code>getHookID()</code>; <code>initialize</code> takes a
+<code>ConfigFactoryContext</code> (was the internal <code>ConfigFactoryInstanceContext</code>); <code>postInit</code> and <code>close</code> are unchanged. Rename
+both in your class; it is registered with <code>.factoryHook(id, supplier)</code> in the module descriptor, as before.</p>
+<p><strong>No internal types in SPI signatures.</strong> Every SPI method that took one of core's internal classes now takes its
+public interface. Change the parameter types in your implementation (and the imports):</p>
+<table>
+<thead>
+<tr>
+<th>0.8.x</th>
+<th>0.9</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ConfigLoggingInterface.init(ConfigFactorySettings)</code> (own logger)</td>
+<td><code>init(FactorySettings)</code></td>
+</tr>
+<tr>
+<td><code>ConfigFormatInterface.testComponent(ConfigFactorySettings, logger)</code>, <code>initialize(ConfigFactoryInstanceContext)</code></td>
+<td><code>testComponent(FactorySettings, logger)</code>, <code>initialize(ConfigFactoryContext)</code> (now optional, a default method)</td>
+</tr>
+<tr>
+<td><code>ConfigSchemaProvider.discoverSchemas(ConfigFactoryInstanceContext)</code></td>
+<td><code>discoverSchemas(ConfigFactoryContext)</code></td>
+</tr>
+<tr>
+<td><code>ConfigSchema.fromJSON(json, ConfigFactoryInstanceContext)</code>, <code>ConfigSchemaFactory.createSchemasFromJSON(json, …)</code>, <code>ConfigSchema.init(…)</code></td>
+<td>the same with <code>ConfigFactoryContext</code>; outside a factory, <code>ConfigToolContexts.standalone(settings, logger)</code> gives you one</td>
+</tr>
+<tr>
+<td><code>ConfigSchema.transferDefaults(DefaultLayer)</code></td>
+<td><code>transferDefaults(DefaultsSink)</code></td>
+</tr>
+<tr>
+<td><code>LayeredConfigurationInterface.add(layer, ConfigLocation)</code>, <code>getContext()</code> returning <code>ConfigFactoryInstanceContext</code></td>
+<td><code>add(layer, ConfigStorageLocation)</code>; <code>getContext()</code> returns <code>ConfigFactoryContext</code></td>
+</tr>
+</tbody>
+</table>
+<p>The storage classes of mConfig's own modules (<code>EnvVarConfigStorage</code>, <code>JARConfigSource</code>, <code>VaultConfigStorage</code>,
+<code>AwsSecretsManagerConfigStorage</code>, <code>ZooKeeperConfigStorage</code>, the Windows registry storages) implement
+<code>ConfigStorageInstance</code> now; the constructors of the Vault and AWS storages are no longer public, and their
+<code>setAddressOverride()</code>, <code>setTokenOverride()</code> and <code>setRegionOverride()</code> are gone: use <code>VaultSource</code> / <code>AwsSource</code>.</p>
+<p><strong>Storages.</strong> <code>ConfigStorageInterface</code> is removed. A storage is now a <code>ConfigStorageProvider</code> (one kind of storage:
+<code>test</code>, <code>defaultInstances</code>, <code>createInstance</code>) and its <code>ConfigStorageInstance</code>s (<code>init</code>, <code>getDefaultLocations</code>,
+<code>postInit</code>, data access, <code>close</code>), contributed with <code>.storage(id, category, supplier)</code>. A storage with one instance
+wraps it in <code>SingleInstanceStorageProvider</code>. An instance returns its locations from <code>getDefaultLocations()</code> instead of
+registering them in <code>init()</code>. <code>isInitializedWhenAddedAsSource()</code> is gone, and so is
+<code>ConfigFactoryBuilder.addSource(ConfigStorageLocation)</code>: an application no longer creates storage instances itself.
+It adds a <code>SourceSpec</code> (<code>addSource(SourceSpec)</code>, or a module's spec builder such as <code>VaultSource</code>, <code>AwsSource</code> or
+<code>FilesSource</code>); the factory creates the instance, or shares one with equal parameters, and runs and closes it.</p>
+<p>To migrate a third-party storage:
+1. Split the class in two: a <code>ConfigStorageProvider</code> (the kind of storage, no connection) and a
+   <code>ConfigStorageInstance</code> (the data access).
+2. Move <code>test(...)</code> to the provider: <code>test(FactorySettings, ConfigLoggingInterface)</code> (was <code>ConfigFactorySettings</code>),
+   once per factory.
+3. Provider: <code>getStorageID()</code> and <code>getStorageName()</code> replace the old methods of the same name. The instance
+   names itself with <code>getProviderID()</code> (the provider's storage ID) and <code>getInstanceID()</code> (printable, stable,
+   unique among the provider's instances, no credentials).
+4. Return the default instances from <code>defaultInstances(BootstrapConfigContext)</code> and create each in
+   <code>createInstance(StorageInstanceSpec, ConfigFactoryContext)</code>.
+5. Instance: <code>init</code> now takes a <code>ConfigFactoryContext</code>. Do not register locations in it; return them from
+   <code>getDefaultLocations()</code>. Locations that depend on the bootstrap configuration come from
+   <code>getPostInitLocations()</code>, asked after <code>postInit(BootstrapConfigContext)</code>.
+6. <code>exit()</code> becomes <code>close()</code>; it must not throw.
+7. <code>createConfigurationLayer(...)</code> takes a <code>LayeredConfigurationInterface</code>; <code>updateBlobConfigurations(...)</code> takes a
+   <code>BlobSink</code>.
+8. Contribute the storage with <code>.storage(id, category, supplier)</code> in the module descriptor; the supplier creates the
+   provider. A storage with one instance and no parameters uses
+   <code>new SingleInstanceStorageProvider(id, name, supplier)</code> instead of a provider class.
+9. Instance parameters (address, region, credentials) go in a <code>StorageInstanceSpec</code>; credentials as <code>SecretValue</code>.
+   Offer a typed spec builder that returns a <code>SourceSpec</code> for <code>ConfigFactoryBuilder.addSource(...)</code>, as
+   <code>VaultSource</code> and <code>AwsSource</code> do.</p>
+<p>Details and the life cycle: the Javadoc of <code>ConfigStorageProvider</code> and <code>ConfigStorageInstance</code> (package
+<code>org.metabit.platform.support.config.interfaces</code>).</p>
+<p><strong>Formats: streams only.</strong> <code>ConfigFileFormatInterface.readFile(File, location)</code> is removed. The storage opens the
+content and the format parses it:
+- <strong>Format:</strong> implement <code>readStream(stream, location)</code> only. The <code>location</code> you get is the layer's own location,
+  already made by the storage; give it to your layer unchanged. Where your layer did
+  <code>location.child(format, path)</code>, it now stores <code>location</code> as is. If the layer needs the file (to write back,
+  or to check it is writeable), take it from <code>location.getHandle()</code>: for files it is a <code>Path</code>. <code>createFile(path,
+  location)</code> and <code>writeFile(layer)</code> are unchanged; <code>createFile</code> still makes the child location itself.
+- <strong>Storage:</strong> open the content, make the layer's location with <code>location.child(format, handle)</code>, call
+  <code>readStream(stream, thatLocation)</code>, then close the stream. The handle is what you need later, e.g. the file's
+  <code>Path</code>, or <code>null</code>.</p>
+<h2 id="behaviour-changes-to-check">Behaviour changes to check<a class="headerlink" href="#behaviour-changes-to-check" title="Permanent link">&para;</a></h2>
+<p>Not API, but worth a look before upgrading; details in the CHANGELOG, section 0.9.0, "Upgrading: configuration and
+deployment":
+- values rejected by the schema are reported, and no longer look like missing values (<code>INVALID_VALUE</code>);
+- environment variables now take effect in factories built the normal way: check what your deployments export;
+  a variable for a key with an underscore must have it doubled (<code>..._MAX__CONNECTIONS</code> for <code>max_connections</code>, since
+  0.8.17); the WARNING of 0.8.17 for the old naming is gone;
+- Linux: <code>/etc/&lt;app&gt;/</code> is read again (lowest HOST location; ignored from 0.8.12 to 0.8.17). Files left there apply
+  again; remove or move them if they should not;
+- INI files are strict, INI and YAML are read as UTF-8;
+- INI: a value starting with <code>"</code> is a quoted value now (<code>name = "My App"</code> reads as <code>My App</code>, without the quotes;
+  <code>\n</code>, <code>\t</code>, <code>\"</code>, <code>\\</code> inside are escapes). mConfig writes values in quotes where needed, so a value with a line
+  break, or with <code>;</code>/<code>#</code> after a space, no longer breaks the file or comes back cut off;
+- YAML with SnakeYAML: <code>getString()</code> of an unquoted <code>yes</code>/<code>no</code>/<code>on</code>/<code>off</code> returns the text as written, no longer
+  <code>true</code>/<code>false</code>; <code>getBoolean()</code> is unchanged;
+- a schema using <code>FLAGS</code> other than <code>MANDATORY</code> (<code>READ_ONLY</code>, <code>WRITE_ONLY</code>, <code>SENSITIVE</code>, or <code>SECRET</code> without
+  <code>"SECRET": true</code>) is refused as a whole: those flags were never enforced. Remove them; secrets need <code>"SECRET": true</code>.
+  A mistyped entry key (<code>SECERT</code>, <code>DEFUALT</code>) or <code>"SENSITIVE": true</code> refuses the schema too; other unknown keys get a
+  WARNING. Load your schemas once in a test to find all problems;
+- two modules doing the same job (both Kubernetes modules, both registry modules) are refused together;
+- <strong>storage order within a scope</strong> comes from storage categories
+  (<a href="21_how_it_works.html#default-scope-and-source-hierarchy">How it works</a>). Relevant only where storages share one
+  scope:
+  - Kubernetes values read through the API, and the mounted ConfigMap volumes (<code>kubernetes-mounts</code>), now
+    rank as deployment sources; before, the API values ranked below all other storages and the volumes as <code>files</code>;
+  - secrets providers (replacing <code>addSecretsProvider()</code>) rank by their declared category, normally above all other storages of the scope (<code>SECRET_STORE_LOCAL</code>, <code>SECRET_STORE_SHARED</code>); the former <code>secrets.&lt;provider&gt;</code> storages ranked second;
+  - locations added with <code>addSource()</code> or by factory hooks are placed at their rank instead of always on top of their
+    scope: a file location added in <code>SESSION</code> now ranks below the environment variables;
+  - a <code>STORAGE_TYPE_PRIORITIES</code> you set ranks first as before; storages it does not name follow in category
+    order;
+- <strong>Kubernetes mounted volumes</strong> (MLIB-180):
+  - both kinds moved from <code>CLUSTER</code> to <code>SESSION</code> scope, as they come from the pod spec. Local files (<code>USER</code>, <code>HOST</code>,
+    <code>APPLICATION</code>, also values written with the <code>mconfig</code> CLI) no longer shadow them; to let a local directory win,
+    add it at <code>RUNTIME</code> with <code>ADDITIONAL_RUNTIME_DIRECTORIES</code>. Within <code>SESSION</code>: Secret volume &gt; environment variable &gt;
+    ConfigMap volume;
+  - <strong>Secret volumes have a new layout</strong>: <code>&lt;secrets dir&gt;/&lt;config&gt;/&lt;key&gt;</code>, one file per key, mounted per Secret
+    (<code>mountPath: /etc/secrets/network</code>). Files directly in the secrets directory (<code>/etc/secrets/network.properties</code>)
+    are no longer read. Every entry is secret by source (<code>getSecret()</code> works without a schema); values are not
+    parsed. Storage <code>kubernetes-secret-mounts</code>, <code>SECRET_STORE_LOCAL</code>, from the new module <code>mConfigSourceMountedSecrets</code>
+    (the Kubernetes modules bring it along). Its README has the layout with both pod-spec variants;
+  - <code>KUBERNETES_MAX_KEY_SIZE</code> is now <code>KUBERNETES_MAX_VALUE_SIZE</code> (Java: <code>MAX_VALUE_SIZE</code>), no alias. It may only be
+    lowered: a value above 1 MiB, even from code, is ignored with a WARNING. Mounted secret values have their own
+    limit, <code>MOUNTED_SECRETS_MAX_VALUE_SIZE</code> (1 MiB, lowering only);
+  - code that used <code>MountedDirectoryStorage</code> from <code>…impl.source.filesystem</code> (an internal class) finds it in
+    <code>mConfigSourceMountedSecrets</code>, package <code>…config.source.mounted</code>; <code>MountPoints</code> is a top-level interface there;
+- <code>DISABLED_MODULE_IDS</code> now also covers factory hooks and secrets providers;
+- a format or storage that can't be created (wrong Java version, missing dependency) is left out with a WARNING and
+  a <code>SOURCE_UNAVAILABLE</code> event (<code>CONTRIBUTION_UNAVAILABLE</code>) instead of failing <code>build()</code>; the rest keeps working;
+- per-kind service files (<code>META-INF/services/…ConfigStorageInterface</code>, <code>…ConfigFormatInterface</code>, …) are not read
+  any more. A third-party module needs a module descriptor (<a href="#own-modules-storages-formats-layers">Own modules</a>);
+  a per-kind file without one gets a WARNING;
+- an unknown <code>MCONFIG_RUNTIME_…</code> runtime setting gets a WARNING; before, it was dropped silently;
+- URI fragments are encoded per RFC 3986.</p>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="snippets.html" class="btn btn-neutral float-left" title="4.7 Snippets Reference"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="examples/index.html" class="btn btn-neutral float-right" title="Overview">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+    
+      <span><a href="snippets.html" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="examples/index.html" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = ".";</script>
+    <script src="js/theme_extra.js"></script>
+    <script src="js/theme.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+      <script src="js/mermaid-init.js"></script>
+      <script src="search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

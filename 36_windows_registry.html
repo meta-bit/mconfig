@@ -55,6 +55,8 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="15_test_mode.html">1.5 Test Mode</a>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="16_configuring_mconfig.html">1.6 Configuring mConfig and its Modules</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">Part 2 Core Concepts</span></p>
               <ul>
@@ -127,6 +129,8 @@
                   <li class="toctree-l1"><a class="reference internal" href="47_glossary.html">4.6 Glossary</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="snippets.html">4.7 Snippets Reference</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="48_migrating_to_0_9.html">4.8 Migrating to 0.9</a>
                   </li>
               </ul>
               <p class="caption"><span class="caption-text">Examples</span></p>
@@ -274,8 +278,9 @@ builder.setFeature(WinRegistryJNIFeatures.WINDOWS_REGISTRY_BASE_PATH, "Software\
 // Option 2: Using a string key (works for both modules)
 builder.setFeature("WINDOWS_REGISTRY_BASE_PATH", "Software\\LegacyPath\\App");</code></pre>
 <p>The two registry modules do the same job (capability <code>windows-registry</code>); use only one of them. With both on the
-class path, mConfig uses neither and logs a WARNING; <code>DISABLED_MODULE_IDS=registry</code> keeps the JNI module,
-<code>DISABLED_MODULE_IDS=registryjni</code> the jnr-ffi module.</p>
+class path, mConfig uses neither and logs a WARNING; <code>DISABLED_MODULE_IDS=source-winregistry</code> keeps the JNI module,
+<code>DISABLED_MODULE_IDS=source-winregistry-jni</code> the jnr-ffi module. (The storage IDs <code>registry</code> and <code>registryjni</code> do not
+resolve the conflict.)</p>
               
             </div>
           </div><footer>

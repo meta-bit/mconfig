@@ -55,6 +55,8 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="15_test_mode.html">1.5 Test Mode</a>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="16_configuring_mconfig.html">1.6 Configuring mConfig and its Modules</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">Part 2 Core Concepts</span></p>
               <ul>
@@ -127,6 +129,8 @@
     <li class="toctree-l2"><a class="reference internal" href="#6-module-selection">6. Module selection</a>
     </li>
     </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="48_migrating_to_0_9.html">4.8 Migrating to 0.9</a>
                   </li>
               </ul>
               <p class="caption"><span class="caption-text">Examples</span></p>
@@ -232,8 +236,8 @@ code is right and this page needs fixing.</p>
 <td><code>new ConfigFactoryBuilder(...)</code> (it is an interface)</td>
 </tr>
 <tr>
-<td><code>builder.setTestMode(true)</code> returns <strong>the builder</strong> (0.8.18+)</td>
-<td><code>builder.setTestParameters(...)</code> (removed in 0.8.18)</td>
+<td><code>builder.setTestMode(true)</code> returns <strong>the builder</strong> (0.9.0+)</td>
+<td><code>builder.setTestParameters(...)</code> (removed in 0.9.0)</td>
 </tr>
 <tr>
 <td><code>builder.setTestEnvironment(Map)</code>: env vars for test mode</td>
@@ -345,14 +349,13 @@ the full description is in <a href="23_configuration_schemas.html">Configuration
 <li><code>DEFAULT</code> accepts any JSON type: <code>"DEFAULT": 8080</code>, <code>"DEFAULT": false</code> and <code>"DEFAULT": "8080"</code>
   all work; numbers and booleans are read as their text form. A JSON array is joined into a
   comma-separated value.</li>
-<li>Mark secrets with <strong><code>"SECRET": true</code></strong>, and only that. <code>"FLAGS": ["SECRET"]</code> parses (since
-  0.8.15 with a WARNING at schema load) but does <strong>not</strong> mark the entry secret: no redaction,
-  no <code>SecretValue</code>, no wiping.</li>
-<li>The flags <code>READ_ONLY</code>, <code>WRITE_ONLY</code> and <code>SENSITIVE</code> are parsed and kept, but not enforced yet;
-  loading a schema that uses them logs a WARNING.</li>
+<li>Mark secrets with <strong><code>"SECRET": true</code></strong>, and only that. <code>"FLAGS": ["SECRET"]</code> alone does <strong>not</strong>
+  mark the entry secret; since 0.9.0 a schema using it without <code>"SECRET": true</code> is refused.</li>
+<li>The flags <code>READ_ONLY</code>, <code>WRITE_ONLY</code> and <code>SENSITIVE</code> are not enforced yet; since 0.9.0 a schema
+  that uses them is refused (all such entries named in one message). Only <code>MANDATORY</code> is accepted.</li>
 <li><code>ALLOW_LOCAL_SCHEMA_OVERRIDE=false</code> locks an application to its bundled schema. The feature is
-  deprecated since 0.8.17 and replaced in 0.9.0 by an allowlist of schema sources; it keeps
-  working until then.</li>
+  deprecated since 0.8.17 and replaced in 0.9.6 by an allowlist of schema sources; it keeps
+  working until 0.9.10.</li>
 <li>Schemas stay in force in test mode.</li>
 </ul>
 <h2 id="3-strictness-choosing-the-failure-mode">3. Strictness: choosing the failure mode<a class="headerlink" href="#3-strictness-choosing-the-failure-mode" title="Permanent link">&para;</a></h2>
@@ -402,8 +405,7 @@ the full description is in <a href="23_configuration_schemas.html">Configuration
 <ul>
 <li>Schema <code>DEFAULT</code> values apply in either mode; <code>null</code> only comes back for a key with no value
   and no default.</li>
-<li><code>DEFAULT_ON_MISSING_ENTRY</code> is deprecated since 0.8.17: it was never evaluated, and setting it
-  has no effect. Do not generate it.</li>
+<li><code>DEFAULT_ON_MISSING_ENTRY</code> is removed since 0.9.0: it was never evaluated. Do not generate it.</li>
 <li>Do not make up for a lenient setting with <code>if (v == null) v = FALLBACK;</code> at the call site.
   Declare the default in the schema.</li>
 </ul>
@@ -417,8 +419,8 @@ UPDATE_CHECK_FREQUENCY_MS=2000</code></pre>
 <li>Features marked <code>CODE_ONLY</code> (<code>ALLOW_MCONFIG_RUNTIME_SETTINGS</code>, <code>ENABLE_SELF_CONFIGURATION</code>,
   <code>ALLOW_APPLICATION_POLICY_LOCATIONS</code>, …) are ignored in this file, with a warning; set them in
   code. See <a href="25_config_features.html#who-may-set-a-feature">who may set a feature</a>.</li>
-<li>Do not use the global <code>.config/metabit/mConfig/mconfig.properties</code>: it is deprecated and will be
-  removed before 0.9.0.</li>
+<li>Do not use the former global <code>.config/metabit/mConfig/mconfig.properties</code>: it is not read since 0.9.0
+  (a WARNING names each copy on the classpath).</li>
 <li>Per-module settings go into their own file in the same directory (<code>vault.properties</code>,
   <code>aws.properties</code>, <code>kubernetes.properties</code>), which keeps the modules apart.</li>
 <li><code>ENABLE_SELF_CONFIGURATION=false</code>, set in code, switches classpath self-configuration off
@@ -514,6 +516,8 @@ Details: <a href="20_scopes.html">Scopes</a>, <a href="22_priorities_and_hierarc
 </tr>
 </tbody>
 </table>
+<p><code>mconfigbasicbinary</code> is <code>mconfigbasic</code> as one shaded JAR, service files merged, for the class path only; on the module
+path use <code>mconfigbasic</code>.</p>
 <p>Vault, AWS Secrets Manager and Kubernetes are opt-in storage modules, in neither bundle. They are
 not secrets providers; mConfig ships no secrets provider.</p>
 <p>Packing everything into a single JAR must merge the <code>META-INF/services</code> files; never use the
@@ -528,7 +532,7 @@ assembly descriptor <code>jar-with-dependencies</code>. See
           </div><footer>
     <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
         <a href="47_glossary.html" class="btn btn-neutral float-left" title="4.6 Glossary"><span class="icon icon-circle-arrow-left"></span> Previous</a>
-        <a href="examples/index.html" class="btn btn-neutral float-right" title="Overview">Next <span class="icon icon-circle-arrow-right"></span></a>
+        <a href="48_migrating_to_0_9.html" class="btn btn-neutral float-right" title="4.8 Migrating to 0.9">Next <span class="icon icon-circle-arrow-right"></span></a>
     </div>
 
   <hr/>
@@ -554,7 +558,7 @@ assembly descriptor <code>jar-with-dependencies</code>. See
       <span><a href="47_glossary.html" style="color: #fcfcfc">&laquo; Previous</a></span>
     
     
-      <span><a href="examples/index.html" style="color: #fcfcfc">Next &raquo;</a></span>
+      <span><a href="48_migrating_to_0_9.html" style="color: #fcfcfc">Next &raquo;</a></span>
     
   </span>
 </div>

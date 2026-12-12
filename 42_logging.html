@@ -55,6 +55,8 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="15_test_mode.html">1.5 Test Mode</a>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="16_configuring_mconfig.html">1.6 Configuring mConfig and its Modules</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">Part 2 Core Concepts</span></p>
               <ul>
@@ -153,6 +155,8 @@
                   <li class="toctree-l1"><a class="reference internal" href="47_glossary.html">4.6 Glossary</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="snippets.html">4.7 Snippets Reference</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="48_migrating_to_0_9.html">4.8 Migrating to 0.9</a>
                   </li>
               </ul>
               <p class="caption"><span class="caption-text">Examples</span></p>
@@ -337,7 +341,7 @@ refused as input; see <a href="34_definitions_and_valid_values.html#342-file-and
   versions, are the backend's responsibility. Use a current backend version.</li>
 </ul>
 <p>For library and module developers: build messages with
-<code>org.metabit.platform.support.config.impl.logging.LogSafe.text(value)</code> for every outside value, and
+<code>org.metabit.platform.support.config.spi.LogSafe.text(value)</code> for every outside value, and
 never put outside text into the format string of the format variants of <code>ConfigLoggingInterface</code>;
 pass it as an argument.</p>
 <h2 id="parse-errors">Parse errors<a class="headerlink" href="#parse-errors" title="Permanent link">&para;</a></h2>

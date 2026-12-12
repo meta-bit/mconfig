@@ -55,6 +55,8 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="15_test_mode.html">1.5 Test Mode</a>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="16_configuring_mconfig.html">1.6 Configuring mConfig and its Modules</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">Part 2 Core Concepts</span></p>
               <ul>
@@ -133,6 +135,8 @@
                   <li class="toctree-l1"><a class="reference internal" href="47_glossary.html">4.6 Glossary</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="snippets.html">4.7 Snippets Reference</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="48_migrating_to_0_9.html">4.8 Migrating to 0.9</a>
                   </li>
               </ul>
               <p class="caption"><span class="caption-text">Examples</span></p>
@@ -294,7 +298,7 @@ String value = (entry != null) ? entry.getValueAsString() : null;</code></pre>
 </li>
 <li><strong>Property Extraction</strong>:<ul>
 <li><code>ConfigUtil.copyPrefixedEntriesToJavaProperties(...)</code>: Exports a subset of a configuration to a <code>Properties</code> object.</li>
-<li><code>ConfigUtil.copySchemeDefinedEntriesToJavaProperties(...)</code>: Exports all entries defined by the configuration schema.</li>
+<li><code>ConfigUtil.copySchemaDefinedEntriesToJavaProperties(...)</code> (until 0.8.x <code>copyScheme…</code>, deprecated): Exports all entries defined by the configuration schema.</li>
 </ul>
 </li>
 <li><strong>Quick Configuration</strong>:<ul>

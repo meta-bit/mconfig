@@ -55,6 +55,8 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../15_test_mode.html">1.5 Test Mode</a>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../16_configuring_mconfig.html">1.6 Configuring mConfig and its Modules</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">Part 2 Core Concepts</span></p>
               <ul>
@@ -113,6 +115,8 @@
                   <li class="toctree-l1"><a class="reference internal" href="../47_glossary.html">4.6 Glossary</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../snippets.html">4.7 Snippets Reference</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../48_migrating_to_0_9.html">4.8 Migrating to 0.9</a>
                   </li>
               </ul>
               <p class="caption"><span class="caption-text">Examples</span></p>
@@ -497,10 +501,13 @@ Caveat: Do not omit/forget the type being <code>pom</code>.</p>
 <tr>
 <td>Basic Binary (JAR)</td>
 <td>mconfigbasicbinary</td>
-<td>Single JAR with all Basic modules (shaded)</td>
+<td>Single JAR with all Basic modules (shaded), for the class path only; not a Java (JPMS) module</td>
 </tr>
 </tbody>
 </table>
+<p><code>mconfigbasicbinary</code> already has its service files merged. On the module path, use <code>mconfigbasic</code> instead. If you
+add further mConfig modules (or other libraries) and pack everything into one JAR, their service files must be merged
+again; see <a href="../13_getting_started.html#138-packaging-as-a-single-jar">Packaging as a single JAR</a>.</p>
 <h2 id="planned-modules">planned Modules<a class="headerlink" href="#planned-modules" title="Permanent link">&para;</a></h2>
 <table>
 <thead>

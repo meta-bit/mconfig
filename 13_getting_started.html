@@ -85,6 +85,8 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="15_test_mode.html">1.5 Test Mode</a>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="16_configuring_mconfig.html">1.6 Configuring mConfig and its Modules</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">Part 2 Core Concepts</span></p>
               <ul>
@@ -143,6 +145,8 @@
                   <li class="toctree-l1"><a class="reference internal" href="47_glossary.html">4.6 Glossary</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="snippets.html">4.7 Snippets Reference</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="48_migrating_to_0_9.html">4.8 Migrating to 0.9</a>
                   </li>
               </ul>
               <p class="caption"><span class="caption-text">Examples</span></p>
@@ -259,12 +263,15 @@ use the <code>.config/</code> resource folder in your classpath (e.g., <code>src
 <li><strong>Schemas</strong>: <code>.config/&lt;company&gt;/&lt;application&gt;/&lt;configName&gt;.mconfig-schema.json</code></li>
 <li><strong>Library Self-Configuration</strong>: <code>.config/&lt;company&gt;/&lt;application&gt;/mconfig.properties</code>
     (applies only to this application's factories; the old global <code>.config/metabit/mConfig/mconfig.properties</code>
-    is deprecated, see <a href="25_config_features.html#self-configuration-per-component">Self-configuration per component</a>)</li>
+    is not read since 0.9.0, see <a href="25_config_features.html#self-configuration-per-component">Self-configuration per component</a>)</li>
 </ul>
 <p>For testing, as a starting point, 
 you can create a <code>.config/myCompany/myApplication/network.properties</code> in subdirectories
 of your home directory, and see its contents turn up in your code.</p>
-<p>Regular paths would be in <code>/etc/myCompany/myApplication/network.properties</code> for Linux, <code>%AppData%\myCompany\myApplication\network.properties</code> for Windows, and so on -
+<p>Regular paths would be <code>/etc/opt/myCompany/myApplication/network.properties</code> (host-wide) or
+<code>~/.config/myCompany/myApplication/network.properties</code> (per user) on Linux, <code>%ProgramData%\myCompany\myApplication\network.properties</code>
+(host-wide) or <code>%AppData%\myCompany\myApplication\network.properties</code> (per user) on Windows, and so on
+(<a href="21_how_it_works.html#filesystem-search-paths-fileconfigstorage">all locations</a>) -
 and taking care of all these different locations is part of the library. Also, parsing different formats like JSON, YAML, and so on.
 And much more.</p>
 <p>The cleaner way, without shortcuts, goes like this:</p>
@@ -325,7 +332,6 @@ it is just especially useful for navigating lists.)</p>
 <h2 id="137-module-system-considerations">1.3.7 Module System Considerations<a class="headerlink" href="#137-module-system-considerations" title="Permanent link">&para;</a></h2>
 <p>mConfig uses the Java Module System. The architecture is:</p>
 <ul>
-<li><code>mconfigbasicbinary</code>: Shaded binary distribution (batteries-included)</li>
 <li><code>mconfigbasic</code>: Recommended POM aggregator for most projects</li>
 <li><code>mconfigstandard</code>: Extended POM aggregator for advanced usage</li>
 <li><code>metabit.mconfig.core</code>: Core functionality</li>
@@ -333,17 +339,16 @@ it is just especially useful for navigating lists.)</p>
 <li>Additional modules (e.g. Formats and configuration sources)</li>
 </ul>
 <p>When using Java modules, you must:
-1. Include <code>mconfigbasicbinary</code> (or <code>mconfigbasic</code>) as a Maven/Gradle dependency
+1. Include <code>mconfigbasic</code> (type <code>pom</code>), <code>mconfigstandard</code>, or the single modules as a Maven/Gradle dependency
 2. Explicitly require the core modules in your <code>module-info.java</code>
 3. Require any additional modules you may need</p>
 <p>The internal modules are provided via services and do not have an API for your use,
 so you don't need to "require" them in your <code>module-info.java</code>.</p>
 <h2 id="138-packaging-as-a-single-jar">1.3.8 Packaging as a single JAR<a class="headerlink" href="#138-packaging-as-a-single-jar" title="Permanent link">&para;</a></h2>
-<p>mConfig finds its storages, formats, loggers and components with Java's <code>ServiceLoader</code>. Each module
-registers them in files under <code>META-INF/services/</code>, named after the interface. Several mConfig modules
-register implementations of the same interface, so several JARs contain a file of the same name, e.g.
-<code>META-INF/services/org.metabit.platform.support.config.interfaces.ConfigStorageInterface</code> in
-<code>mconfigcore</code>, <code>mconfigsourcejar</code> and <code>mconfigsourcefilesystem</code>.</p>
+<p>mConfig finds its modules with Java's <code>ServiceLoader</code>. Since 0.9.0 each mConfig module registers itself in
+one file, <code>META-INF/services/org.metabit.platform.support.config.interfaces.ConfigModuleInterface</code>, and
+announces its storages, formats, loggers and other parts there. So every mConfig JAR (<code>mconfigcore</code>,
+<code>mconfigsourcejar</code>, <code>mconfigsourcefilesystem</code>, …) contains a file of that same name.</p>
 <p>This happens with every modular library that uses <code>ServiceLoader</code>, e.g. SLF4J 2 (its providers),
 Log4j 2, JDBC (drivers) and Jackson (modules). On a regular classpath, with one JAR per library, it
 causes no trouble. If you pack the application and its dependencies into <strong>one</strong> JAR, the files
@@ -414,18 +419,16 @@ that adds <code>zipTree(...)</code> of the runtime classpath does not merge; wit
 silently keeps the first file.</p>
 <p><strong>Spring Boot.</strong> The executable JAR built by the Spring Boot plugins keeps the dependency JARs nested,
 so nothing needs merging.</p>
-<p><strong><code>mconfigbasicbinary</code></strong> is shaded with merged service files. If you add further mConfig modules (or other
-libraries) and then pack everything into one JAR, the same applies again.</p>
 <h3 id="what-mconfig-detects">What mConfig detects<a class="headerlink" href="#what-mconfig-detects" title="Permanent link">&para;</a></h3>
 <p>At <code>build()</code>, mConfig checks whether its core module's own registrations are present. If another module's
 file has replaced core's, <code>build()</code> fails with a <code>ConfigException</code> (reason <code>JAVA_SERVICE_CONFIGURATION_ERROR</code>):</p>
 <pre class="highlight"><code>mConfig did not find all of its components, likely due to faulty JAR packaging, which also affects
 other modular libraries. See "Packaging as a single JAR" in .../13_getting_started.md
-  META-INF/services/...ConfigStorageInterface lacks ...DefaultLayerStorage, ...; present: [jar:file:/.../app.jar!/META-INF/services/...]</code></pre>
-<p>It names each service file that lacks core's registrations, and where the file that survived comes from.</p>
-<p>The check is deliberately limited to what it can tell for certain, so it gives no false alarms. When core's
-file is the one that survived, the other modules' registrations are lost without the check noticing; the same
-holds for third-party modules. Which file survives depends on dependency order and can change with a version
+  META-INF/services/...ConfigModuleInterface lacks ...CoreModule, ...; present: [jar:file:/.../app.jar!/META-INF/services/...]</code></pre>
+<p>It names the registrations that are missing, and where the file that survived comes from. Besides core, it lists
+mConfig's own modules whose classes are in the JAR but whose registration is not.</p>
+<p>The check is deliberately limited to what it can tell for certain, so it gives no false alarms. Third-party
+modules whose registration was lost go unnoticed. Which file survives depends on dependency order and can change with a version
 update. So fix the packaging, rather than relying on the check, and <strong>test the packaged artifact</strong>: an integration
 test that starts the single JAR and reads a value from your bundled defaults catches all of these cases, for
 other libraries as well.</p>

@@ -55,6 +55,8 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="15_test_mode.html">1.5 Test Mode</a>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="16_configuring_mconfig.html">1.6 Configuring mConfig and its Modules</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">Part 2 Core Concepts</span></p>
               <ul>
@@ -113,6 +115,8 @@
                   <li class="toctree-l1"><a class="reference internal" href="47_glossary.html">4.6 Glossary</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="snippets.html">4.7 Snippets Reference</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="48_migrating_to_0_9.html">4.8 Migrating to 0.9</a>
                   </li>
               </ul>
               <p class="caption"><span class="caption-text">Examples</span></p>
@@ -276,8 +280,8 @@ The goal is to prevent boilerplate, duplicate logic, or incorrect assumptions.</
   Do not parse values manually.</li>
 <li>Schema defaults apply automatically: a missing key with a <code>DEFAULT</code> in the schema returns it.
   Set <code>EXCEPTION_ON_MISSING_ENTRY=false</code> only if keys with neither value nor default should return
-  <code>null</code> instead of throwing. Do not generate <code>DEFAULT_ON_MISSING_ENTRY</code>: it is deprecated and has
-  no effect.</li>
+  <code>null</code> instead of throwing. Do not generate <code>DEFAULT_ON_MISSING_ENTRY</code>: it never had an effect
+  and is removed since 0.9.0.</li>
 </ul>
 <p>Related docs:
 - <a href="25_config_features.html">2.5 config features</a>
@@ -307,8 +311,8 @@ The goal is to prevent boilerplate, duplicate logic, or incorrect assumptions.</
   <code>MCONFIG_RUNTIME_TEST_MODE=true</code> when <code>ALLOW_MCONFIG_RUNTIME_SETTINGS</code> is on.
   A component may also set its own test mode in its self-configuration file
   <code>src/test/resources/.config/&lt;company&gt;/&lt;app&gt;/mconfig.properties</code> (<code>TEST_MODE=true</code>);
-  never put that into <code>src/main/resources</code>. The global <code>.config/metabit/mConfig/mconfig.properties</code>
-  is deprecated and cannot set it (see <a href="25_config_features.html#who-may-set-a-feature">who may set a feature</a>).</li>
+  never put that into <code>src/main/resources</code>. The former global <code>.config/metabit/mConfig/mconfig.properties</code>
+  is not read since 0.9.0 (see <a href="25_config_features.html#who-may-set-a-feature">who may set a feature</a>).</li>
 <li>Do not generate POLICY-scope locations (<code>POLICY:</code> directory prefixes, POLICY sources):
   outside test mode they fail unless the application sets <code>ALLOW_APPLICATION_POLICY_LOCATIONS</code>.</li>
 <li>Test Mode bypasses OS paths and prefers test resources such as
@@ -330,15 +334,20 @@ The goal is to prevent boilerplate, duplicate logic, or incorrect assumptions.</
 <h2 id="cloud-and-secret-storages-are-opt-in">Cloud and Secret Storages are Opt-in<a class="headerlink" href="#cloud-and-secret-storages-are-opt-in" title="Permanent link">&para;</a></h2>
 <p>mConfig has storage modules for cloud-native and secret configuration. They are opt-in: neither
 <code>mConfigBasic</code> nor <code>mConfigStandard</code> includes them. They are storage modules, not secrets providers
-(<code>addSecretsProvider()</code>); mConfig ships no secrets provider in this version yet. Check for 0.9.x versions regarding secrets providers.</p>
+(<code>ConfigSecretsProvider</code> / <code>ConfigSecretsInstance</code>, added with <code>addSource(SourceSpec…)</code>; needs <code>mconfigsecrets</code>); mConfig ships no secrets provider. Do not generate <code>addSecretsProvider()</code> or <code>SECRETS_PROVIDER_*</code> settings: they are removed in 0.9.0.</p>
 <ul>
-<li><strong>Vault (<code>mConfigSourceVault</code>)</strong>: sources default to the <code>CLOUD</code> scope; <code>withScope(...)</code> on the builder places them elsewhere.</li>
-<li><strong>AWS Secrets Manager (<code>mConfigSourceAwsSecretsManager</code>)</strong>: same; <code>CLOUD</code> by default.</li>
-<li><strong>Kubernetes (<code>mConfigSourceKubernetes</code>, <code>mConfigSourceKubernetesFabric8</code>)</strong>: ConfigMaps and Secrets; the mounted directories go into the <code>CLUSTER</code> scope.</li>
+<li><strong>Vault (<code>mConfigSourceVault</code>)</strong>: sources default to the <code>CLOUD</code> scope; <code>scope(...)</code> on the builder (<code>VaultSource.at(…).scope(…)</code>) places them elsewhere.</li>
+<li><strong>AWS Secrets Manager (<code>mConfigSourceAwsSecretsManager</code>)</strong>: same; <code>CLOUD</code> by default, <code>AwsSource.scope(...)</code> to change it.</li>
+<li><strong>Kubernetes (<code>mConfigSourceKubernetes</code>, <code>mConfigSourceKubernetesFabric8</code>)</strong>: ConfigMaps and Secrets through the API; since 0.9.0 the mounted volumes (<code>/etc/config</code>, <code>/etc/secrets</code> by default) go into the <code>SESSION</code> scope, like environment variables (storages from <code>mConfigSourceMountedSecrets</code>, which the Kubernetes modules bring along).</li>
 </ul>
 <p>An additional source registered at <code>POLICY</code> scope fails in productive mode unless <code>ALLOW_APPLICATION_POLICY_LOCATIONS</code> is set in code.</p>
 <p>Before concluding that a source is missing or unsupported, check for these <code>mConfigSource*</code> modules.</p>
+<p>Their connection settings (Vault <code>address</code>, AWS <code>region</code>, Kubernetes <code>apiEndpoint</code>) go into the module's
+<strong>bootstrap configuration</strong>, an ordinary configuration of the application (<code>vault.properties</code>, <code>aws.properties</code>,
+<code>kubernetes.properties</code> in the application's <code>.config/&lt;company&gt;/&lt;app&gt;/</code> or host/user directories). Do not generate
+them into <code>mconfig.properties</code>: that file holds mConfig settings (upper-case feature names) only.</p>
 <p>Related docs:
+- <a href="16_configuring_mconfig.html">1.6 Configuring mConfig and its modules</a>
 - <a href="35_handling_secrets.html">3.5 Handling Secrets</a>
 - <a href="26_secrets_concept.html">26 Security Model (Secrets Concept)</a></p>
               

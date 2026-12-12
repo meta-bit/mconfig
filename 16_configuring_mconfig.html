@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><link rel="canonical" href="https://meta-bit.github.io/mconfig/16_configuring_mconfig.html" />
+      <link rel="shortcut icon" href="img/favicon.ico" />
+    <title>1.6 Configuring mConfig and its Modules - mConfig Documentation</title>
+    <link rel="stylesheet" href="css/theme.css" />
+    <link rel="stylesheet" href="css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "1.6 Configuring mConfig and its Modules";
+        var mkdocs_page_input_path = "16_configuring_mconfig.md";
+        var mkdocs_page_url = "/mconfig/16_configuring_mconfig.html";
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href="index.html" class="icon icon-home"> mConfig Documentation
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="./search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="index.html">Home</a>
+                </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 1 Introduction & Basics</span></p>
+              <ul class="current">
+                  <li class="toctree-l1"><a class="reference internal" href="11_what_is_mconfig.html">1.1 What is mConfig?</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="12_features_and_use_cases.html">1.2 Features and Use Cases</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="13_getting_started.html">1.3 Getting Started</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="14_regular_use.html">1.4 Regular Use</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="15_test_mode.html">1.5 Test Mode</a>
+                  </li>
+                  <li class="toctree-l1 current"><a class="reference internal current" href="#">1.6 Configuring mConfig and its Modules</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#161-three-kinds-of-configuration">1.6.1 Three kinds of configuration</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#162-mconfig-settings">1.6.2 mConfig settings</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#163-module-bootstrap-configurations">1.6.3 Module bootstrap configurations</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#164-did-it-take-effect">1.6.4 Did it take effect?</a>
+    </li>
+    </ul>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 2 Core Concepts</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="20_scopes.html">2.0 Scopes</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="21_how_it_works.html">2.1 How it Works</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="22_priorities_and_hierarchies.html">2.2 Priorities and Hierarchies</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="23_configuration_schemas.html">2.3 Configuration Schemas</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="24_comment_handling.html">2.4 Comment Handling</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="25_config_features.html">2.5 Config Features</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="26_secrets_concept.html">2.6 Secrets Concept</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 3 Advanced Topics</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="31_writing_configurations.html">3.1 Writing Configurations</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="32_updates.html">3.2 Updates</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="33_getting_information.html">3.3 Getting Information</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="34_definitions_and_valid_values.html">3.4 Definitions and Valid Values</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="45_events.html">3.5 Config Events</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="35_handling_secrets.html">3.6 Handling Secrets</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="36_windows_registry.html">3.7 Windows Registry Access</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="37_extensions_and_advanced_use.html">3.8 Extensions and Advanced Use</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="39_utilities_and_adapters.html">3.9 Utilities and Adapters</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="38_code_improvements.html">3.10 Better Practice: Replace This With That</a>
+                  </li>
+                  <li class="toctree-l1"><a class="" href="https://github.com/meta-bit/mconfig/blob/master/mConfigMapper/README.md">3.11 Experimental POJO Mapping</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 4 Reference</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="41_mconfig_tool.html">4.1 mConfig Tool</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="42_logging.html">4.2 Logging</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="43_faq.html">4.3 FAQ</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="44_design_consolidated.html">4.4 Design Consolidated</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="46_versions.html">4.5 Versions</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="47_glossary.html">4.6 Glossary</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="snippets.html">4.7 Snippets Reference</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="48_migrating_to_0_9.html">4.8 Migrating to 0.9</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Examples</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/index.html">Overview</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/simple_configuration_loading.html">Simple Configuration Loading</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/advanced_configuration_handling.html">Advanced Configuration Handling</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/integration_with_cicd.html">Integration with CI/CD</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/testing_configurations.html">Testing Configurations</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/mconfig-modules.html">mConfig Modules</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/java-modules.html">JPMS (Java Modules)</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/configuration_views.html">Configuration Views</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/zookeeper.html">ZooKeeper</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/handling_crypto_keys_and_certificates.html">Handling Crypto Keys and Certificates</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/schemas.html">Schemas</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/extension_features.html">Extension Features</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 5 Project</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="50_contributing.html">5.1 Contributing</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="51_legal.html">5.2 Legal</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="52_ai_guidance.html">5.3 AI Guidance</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="53_links.html">5.4 Links</a>
+                  </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">mConfig Documentation</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href="index.html" class="icon icon-home" aria-label="Docs"></a></li>
+          <li class="breadcrumb-item">Part 1 Introduction & Basics</li>
+      <li class="breadcrumb-item active">1.6 Configuring mConfig and its Modules</li>
+    <li class="wy-breadcrumbs-aside">
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="16-configuring-mconfig-and-its-modules">1.6 Configuring mConfig and its modules<a class="headerlink" href="#16-configuring-mconfig-and-its-modules" title="Permanent link">&para;</a></h1>
+<p>Your application reads <em>its</em> configuration through mConfig; <a href="13_getting_started.html">Getting Started</a> and
+<a href="14_regular_use.html">Regular Use</a> show how. This page is about the other side: how to configure <strong>mConfig itself</strong> and
+its optional <strong>modules</strong> (Vault, AWS Secrets Manager, Kubernetes, ZooKeeper, …): which file, where it goes, what
+goes into it.</p>
+<p>The examples use the company <code>acme</code> and the application <code>shop</code>, i.e. a factory built with
+<code>ConfigFactoryBuilder.create("acme", "shop")</code>.</p>
+<h2 id="161-three-kinds-of-configuration">1.6.1 Three kinds of configuration<a class="headerlink" href="#161-three-kinds-of-configuration" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>What it is for</th>
+<th>Where it lives</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Your configuration</strong></td>
+<td>your application's own values</td>
+<td><code>&lt;config&gt;.&lt;ext&gt;</code> in the usual locations (<a href="13_getting_started.html#134-resource-placement-the-config-folder">1.3.4</a>)</td>
+<td><code>network.properties</code>: <code>server/port=8080</code></td>
+</tr>
+<tr>
+<td><strong>mConfig settings</strong> (features)</td>
+<td>how mConfig behaves: formats, logging, test mode, size limits, modules switched off</td>
+<td>code (<code>setFeature()</code>), the component file <code>mconfig.properties</code>, runtime settings</td>
+<td><code>FILE_MAX_SIZE=4194304</code></td>
+</tr>
+<tr>
+<td><strong>Module bootstrap configurations</strong></td>
+<td>a module's connection: server address, region, token file, paths</td>
+<td>an ordinary configuration of your application, named after the module: <code>vault</code>, <code>aws</code>, <code>zookeeper</code>, <code>kubernetes</code></td>
+<td><code>aws.properties</code>: <code>region=eu-central-1</code></td>
+</tr>
+</tbody>
+</table>
+<p>Rule of thumb: <code>mconfig.properties</code> holds only mConfig setting names, in upper case (<code>FILE_MAX_SIZE</code>,
+<code>VAULT_BYPASS_TEST</code>). A module's connection keys (<code>address</code>, <code>region</code>, <code>apiEndpoint</code>) never go there; they go into
+the module's bootstrap configuration.</p>
+<h2 id="162-mconfig-settings">1.6.2 mConfig settings<a class="headerlink" href="#162-mconfig-settings" title="Permanent link">&para;</a></h2>
+<p>Three ways, highest precedence first:</p>
+<ol>
+<li><strong>Code</strong>, on the builder. Always wins.</li>
+</ol>
+<pre class="highlight"><code class="language-java">ConfigFactory factory = ConfigFactoryBuilder.create("acme", "shop")
+        .setFeature(ConfigFeature.FILE_MAX_SIZE, 4 * 1024 * 1024)
+        .build();</code></pre>
+<ol>
+<li>
+<p><strong>Runtime settings</strong>: environment variables <code>MCONFIG_RUNTIME_…</code> and system properties, for a few settings
+   (debug level, test mode, disabled modules, file size limit). Read only if the application allows it in code
+   (<code>ALLOW_MCONFIG_RUNTIME_SETTINGS</code>); see <a href="25_config_features.html#runtime-overrides">Runtime overrides</a>.</p>
+</li>
+<li>
+<p><strong>The component file</strong>, a class-path resource of your application:</p>
+</li>
+</ol>
+<pre class="highlight"><code>src/main/resources/.config/acme/shop/mconfig.properties</code></pre>
+<pre class="highlight"><code class="language-properties"># mConfig settings for the factories of acme/shop only
+FILE_FORMAT_READING_PRIORITIES=YAML,properties
+DISABLED_MODULE_IDS=source-winregistry
+VAULT_BOOTSTRAP_CONFIG_NAME=vault-prod</code></pre>
+<p>Keys are setting names, values strings, lists comma-separated. The file applies only to factories with this
+   company and application name, so a library using mConfig under its own name keeps its own settings. It is read
+   from the class path only, not from <code>/etc</code> or the home directory.</p>
+<p>Some settings can only be set in code (e.g. <code>ALLOW_MCONFIG_RUNTIME_SETTINGS</code>), and some limits may only be lowered
+from outside code (<code>FILE_MAX_SIZE</code>). Details, and every setting: <a href="25_config_features.html">Config Features</a>.</p>
+<h2 id="163-module-bootstrap-configurations">1.6.3 Module bootstrap configurations<a class="headerlink" href="#163-module-bootstrap-configurations" title="Permanent link">&para;</a></h2>
+<p>A module that talks to an external system reads its connection settings from a configuration of <strong>your
+application</strong>, named after the module:</p>
+<table>
+<thead>
+<tr>
+<th>Module</th>
+<th>Configuration (rename with)</th>
+<th>Keys (module README)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Vault (<code>mConfigSourceVault</code>)</td>
+<td><code>vault</code> (<code>VAULT_BOOTSTRAP_CONFIG_NAME</code>)</td>
+<td><code>address</code>, <code>engine</code>, <code>auth/kubernetes/role</code>, …</td>
+</tr>
+<tr>
+<td>AWS Secrets Manager (<code>mConfigSourceAwsSecretsManager</code>)</td>
+<td><code>aws</code> (<code>AWS_SECRETS_BOOTSTRAP_CONFIG_NAME</code>)</td>
+<td><code>region</code>, <code>pollIntervalMs</code></td>
+</tr>
+<tr>
+<td>ZooKeeper (<code>mConfigSourceZooKeeper</code>)</td>
+<td><code>zookeeper</code> (<code>ZOOKEEPER_BOOTSTRAP_CONFIG_NAME</code>)</td>
+<td><code>connectString</code>, <code>rootPath</code>, …</td>
+</tr>
+<tr>
+<td>Kubernetes (<code>mConfigSourceKubernetes</code>, <code>…KubernetesFabric8</code>)</td>
+<td><code>kubernetes</code> (<code>KUBERNETES_BOOTSTRAP_CONFIG_NAME</code>)</td>
+<td><code>apiEndpoint</code>, <code>namespace</code>, <code>configDirs</code>, <code>secretsDirs</code>, …</td>
+</tr>
+</tbody>
+</table>
+<p>It is an ordinary mConfig configuration: any format mConfig reads (<code>aws.properties</code>, <code>aws.yaml</code>, …), resolved
+through the usual scopes, so a host-wide file can set the region for every user and a bundled file can carry your
+defaults. Each module bundles a schema for it with types and defaults: set only what differs. Keys have no module
+prefix, use <code>/</code> for groups and camelCase (<code>auth/kubernetes/tokenPath</code>, <code>pollIntervalMs</code>).</p>
+<p><strong>Where the files go.</strong> The module reads its bootstrap configuration once, when the factory is built, and only
+from some scopes, so it never depends on a source that is not running yet:</p>
+<table>
+<thead>
+<tr>
+<th>Scope</th>
+<th>Example location (<code>acme</code>/<code>shop</code>)</th>
+<th style="text-align: center;">Vault, AWS, ZooKeeper</th>
+<th style="text-align: center;">Kubernetes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PRODUCT (bundled)</td>
+<td><code>src/main/resources/.config/acme/shop/aws.properties</code> (in your JAR)</td>
+<td style="text-align: center;">yes</td>
+<td style="text-align: center;">yes</td>
+</tr>
+<tr>
+<td>HOST</td>
+<td>Linux <code>/etc/opt/acme/shop/</code>, Windows <code>%ProgramData%\acme\shop\</code></td>
+<td style="text-align: center;">yes</td>
+<td style="text-align: center;">yes</td>
+</tr>
+<tr>
+<td>USER</td>
+<td>Linux <code>~/.config/acme/shop/</code>, Windows <code>%AppData%\acme\shop\</code></td>
+<td style="text-align: center;">yes</td>
+<td style="text-align: center;">yes</td>
+</tr>
+<tr>
+<td>APPLICATION</td>
+<td>next to the application (Windows, macOS)</td>
+<td style="text-align: center;">yes</td>
+<td style="text-align: center;">yes</td>
+</tr>
+<tr>
+<td>SESSION</td>
+<td>environment variables (<code>SHOP_KUBERNETES_NAMESPACE</code>), <code>./.config/shop/</code></td>
+<td style="text-align: center;">no</td>
+<td style="text-align: center;">yes</td>
+</tr>
+<tr>
+<td>RUNTIME</td>
+<td>in-memory overrides from code</td>
+<td style="text-align: center;">no</td>
+<td style="text-align: center;">yes</td>
+</tr>
+</tbody>
+</table>
+<p>All paths per operating system: <a href="21_how_it_works.html#filesystem-search-paths-fileconfigstorage">Filesystem search paths</a>.
+Kubernetes reads SESSION as well because in a pod the environment is deployment configuration set by the pod spec.</p>
+<p><strong>Examples</strong></p>
+<p>AWS Secrets Manager
+<pre class="highlight"><code class="language-properties"># /etc/opt/acme/shop/aws.properties: one region for every user of this host
+region=eu-central-1</code></pre></p>
+<p>HashiCorp Vault
+<pre class="highlight"><code class="language-properties"># src/main/resources/.config/acme/shop/vault.properties: bundled default
+address=https://vault.internal.example:8443
+auth/kubernetes/role=shop</code></pre></p>
+<p>Kubernetes
+<pre class="highlight"><code class="language-bash"># Kubernetes, in the pod spec: &lt;APP&gt;_&lt;CONFIG&gt;_&lt;KEY&gt;, '/' as '_', upper case (needs mconfigsourceenvvar)
+SHOP_KUBERNETES_NAMESPACE=team-a
+SHOP_KUBERNETES_SERVICEACCOUNT_TOKENPATH=/var/run/secrets/tokens/shop</code></pre></p>
+<p><strong>Sources added in code.</strong> <code>VaultSource</code>, <code>AwsSource</code> and similar builders add a source with
+<code>ConfigFactoryBuilder.addSource()</code>. What you give there (<code>AwsSource.inRegion("eu-west-1")</code>) applies to that source;
+everything else still comes from the bootstrap configuration.</p>
+<p><strong>Module-wide switches</strong> are mConfig settings, not bootstrap keys: the configuration name, <code>…_BYPASS_TEST</code>, size
+limits. They go into code or the component file (1.6.2).</p>
+<h2 id="164-did-it-take-effect">1.6.4 Did it take effect?<a class="headerlink" href="#164-did-it-take-effect" title="Permanent link">&para;</a></h2>
+<p>The <a href="41_mconfig_tool.html"><code>mconfig</code> tool</a> answers this without writing code:</p>
+<pre class="highlight"><code class="language-bash">mconfig search-paths acme:shop        # where mConfig looks for files, per scope
+mconfig modules acme:shop             # which modules are active, and why one is not
+mconfig acme:shop:aws show -v         # the bootstrap configuration as resolved, with the source of each value</code></pre>
+<p><code>show</code> lists every scope; the module itself reads only those in the table above. Compare the key names with the
+module's README: they are case-sensitive.</p>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="15_test_mode.html" class="btn btn-neutral float-left" title="1.5 Test Mode"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="20_scopes.html" class="btn btn-neutral float-right" title="2.0 Scopes">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+    
+      <span><a href="15_test_mode.html" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="20_scopes.html" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = ".";</script>
+    <script src="js/theme_extra.js"></script>
+    <script src="js/theme.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+      <script src="js/mermaid-init.js"></script>
+      <script src="search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

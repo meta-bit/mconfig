@@ -75,6 +75,8 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="15_test_mode.html">1.5 Test Mode</a>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="16_configuring_mconfig.html">1.6 Configuring mConfig and its Modules</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">Part 2 Core Concepts</span></p>
               <ul>
@@ -133,6 +135,8 @@
                   <li class="toctree-l1"><a class="reference internal" href="47_glossary.html">4.6 Glossary</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="snippets.html">4.7 Snippets Reference</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="48_migrating_to_0_9.html">4.8 Migrating to 0.9</a>
                   </li>
               </ul>
               <p class="caption"><span class="caption-text">Examples</span></p>
@@ -239,7 +243,7 @@ You can override this with <code>ConfigFeature.LOCAL_SCHEMA_DIRECTORY</code>.</l
 <p><strong>Development Time:</strong> Both <code>src/main/resources/.config/</code> and <code>src/test/resources/.config/</code> are searched on the classpath.</p>
 </li>
 <li><strong>Precedence:</strong> By default, schemas found in the <strong>filesystem</strong> take precedence over those found on the <strong>classpath</strong>. Within the same location, the one found last takes precedence.</li>
-<li><strong>Hardening:</strong> Use <code>ConfigFeature.ALLOW_LOCAL_SCHEMA_OVERRIDE = false</code> to ignore filesystem schemas and ensure the application only uses its bundled contract. The feature is deprecated since 0.8.17 and replaced in 0.9.0 by an allowlist of schema sources; it keeps working until then.</li>
+<li><strong>Hardening:</strong> Use <code>ConfigFeature.ALLOW_LOCAL_SCHEMA_OVERRIDE = false</code> to ignore filesystem schemas and ensure the application only uses its bundled contract. The feature is deprecated since 0.8.17 and replaced in 0.9.6 by an allowlist of schema sources; it keeps working until 0.9.10.</li>
 <li><strong>Production vs Test:</strong> Unlike configuration data, schemas are not bypassed in <code>TEST_MODE</code>. Production schemas are always loaded to ensure the configuration contract is maintained.</li>
 </ol>
 <p>Recommended: Place in the main resources only.

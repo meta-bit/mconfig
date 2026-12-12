@@ -55,6 +55,8 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="15_test_mode.html">1.5 Test Mode</a>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="16_configuring_mconfig.html">1.6 Configuring mConfig and its Modules</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">Part 2 Core Concepts</span></p>
               <ul>
@@ -88,6 +90,8 @@
     <li class="toctree-l3"><a class="reference internal" href="#3312-active-source-locations-getsourcelocations">3.3.1.2 Active Source Locations (getSourceLocations())</a>
     </li>
     <li class="toctree-l3"><a class="reference internal" href="#3313-discovered-configurations-listavailableconfigurations">3.3.1.3 Discovered Configurations (listAvailableConfigurations())</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#3314-directory-of-a-file-location">3.3.1.4 Directory of a File Location</a>
     </li>
         </ul>
     </li>
@@ -135,6 +139,8 @@
                   <li class="toctree-l1"><a class="reference internal" href="47_glossary.html">4.6 Glossary</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="snippets.html">4.7 Snippets Reference</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="48_migrating_to_0_9.html">4.8 Migrating to 0.9</a>
                   </li>
               </ul>
               <p class="caption"><span class="caption-text">Examples</span></p>
@@ -209,21 +215,59 @@
 <pre class="highlight"><code class="language-java">List&lt;ConfigLocation&gt; searchList = configFactory.getSearchList();
 System.out.println("Search list (candidate locations):");
 for (ConfigLocation location : searchList) {
-    System.out.println("\t" + location.getScope() + "\t" + location.getStorageName() + "\t" + location.getURI("configName", null));
+    System.out.println("\t" + location.getScope() + "\t" + location.toLocationString());
 }</code></pre>
+<p><code>toLocationString()</code> has the form <code>config:[SCOPE]:storage:/handle</code>; it names the storage, so there is no separate
+getter for it. <code>ConfigLocation</code> is read-only (since 0.9.0): scope, location string, URI and <code>isWriteable()</code>.</p>
 <h3 id="3312-active-source-locations-getsourcelocations">3.3.1.2 Active Source Locations (<code>getSourceLocations()</code>)<a class="headerlink" href="#3312-active-source-locations-getsourcelocations" title="Permanent link">&para;</a></h3>
 <p>To see which locations actually exist and contributed active data layers to a specific loaded <code>Configuration</code>:</p>
 <pre class="highlight"><code class="language-java">Configuration cfg = configFactory.getConfig("network");
 System.out.println("Active source locations:");
 for (ConfigLocation location : cfg.getSourceLocations()) {
-    System.out.println("\t" + location.getScope() + "\t" + location.getURI("network", null));
+    System.out.println("\t" + location.getScope() + "\t" + location.getURI("", null));
 }</code></pre>
+<p>For a file, the URI is that of the file the data came from, e.g. <code>file:///home/me/.config/ACME/demoApp/network.properties</code>.</p>
 <h3 id="3313-discovered-configurations-listavailableconfigurations">3.3.1.3 Discovered Configurations (<code>listAvailableConfigurations()</code>)<a class="headerlink" href="#3313-discovered-configurations-listavailableconfigurations" title="Permanent link">&para;</a></h3>
 <p>To scan candidate locations and list all configuration files that currently exist with their metadata:</p>
 <pre class="highlight"><code class="language-java">Set&lt;ConfigDiscoveryInfo&gt; discovered = configFactory.listAvailableConfigurations();
 for (ConfigDiscoveryInfo info : discovered) {
     System.out.println(info.getConfigName() + " (" + info.getFormat() + ") in " + info.getScope());
 }</code></pre>
+<h3 id="3314-directory-of-a-file-location">3.3.1.4 Directory of a File Location<a class="headerlink" href="#3314-directory-of-a-file-location" title="Permanent link">&para;</a></h3>
+<p><code>ConfigLocation</code> has no path getter, but a file location has a <code>file:</code> URI, and <code>java.nio.file.Paths</code> turns it into a
+path. What the path points at depends on where the location comes from:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Location from</th>
+<th style="text-align: left;"><code>getURI("", null)</code> is</th>
+<th style="text-align: left;">Directory</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>factory.getSearchList()</code></td>
+<td style="text-align: left;">the directory searched (it may not exist yet)</td>
+<td style="text-align: left;">the path itself</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>cfg.getSourceLocations()</code>, <code>entry.getLocation()</code></td>
+<td style="text-align: left;">the file read; for mounted secrets, its directory</td>
+<td style="text-align: left;">the file's parent; for a directory, itself</td>
+</tr>
+</tbody>
+</table>
+<p>Locations of other storages (JAR resources, environment variables, Vault, Kubernetes, …) have other URI schemes and
+no directory; check the scheme first.</p>
+<pre class="highlight"><code class="language-java">for (ConfigLocation loc : cfg.getSourceLocations()) {
+    URI uri = loc.getURI("", null);
+    if (!"file".equals(uri.getScheme())) continue;
+    Path path = Paths.get(uri);
+    Path directory = Files.isDirectory(path) ? path : path.getParent();
+    System.out.println(loc.getScope() + "\t" + directory);
+}</code></pre>
+<p>A version that is compiled with every build is in <code>examples/snippets.md</code>, section 10. To pick a directory where
+your application can put files of its own, use <code>ConfigUtil.whereToPutMyFiles(...)</code>, see 3.3.2.3.</p>
 <h2 id="332-legacy-support-blobs-and-where-to-put-files">3.3.2 Legacy support: BLOBs, and where to put files?<a class="headerlink" href="#332-legacy-support-blobs-and-where-to-put-files" title="Permanent link">&para;</a></h2>
 <p>Use Configuration mechanisms where possible; this enables all the features,
 including schema checking, network storage, and so on.</p>
