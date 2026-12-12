@@ -302,10 +302,28 @@ the last column says so.</p>
 <td>scope (ranks locations across the hierarchy; the category ranks storages within one scope)</td>
 </tr>
 <tr>
-<td><strong>Secrets provider</strong></td>
-<td>A provider whose instances supply secret values one at a time, on request. It implements <code>ConfigSecretsProvider</code> (since 0.9.0), and its instances <code>ConfigSecretsInstance</code>; <code>mconfigsecrets</code> presents each provider as a storage provider and each instance as a storage instance. None ships yet; the secret stores mConfig supports today (Vault, AWS Secrets Manager, Kubernetes) are storages.</td>
-<td>an OS credential store (not yet shipped)</td>
-<td>the <code>SECRET</code> schema property (marks an entry; see <a href="26_secrets_concept.html">Secrets Concept</a>); a storage that also delivers secrets, such as Vault</td>
+<td><strong>Secret store</strong></td>
+<td>An external system that keeps secrets and controls access to them. Commonly also called a <em>secrets provider</em>; that word means the same here.</td>
+<td>Vault, AWS Secrets Manager, Kubernetes Secrets, an OS credential store, an HSM</td>
+<td>the <code>SECRET</code> schema property (marks an entry; see <a href="26_secrets_concept.html">Secrets Concept</a>)</td>
+</tr>
+<tr>
+<td><strong>Connector</strong></td>
+<td>A module that gives mConfig access to an external system, such as a secret store.</td>
+<td><code>mConfigSourceVault</code>, <code>mConfigSourceAwsSecretsManager</code>, the Kubernetes modules</td>
+<td>the external system itself</td>
+</tr>
+<tr>
+<td><strong>Direct / mediated access</strong></td>
+<td>Who does the secret access. <em>Direct</em>: mConfig reads the secret itself, with nothing external in between. <em>Mediated</em>: an external system, library or protocol sits in between and guards the secret; mConfig reaches it through a connector.</td>
+<td>direct: mounted Kubernetes Secret volumes, Java KeyStore / PKCS#12 files and encrypted values (both planned); mediated: Vault, AWS Secrets Manager, the Kubernetes API, OS credential stores (planned)</td>
+<td>storage vs. secret access (<em>how</em> values are delivered, not <em>who</em> does the access)</td>
+</tr>
+<tr>
+<td><strong>Secret access</strong> (since 0.9.1)</td>
+<td>The interface for single secrets looked up on request, for direct or mediated access: <code>ConfigSecretAccess</code>, its instances <code>ConfigSecretAccessInstance</code> (in 0.9.0 named <code>ConfigSecretsProvider</code> / <code>ConfigSecretsInstance</code>). <code>mconfigsecrets</code> presents each one as a storage provider and each instance as a storage instance. No module uses it yet; planned: OS credential stores, Java KeyStore / PKCS#12.</td>
+<td>an OS credential store (planned)</td>
+<td>a storage provider: the Vault, AWS Secrets Manager and Kubernetes connectors deliver whole configurations as storages</td>
 </tr>
 </tbody>
 </table>
@@ -374,7 +392,7 @@ the last column says so.</p>
 <tr>
 <td><strong>Contribution</strong></td>
 <td>One thing a module adds to a factory.</td>
-<td>a storage, a format, a logger, a factory hook, a schema provider, a secrets provider</td>
+<td>a storage, a format, a logger, a factory hook, a schema provider, a secret access</td>
 <td>–</td>
 </tr>
 <tr>
@@ -406,7 +424,11 @@ the last column says so.</p>
 <h2 id="words-used-loosely">Words used loosely<a class="headerlink" href="#words-used-loosely" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>source</strong>: informal for storage, or for one of its locations; used in <code>addSource()</code> and module names.</li>
-<li><strong>provider</strong>: in mConfig, the plug-in for one kind of external system (storage provider, secrets provider).
+<li><strong>provider</strong>: in mConfig, the plug-in for one kind of external system (storage provider).</li>
+<li><strong>secrets provider</strong>: in everyday use a secret store, or the connector to one; Vault, AWS Secrets Manager and
+  Kubernetes are secrets providers in this sense, and mConfig supports them. mConfig's documentation says secret store
+  or connector. (In 0.9.0 the per-key interface was named <code>ConfigSecretsProvider</code>; renamed to <code>ConfigSecretAccess</code>
+  in 0.9.1 because of this clash.)
   The schema provider (<code>ConfigSchemaProvider</code>) is a looser use: it supplies schemas, not connections.
   Java's ServiceLoader calls every implementation found through <code>META-INF/services</code> a "service provider";
   that is not an mConfig term.</li>

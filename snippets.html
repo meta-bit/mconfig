@@ -518,10 +518,11 @@ Details: <a href="20_scopes.html">Scopes</a>, <a href="22_priorities_and_hierarc
 </table>
 <p><code>mconfigbasicbinary</code> is <code>mconfigbasic</code> as one shaded JAR, service files merged, for the class path only; on the module
 path use <code>mconfigbasic</code>.</p>
-<p>Secret values come from secret-aware storage modules, opt-in and in neither bundle: Vault, AWS Secrets Manager,
-and Kubernetes (Secrets through the API and as mounted volumes).
-A secrets provider (<code>ConfigSecretsProvider</code>, single secrets on request, e.g. an OS credential store) is an extension
-point; none ships yet. See <a href="35_handling_secrets.html#356-where-secrets-come-from">Where secrets come from</a>.</p>
+<p>Secret stores (secrets providers) are reached through connector modules, opt-in and in neither bundle: Vault, AWS
+Secrets Manager, and Kubernetes (Secrets through the API and as mounted volumes). They deliver whole configurations as
+storages. For single secrets on request, <code>ConfigSecretAccess</code> / <code>ConfigSecretAccessInstance</code> (since 0.9.1;
+<code>ConfigSecretsProvider</code> / <code>ConfigSecretsInstance</code> in 0.9.0) is the interface; no module of mConfig uses it yet.
+See <a href="35_handling_secrets.html#356-where-secrets-come-from">Where secrets come from</a>.</p>
 <p>Packing everything into a single JAR must merge the <code>META-INF/services</code> files; never use the
 assembly descriptor <code>jar-with-dependencies</code>. See
 <a href="13_getting_started.html#138-packaging-as-a-single-jar">Packaging as a single JAR</a>.</p>

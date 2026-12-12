@@ -389,7 +389,7 @@ count, so one file found at two scopes is one place.</p>
 </tr>
 <tr>
 <td><code>ConfigSecretsProviderInterface</code> (own secrets provider)</td>
-<td><code>ConfigSecretsProvider</code> and <code>ConfigSecretsInstance</code> (core, <code>config.interfaces</code>), contributed with <code>.secretsProvider(id, category, supplier)</code> in the module descriptor; the module depends on <code>mconfigsecrets</code>. See "Own modules"</td>
+<td><code>ConfigSecretsProvider</code> and <code>ConfigSecretsInstance</code> (core, <code>config.interfaces</code>), contributed with <code>.secretsProvider(id, category, supplier)</code> in the module descriptor; the module depends on <code>mconfigsecrets</code>. Since 0.9.1: <code>ConfigSecretAccess</code> and <code>ConfigSecretAccessInstance</code>, <code>.secretAccess(…)</code>. See "Own modules"</td>
 </tr>
 <tr>
 <td><code>ZooKeeperConfigLocation</code>, <code>ZooKeeperConfigSource</code></td>
@@ -747,7 +747,7 @@ registration is such a file is not loaded, with a WARNING naming this page. Inst
    and moves the file there. Core loads it through the module's class (module path included) and applies it under
    the configuration's current name, also to the read in <code>postInit()</code>.</p>
 <p><strong>Secrets providers.</strong> <code>ConfigSecretsProviderInterface</code> is replaced, without a deprecation period, by <code>ConfigSecretsProvider</code>
-and <code>ConfigSecretsInstance</code>. Lookups are per configuration name (<code>lookup(configName, key)</code>); null means absent, an
+and <code>ConfigSecretsInstance</code> (renamed in 0.9.1 to <code>ConfigSecretAccess</code> and <code>ConfigSecretAccessInstance</code>; see the CHANGELOG). Lookups are per configuration name (<code>lookup(configName, key)</code>); null means absent, an
 exception means unavailable; instances are read-only unless <code>isWriteable()</code> says otherwise, and are closed with the
 factory. Contribute the provider in the module descriptor and let the module depend on <code>mconfigsecrets</code>; without
 <code>mConfigSecrets</code> on the class path the provider is refused with a WARNING and a <code>SOURCE_UNAVAILABLE</code> event (detail

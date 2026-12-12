@@ -176,7 +176,7 @@
     </li>
     <li class="toctree-l3"><a class="reference internal" href="#4462-schema-driven-secrets">4.4.6.2 Schema-Driven Secrets</a>
     </li>
-    <li class="toctree-l3"><a class="reference internal" href="#4463-external-secrets-providers">4.4.6.3 External Secrets Providers</a>
+    <li class="toctree-l3"><a class="reference internal" href="#4463-secret-stores-and-secret-access">4.4.6.3 Secret Stores and Secret Access</a>
     </li>
         </ul>
     </li>
@@ -498,7 +498,7 @@ storages with structured data of their own (Windows registry, environment variab
 <li><code>ADDITIONAL_RUNTIME_DIRECTORIES</code> and <code>ADDITIONAL_USER_DIRECTORIES</code> allow adding custom search paths at runtime.</li>
 <li>Support the <code>SCOPENAME ":" PATH</code> format, allowing paths to be assigned to another scope than their default scope.
   <strong>Exception: POLICY.</strong> In productive mode a <code>POLICY:</code> entry fails with a <code>ConfigException</code> unless the application
-  set <code>ALLOW_APPLICATION_POLICY_LOCATIONS</code> in code. The same guard applies to a secrets provider with scope POLICY
+  set <code>ALLOW_APPLICATION_POLICY_LOCATIONS</code> in code. The same guard applies to a secret access instance with scope POLICY
   and to POLICY sources added with <code>ConfigFactoryBuilder.addSource()</code>. Storages' own, OS-derived POLICY locations are
   not affected. See <a href="25_config_features.html#policy-locations-registered-by-the-application">Config Features</a>.</li>
 <li>Prepended to the search list of their respective scope, ensuring they take precedence over default locations.</li>
@@ -548,16 +548,22 @@ Disabling self-configuration ensures that the <code>ConfigFactory</code> starts 
 <p>A <code>ConfigEntry</code> is treated as a secret if its <code>ConfigEntrySpecification</code> (from a <code>ConfigSchema</code>) has the <code>SECRET</code> flag set.
 - <code>ConfigEntryFactory</code> automatically creates a <code>SecretConfigEntryLeaf</code> if the schema marks the key as a secret.
 - <strong>Intelligent Type Selection</strong>: When creating a secret entry, the factory chooses a <code>SecretType</code> (e.g., <code>PLAIN_TEXT</code> vs <code>SYMMETRIC_KEY</code>) based on the requested <code>ConfigEntryType</code>.</p>
-<h3 id="4463-external-secrets-providers">4.4.6.3 External Secrets Providers<a class="headerlink" href="#4463-external-secrets-providers" title="Permanent link">&para;</a></h3>
-<p>Secret stores that hold whole configurations (HashiCorp Vault, AWS Secrets Manager, Kubernetes Secrets) are storage
-modules; their entries arrive marked secret. </p>
-<p>Backends that hand out single secrets on request (an OS credential
-store, a KMS, an HSM) are integrated via modules implementing <code>ConfigSecretsProvider</code> and <code>ConfigSecretsInstance</code>,
-contributed through the module descriptor (needs <code>mconfigsecrets</code>, which presents each provider as a storage
-provider). No such provider ships with mConfig yet.
-- Provider instances start with the factory, like storage instances.
-- <code>defaultInstances()</code> and <code>open()</code> receive a <code>BootstrapConfigContext</code>, through which a provider reads its own
-  bootstrap configuration from the scopes already available (e.g., the address of its backend from a local file).</p>
+<h3 id="4463-secret-stores-and-secret-access">4.4.6.3 Secret Stores and Secret Access<a class="headerlink" href="#4463-secret-stores-and-secret-access" title="Permanent link">&para;</a></h3>
+<p>Terms as in the <a href="47_glossary.html">Glossary</a>: a <em>secret store</em> (commonly <em>secrets provider</em>) keeps secrets and
+guards access to them; a <em>connector</em> module gives mConfig access to it over its protocol or library (<em>mediated
+access</em>). With <em>direct access</em>, mConfig reads the secret itself, with nothing external in between (mounted Kubernetes
+Secret volumes; planned: Java KeyStore / PKCS#12 files, encrypted values).</p>
+<p>How a module delivers secrets is a separate question:
+- <strong>Whole configurations</strong> go through the storage SPI. The connectors for HashiCorp Vault, AWS Secrets Manager and
+  Kubernetes Secrets work this way; their entries arrive marked secret.
+- <strong>Single secrets on request</strong> (an OS credential store, a KMS, an HSM, a key store file) go through
+  <code>ConfigSecretAccess</code> and <code>ConfigSecretAccessInstance</code> (since 0.9.1; <code>ConfigSecretsProvider</code> /
+  <code>ConfigSecretsInstance</code> in 0.9.0), contributed through the module descriptor (<code>.secretAccess(...)</code>; needs
+  <code>mconfigsecrets</code>, which presents each one as a storage provider). No module of mConfig uses it yet.
+  - Its instances start with the factory, like storage instances.
+  - <code>defaultInstances()</code> and <code>open()</code> receive a <code>BootstrapConfigContext</code>, through which the module reads its own
+    bootstrap configuration from the scopes already available (e.g., the address of its secret store from a local
+    file).</p>
 <h2 id="447-format-specifics">4.4.7 Format Specifics<a class="headerlink" href="#447-format-specifics" title="Permanent link">&para;</a></h2>
 <h3 id="java-properties">Java .properties<a class="headerlink" href="#java-properties" title="Permanent link">&para;</a></h3>
 <ul>

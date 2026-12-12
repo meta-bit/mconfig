@@ -332,11 +332,13 @@ The goal is to prevent boilerplate, duplicate logic, or incorrect assumptions.</
 - <a href="examples/configuration_views.html">configuration views</a>
 - <code>mConfigUtil/src/main/java/org/metabit/platform/support/config/util/ConfigUtil.java</code></p>
 <h2 id="cloud-and-secret-storages-are-opt-in">Cloud and Secret Storages are Opt-in<a class="headerlink" href="#cloud-and-secret-storages-are-opt-in" title="Permanent link">&para;</a></h2>
-<p>mConfig has storage modules for cloud-native and secret configuration; they are how mConfig delivers secrets today.
-They are opt-in: neither <code>mConfigBasic</code> nor <code>mConfigStandard</code> includes them. They are storage modules, not secrets
-providers. A secrets provider (<code>ConfigSecretsProvider</code> / <code>ConfigSecretsInstance</code>, added with <code>addSource(SourceSpec…)</code>;
-needs <code>mconfigsecrets</code>) is an extension point for single secrets on request; none ships yet, so do not generate code
-that assumes one. Do not generate <code>addSecretsProvider()</code> or <code>SECRETS_PROVIDER_*</code> settings: they are removed in 0.9.0.</p>
+<p>mConfig has connector modules for cloud-native configuration and secret stores (what users call secrets providers):
+Vault, AWS Secrets Manager, Kubernetes. They are how mConfig delivers secrets today, as storages (whole
+configurations). They are opt-in: neither <code>mConfigBasic</code> nor <code>mConfigStandard</code> includes them. The separate interface
+for single secrets on request, <code>ConfigSecretAccess</code> / <code>ConfigSecretAccessInstance</code> (since 0.9.1; added with
+<code>addSource(SourceSpec…)</code>; needs <code>mconfigsecrets</code>), has no implementation in mConfig yet, so do not generate code that
+assumes one (e.g. an ID "keychain"). Do not generate <code>ConfigSecretsProvider</code> (the 0.9.0 name),
+<code>addSecretsProvider()</code> or <code>SECRETS_PROVIDER_*</code> settings: they are renamed or removed.</p>
 <ul>
 <li><strong>Vault (<code>mConfigSourceVault</code>)</strong>: sources default to the <code>CLOUD</code> scope; <code>scope(...)</code> on the builder (<code>VaultSource.at(…).scope(…)</code>) places them elsewhere.</li>
 <li><strong>AWS Secrets Manager (<code>mConfigSourceAwsSecretsManager</code>)</strong>: same; <code>CLOUD</code> by default, <code>AwsSource.scope(...)</code> to change it.</li>

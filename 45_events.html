@@ -241,7 +241,7 @@ List&lt;ConfigEvent&gt; configEvents = config.getEvents();</code></pre>
 }</code></pre>
 <h2 id="example-unavailable-sources">Example: Unavailable Sources<a class="headerlink" href="#example-unavailable-sources" title="Permanent link">&para;</a></h2>
 <p>When a source cannot be read (Vault or AWS Secrets Manager unreachable or refusing access, a Kubernetes
-API error, a failing secrets provider), mConfig logs a WARNING and records a <code>DISCOVERY/SOURCE_UNAVAILABLE</code>
+API error, a failing secret access), mConfig logs a WARNING and records a <code>DISCOVERY/SOURCE_UNAVAILABLE</code>
 event naming the location (since 0.8.16). Lower-precedence sources may then supply the value, so the event
 is the way to notice that a value did not come from where it should have. It counts as a failure for
 <code>FAILURES_ONLY</code>.</p>

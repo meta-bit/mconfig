@@ -253,8 +253,8 @@ the CLI commands <code>validate</code> and <code>propose-schema</code> complete.
 new sources: command-line arguments (picocli), <code>.env</code> files; framework bridges; PKCS#11;
 Kubernetes RBAC role generator.</p>
 <p>0.9.8, 0.9.9
-reserved for additions as they become ready, such as the first secrets providers (OS credential stores) and
-encrypted values.</p>
+reserved for additions as they become ready, such as connectors to the OS credential stores, direct access to Java
+KeyStore / PKCS#12 files, and encrypted values.</p>
 <p>0.9.10
 the stricter options from 0.9.x become the default; items deprecated in 0.9.x are removed. Then: preparation for the
 1.0 API freeze.</p>
@@ -271,7 +271,7 @@ incompatible: <code>ConfigLocation</code> becomes read-only and <code>ConfigSour
 exported (module authors use the public <code>config.spi</code> package); new module SPI (one module descriptor per module,
 storage providers and instances, secrets SPI), per-kind service files no longer read; deprecated settings removed;
 <code>mconfigloggingslf4j</code> under the common groupId <code>org.metabit.platform.support.config</code>.
-Secrets providers get their own small interface (<code>ConfigSecretsProvider</code> / <code>ConfigSecretsInstance</code>), replacing
+Secrets providers get their own small interface (<code>ConfigSecretsProvider</code> / <code>ConfigSecretsInstance</code>, renamed in 0.9.1), replacing
 <code>ConfigSecretsProviderInterface</code> and <code>addSecretsProvider()</code>. Within a scope, storages rank by storage category: secret
 stores above deployment sources (environment variables, Kubernetes ConfigMaps), these above local files;
 <code>mconfig modules</code> shows modules and the order in effect. A format or storage that can't be loaded (e.g. on too old a
