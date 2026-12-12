@@ -650,7 +650,7 @@ that on. Set <code>SCHEMA_STRICT_MODE</code> to true if you want unschemad keys 
 <h3 id="secret-access-mconfigsecrets">Secret access (mConfigSecrets)<a class="headerlink" href="#secret-access-mconfigsecrets" title="Permanent link">&para;</a></h3>
 <p>No settings of their own. Until 0.8.x, <code>SECRETS_PROVIDER_ID</code>, <code>SECRETS_PROVIDER_CONFIG</code> and <code>ADDITIONAL_SECRETS_PROVIDERS</code>
 configured secrets providers; they are removed in 0.9.0. An instance of a secret access (<code>ConfigSecretAccess</code>, single
-secrets on request) is added with
+secrets on request; since 0.9.1, <code>ConfigSecretsProvider</code> in 0.9.0) is added with
 <code>addSource(SourceSpec.of(scope, StorageInstanceSpec.builder("&lt;accessID&gt;")…build(), null))</code>; a <code>POLICY</code> scope there
 needs <code>ALLOW_APPLICATION_POLICY_LOCATIONS</code> in productive mode. See <a href="35_handling_secrets.html">Handling secrets</a>.</p>
 <h3 id="zookeeper-mconfigsourcezookeeper">ZooKeeper (mConfigSourceZooKeeper)<a class="headerlink" href="#zookeeper-mconfigsourcezookeeper" title="Permanent link">&para;</a></h3>

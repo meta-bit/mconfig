@@ -256,7 +256,7 @@ e.g. thread restarts.</p>
 such as Vault, AWS Secrets Manager and Kubernetes (API and mounted Secret volumes) are reached through connector
 modules, which deliver entries already marked secret
 (<a href="../35_handling_secrets.html#356-where-secrets-come-from">Where secrets come from</a>). A module's <code>ConfigSecretAccess</code>
-(needs <code>mconfigsecrets</code>) supplies single secrets on request, e.g. from an OS credential store. mConfig has no such
+(since 0.9.1; <code>ConfigSecretsProvider</code> in 0.9.0; needs <code>mconfigsecrets</code>) supplies single secrets on request, e.g. from an OS credential store. mConfig has no such
 module yet, so the ID below stands for your own or a third-party one. Add an instance as a source:</p>
 <pre class="highlight"><code class="language-java">ConfigFactoryBuilder builder = ConfigFactoryBuilder.create("ACME", "ourApp")
         .addSource(SourceSpec.of(ConfigScope.USER,
