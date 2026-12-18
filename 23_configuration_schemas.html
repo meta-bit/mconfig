@@ -80,6 +80,8 @@
         <ul>
     <li class="toctree-l3"><a class="reference internal" href="#2331-schema-entry-properties">2.3.3.1 Schema Entry Properties</a>
         <ul>
+    <li class="toctree-l4"><a class="reference internal" href="#the-type-of-a-value">The type of a value</a>
+    </li>
     <li class="toctree-l4"><a class="reference internal" href="#boolean-values">Boolean values</a>
     </li>
     <li class="toctree-l4"><a class="reference internal" href="#confidentiality-markers-secret-and-sensitive">Confidentiality markers: SECRET and SENSITIVE</a>
@@ -360,6 +362,20 @@ When a configuration is loaded (e.g., via <code>getConfig(name)</code>), mConfig
 </tbody>
 </table>
 <p>Property names are matched case-insensitively, so <code>"KEY"</code> and <code>"key"</code> are equivalent.</p>
+<h4 id="the-type-of-a-value">The type of a value<a class="headerlink" href="#the-type-of-a-value" title="Permanent link">&para;</a></h4>
+<p>The <code>TYPE</code> an entry declares is the type of its value, wherever the value comes from (since 0.9.1). A <code>.properties</code>
+file or an environment variable stores every value as text; a value <code>true</code> of a key declared <code>BOOLEAN</code> is still a
+boolean: <code>ConfigEntry.getType()</code> answers <code>BOOLEAN</code>, the <code>mconfig</code> tool shows <code>Type: BOOLEAN</code>, and its JSON, YAML and
+TOML output carry <code>true</code>, not <code>"true"</code>. The type as stored stays visible: <code>ConfigEntry.getStorageType()</code> answers
+<code>STRING</code>, and <code>mconfig get</code> adds <code>Stored as: STRING</code> when the two differ (always with <code>-v</code>). An entry without
+<code>TYPE</code> declares <code>STRING</code>. Configurations without a schema keep the type their storage delivers.</p>
+<p>A <code>DEFAULT</code> is converted to the declared type when the schema is loaded: <code>"DEFAULT": 5</code> of a <code>NUMBER</code> is a number,
+a <code>BYTES</code> default is the bytes its text stands for (Base64, else hex). A <code>BYTES</code> value stored as text, such as a
+Base64 line in a <code>.properties</code> file, is decoded the same way when read, <code>getSecret()</code> included.</p>
+<p>A <code>DEFAULT</code> that does not match its own entry (a <code>NUMBER</code> with <code>"DEFAULT": "TBD"</code>, a value outside its <code>PATTERN</code>)
+is reported with a warning when the schema is loaded, and it is not used: reading the key then needs a configured
+value, and <code>validate()</code> / <code>validateAll()</code> report it as <code>VALUE_REJECTED</code>. From 0.9.10 such a schema is to be refused
+as a whole.</p>
 <h4 id="boolean-values">Boolean values<a class="headerlink" href="#boolean-values" title="Permanent link">&para;</a></h4>
 <p>An entry of <code>TYPE</code> <code>BOOLEAN</code> accepts <code>true/false</code>, <code>yes/no</code>, <code>on/off</code> and <code>1/0</code>, in any case and with
 surrounding blanks; a <code>DEFAULT</code> of <code>"on"</code> is valid. Any other value, an empty one included, does not match the

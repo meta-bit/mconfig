@@ -124,6 +124,8 @@
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#416-examples">4.1.6 Examples</a>
     </li>
+    <li class="toctree-l2"><a class="reference internal" href="#417-directories-you-may-not-read-and-exit-codes">4.1.7 Directories You May Not Read, and Exit Codes</a>
+    </li>
     </ul>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="42_logging.html">4.2 Logging</a>
@@ -213,7 +215,9 @@
 <ul>
 <li><code>list</code>: List all available configurations for the given company and application.</li>
 <li><code>show</code>: Print the effective configuration (all keys and values).</li>
-<li><code>get</code>: Show detailed information for a specific key (value, type, source URI, scope, and description).</li>
+<li><code>get</code>: Show detailed information for a specific key (value, type, source URI, scope, and description). The type
+  is the one the schema declares; <code>Stored as:</code> shows the storage's type where it differs (always with <code>-v</code>), e.g.
+  <code>STRING</code> for a value from a <code>.properties</code> file. JSON, YAML and TOML output carry typed values (<code>true</code>, <code>5</code>).</li>
 <li><code>search-paths</code>: List all directories and storage locations where mConfig looks for files.</li>
 <li><code>set</code>: Set or update a configuration entry. Supports <code>key=value</code> pairs or <code>-K/--key</code> with <code>-V/--value</code>. Requires a target <code>--scope</code> unless implied by schema.</li>
 <li><code>monitor</code>: Monitor a configuration for real-time changes. Keeps running until interrupted.</li>
@@ -270,7 +274,9 @@ Do not rely on their output in automation yet.</p>
 <li><code>--create</code>: Create missing parent directories and configuration files if they do not exist yet.</li>
 </ul>
 <p>You can also pass one or more <code>key=value</code> pairs as positional arguments after the vector, e.g. <code>mconfig set acme:app:conf db.port=5432</code>.</p>
-<p>N.B.: Some file formats may lose comments on write access. TOML, .INI, and .PROPERTIES are known to be safe.</p>
+<p>N.B.: <code>set</code> keeps the comments and the order of entries in <code>.properties</code>, INI and TOML files. It writes YAML and
+JSON5 files through Jackson, which drops their comments; see <a href="24_comment_handling.html">2.4 Comment Handling</a> for the
+details and current limits.</p>
 <h3 id="4122-monitor-command-options">4.1.2.2 <code>monitor</code> command options:<a class="headerlink" href="#4122-monitor-command-options" title="Permanent link">&para;</a></h3>
 <ul>
 <li><code>--dump</code>: Print the full effective configuration before starting the monitor loop.</li>
@@ -327,7 +333,8 @@ take no configuration name, a single word is always the application.</p>
    <pre class="highlight"><code class="language-bash">mconfig --company mycomp --app myapp list</code></pre>
    A search path that cannot be read for lack of access rights is reported on stderr
    (<code>Warning: search path not readable (permission denied): ...</code>), also for a directory below a parent
-   without access rights; the list is incomplete then.</p>
+   without access rights; the list is incomplete then. Since 0.9.1 the same holds for <code>get</code>, <code>show</code>,
+   <code>search-paths</code> (which marks the directory <code>(unreadable)</code>), <code>validate</code> and <code>set</code>; see 4.1.7.</p>
 </li>
 <li>
 <p>Show effective configuration:
@@ -367,6 +374,58 @@ mconfig :myapp:settings monitor --dump -v  # app-only</code></pre></p>
 mconfig :myapp:db get password</code></pre></p>
 </li>
 </ol>
+<h2 id="417-directories-you-may-not-read-and-exit-codes">4.1.7 Directories You May Not Read, and Exit Codes<a class="headerlink" href="#417-directories-you-may-not-read-and-exit-codes" title="Permanent link">&para;</a></h2>
+<p>Each user sees the configuration their own permissions allow. When you inspect a service running under another
+account, a directory it reads may be closed to you, for instance a HOST directory with database credentials that
+only root may enter. mConfig then shows a plausible value from a lower scope, or the schema default, where the service
+reads another one. So that this does not go unnoticed (since 0.9.1):</p>
+<ul>
+<li>every command prints a warning on stderr for each such directory, and a note that the result may be incomplete;
+  stdout stays machine-readable;</li>
+<li><code>search-paths</code> lists the directory with the marker <code>(unreadable)</code>, in JSON, YAML and TOML as <code>"readable": false</code>,
+  in CSV in the last column <code>Readable</code>;</li>
+<li><code>get</code>, <code>show</code>, <code>list</code>, <code>search-paths</code> and <code>validate</code> end with exit code 3 instead of 0. <code>set</code> keeps 0, since its
+  write is complete.</li>
+</ul>
+<pre class="highlight"><code class="language-text">$ mconfig mycomp:myapp:db:service get development.mode
+Key:         development.mode
+Value:       false
+Scope:       PRODUCT
+...
+Warning: search path not readable (permission denied): config:[HOST]:files:/etc/opt/mycomp/myapp/db
+Warning: the result may be incomplete; a process with other access rights may see different values.
+$ echo $?
+3</code></pre>
+<p>Run the command with the service's rights (<code>sudo -u &lt;service user&gt; mconfig ...</code>) to see what the service sees. A
+directory you may enter but not list (<code>0711</code>) is not reported: its files are read by name. Once its permissions
+allow it, a directory is read without restarting the application; the library reports the same case with a
+<code>SKIPPED_PERMISSION_DENIED</code> event (<a href="45_events.html">Events</a>).</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Exit code</th>
+<th style="text-align: left;">Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">0</td>
+<td style="text-align: left;">success</td>
+</tr>
+<tr>
+<td style="text-align: left;">1</td>
+<td style="text-align: left;">error; also key not found, validation failed</td>
+</tr>
+<tr>
+<td style="text-align: left;">2</td>
+<td style="text-align: left;">invalid command line</td>
+</tr>
+<tr>
+<td style="text-align: left;">3</td>
+<td style="text-align: left;">success, but the result may be incomplete (a directory not readable)</td>
+</tr>
+</tbody>
+</table>
               
             </div>
           </div><footer>

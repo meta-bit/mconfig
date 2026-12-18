@@ -97,6 +97,8 @@
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#example-unavailable-sources">Example: Unavailable Sources</a>
     </li>
+    <li class="toctree-l2"><a class="reference internal" href="#example-directories-you-may-not-read">Example: Directories You May Not Read</a>
+    </li>
     <li class="toctree-l2"><a class="reference internal" href="#example-rejected-values">Example: Rejected Values</a>
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#cleanup">Cleanup</a>
@@ -248,6 +250,18 @@ is the way to notice that a value did not come from where it should have. It cou
 <pre class="highlight"><code class="language-java">factory.getEvents().stream()
        .filter(ev -&gt; ev.getKind() == ConfigEvent.Kind.SOURCE_UNAVAILABLE)
        .forEach(ev -&gt; System.err.println(ev.getDetailCode()+": "+ev.getMessage()));</code></pre>
+<h2 id="example-directories-you-may-not-read">Example: Directories You May Not Read<a class="headerlink" href="#example-directories-you-may-not-read" title="Permanent link">&para;</a></h2>
+<p>Each user sees the configuration their own permissions allow. A program running as another user than the
+service it inspects may therefore see a different, plausible looking configuration: a value from a lower scope, or
+a schema default, where the service reads a host-wide file. So that this does not go unnoticed, mConfig reports an
+existing search path it may not enter (and one hidden by a parent it may not enter) once, with a WARNING in the log
+and a <code>DISCOVERY/SKIPPED_PERMISSION_DENIED</code> event naming the location. It counts as a failure for <code>FAILURES_ONLY</code>
+(since 0.9.1). The directory stays in the search list: once its permissions allow reading, the file watcher picks
+it up without a restart. A directory you may enter but not list (<code>0711</code>) is not reported: its files are read by name.</p>
+<pre class="highlight"><code class="language-java">factory.getEvents().stream()
+       .filter(ev -&gt; ev.getKind() == ConfigEvent.Kind.SKIPPED_PERMISSION_DENIED)
+       .forEach(ev -&gt; System.err.println("incomplete: "+ev.getLocation()));</code></pre>
+<p>The <code>mconfig</code> tool prints these as warnings and ends with exit code 3 (<a href="41_mconfig_tool.html">mconfig tool</a>).</p>
 <h2 id="example-rejected-values">Example: Rejected Values<a class="headerlink" href="#example-rejected-values" title="Permanent link">&para;</a></h2>
 <p>When a configured value fails its schema check (type, <code>PATTERN</code> range/enum/regex, named format, arity), mConfig
 logs a WARNING and records a <code>VALIDATION/VALUE_REJECTED</code> event (since 0.9.0), once per location and key until that

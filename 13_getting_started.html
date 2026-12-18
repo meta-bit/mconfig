@@ -333,7 +333,8 @@ it is just especially useful for navigating lists.)</p>
 <p>mConfig uses the Java Module System. The architecture is:</p>
 <ul>
 <li><code>mconfigbasic</code>: Recommended POM aggregator for most projects</li>
-<li><code>mconfigstandard</code>: Extended POM aggregator for advanced usage</li>
+<li><code>mconfigstandard</code>: Extended POM aggregator for advanced usage. Its Jackson modules drop comments when they write
+  YAML or TOML files; to keep them, see <a href="24_comment_handling.html#if-comments-matter-choosing-modules">2.4 Comment Handling</a></li>
 <li><code>metabit.mconfig.core</code>: Core functionality</li>
 <li><code>metabit.mconfig.util</code>: Utility functions</li>
 <li>Additional modules (e.g. Formats and configuration sources)</li>

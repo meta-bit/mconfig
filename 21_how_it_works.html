@@ -430,18 +430,28 @@ e.g. on Linux <code>/usr/local/etc/&lt;app&gt;</code> overrides <code>/etc/opt/&
 - <code>%ProgramData%\[&lt;company&gt;\]&lt;app&gt;\&lt;subPath&gt;</code>
 - <code>%AllUsersProfile%\[&lt;company&gt;\]&lt;app&gt;\&lt;subPath&gt;</code></p>
 <p><strong>macOS (experimental)</strong></p>
+<p>Lowest first within each scope (since 0.9.1). Apple's place for an application's configuration files is
+Application Support; command-line tools commonly follow the Unix conventions (<code>~/.config</code>, Homebrew's <code>etc</code>).</p>
 <p>USER scope:
-- <code>$XDG_CONFIG_HOME/[&lt;company&gt;/]&lt;app&gt;/&lt;subPath&gt;</code> (if set)
+- <code>~/Library/Preferences/[&lt;company&gt;/]&lt;app&gt;/&lt;subPath&gt;</code> (read only, see below)
+- <code>$XDG_CONFIG_HOME/[&lt;company&gt;/]&lt;app&gt;/&lt;subPath&gt;</code> if <code>XDG_CONFIG_HOME</code> is set (an absolute path), otherwise
+  <code>~/.config/[&lt;company&gt;/]&lt;app&gt;/&lt;subPath&gt;</code>
 - <code>~/Library/Application Support/[&lt;company&gt;/]&lt;app&gt;/&lt;subPath&gt;</code>
-- <code>~/Library/Preferences/[&lt;company&gt;/]&lt;app&gt;/&lt;subPath&gt;</code>
 - <code>~/.&lt;app&gt;/&lt;subPath&gt;</code></p>
 <p>HOST scope:
+- <code>/Library/Preferences/[&lt;company&gt;/]&lt;app&gt;/&lt;subPath&gt;</code> (read only, see below)
 - <code>/Library/Application Support/[&lt;company&gt;/]&lt;app&gt;/&lt;subPath&gt;</code>
-- <code>/Library/Preferences/[&lt;company&gt;/]&lt;app&gt;/&lt;subPath&gt;</code></p>
-<p>APPLICATION scope (<code>&lt;appDir&gt;</code>: the directory of the mConfig filesystem module's JAR):
-- <code>&lt;appDir&gt;/.config</code>
-- <code>&lt;appDir&gt;</code></p>
-<p>These two carry no application name, unlike their Windows counterparts; this is under review.</p>
+- <code>/usr/local/etc/&lt;app&gt;/&lt;subPath&gt;</code> (Homebrew on Intel)
+- <code>/opt/homebrew/etc/&lt;app&gt;/&lt;subPath&gt;</code> (Homebrew on Apple Silicon)</p>
+<p>APPLICATION scope (<code>&lt;appDir&gt;</code>: the directory of the mConfig filesystem module's JAR), laid out as on Windows; not
+searched when the JAR lies inside an application bundle (<code>&lt;name&gt;.app/Contents/...</code>), whose resources are the shipped
+defaults and whose configuration belongs in Application Support:
+- <code>&lt;appDir&gt;/.config/&lt;app&gt;/&lt;subPath&gt;</code>
+- <code>&lt;appDir&gt;/&lt;app&gt;/&lt;subPath&gt;</code></p>
+<p>The Preferences directories belong to macOS's preferences interface (<code>NSUserDefaults</code>, CFPreferences); Apple asks
+applications not to create files there. mConfig reads files found in the directories above, but never creates
+one there. Reading them as plain directories will be replaced by reading the preference domains (property lists)
+in a later release.</p>
 <p>SESSION scope:
 - <code>$PWD/.config/&lt;app&gt;/&lt;subPath&gt;</code></p>
 <p><strong>Android (experimental)</strong></p>

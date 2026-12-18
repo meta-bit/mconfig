@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8" />
     <meta http-equiv="X-UA-Compatible" content="IE=edge" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="description" content="How mConfig keeps comments in configuration files intact when writing, adds comments from code, and which file formats support them." /><link rel="canonical" href="https://meta-bit.github.io/mconfig/24_comment_handling.html" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="description" content="How mConfig keeps comments and the order of entries intact when it writes to configuration files, which format modules do so, and how to add comments from code." /><link rel="canonical" href="https://meta-bit.github.io/mconfig/24_comment_handling.html" />
       <link rel="shortcut icon" href="img/favicon.ico" />
     <title>2.4 Comment Handling - mConfig Documentation</title>
     <link rel="stylesheet" href="css/theme.css" />
@@ -70,21 +70,25 @@
                   </li>
                   <li class="toctree-l1 current"><a class="reference internal current" href="#">2.4 Comment Handling</a>
     <ul class="current">
-    <li class="toctree-l2"><a class="reference internal" href="#core-principles">Core Principles</a>
+    <li class="toctree-l2"><a class="reference internal" href="#why">Why</a>
     </li>
-    <li class="toctree-l2"><a class="reference internal" href="#programmatic-comments">Programmatic Comments</a>
-    </li>
-    <li class="toctree-l2"><a class="reference internal" href="#configuration-features">Configuration Features</a>
-    </li>
-    <li class="toctree-l2"><a class="reference internal" href="#format-support-matrix">Format Support Matrix</a>
-    </li>
-    <li class="toctree-l2"><a class="reference internal" href="#implementation-details">Implementation Details</a>
+    <li class="toctree-l2"><a class="reference internal" href="#which-formats-keep-comments">Which formats keep comments</a>
         <ul>
-    <li class="toctree-l3"><a class="reference internal" href="#multi-line-comments">Multi-line Comments</a>
+    <li class="toctree-l3"><a class="reference internal" href="#if-comments-matter-choosing-modules">If comments matter: choosing modules</a>
     </li>
-    <li class="toctree-l3"><a class="reference internal" href="#heuristics-and-association">Heuristics and Association</a>
+        </ul>
     </li>
-    <li class="toctree-l3"><a class="reference internal" href="#priority-and-merging">Priority and Merging</a>
+    <li class="toctree-l2"><a class="reference internal" href="#comments-from-code">Comments from code</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#settings">Settings</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#how-comments-are-assigned">How comments are assigned</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#multi-line-comments">Multi-line comments</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#association">Association</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#merging">Merging</a>
     </li>
         </ul>
     </li>
@@ -202,36 +206,37 @@
             <div class="section" itemprop="articleBody">
               
                 <h1 id="24-comment-handling-in-mconfig">2.4 Comment Handling in mConfig<a class="headerlink" href="#24-comment-handling-in-mconfig" title="Permanent link">&para;</a></h1>
-<p>Of the possible configuration sources, files are the ones that support comments. 
-Comments in configuration files are an important source of information for users. They can be used to explain configuration options, document decisions, provide context, or include relevant links.</p>
-<p>mConfig aims to keep comments intact in configuration files to ensure that human-readable information is not lost during programmatic updates.</p>
-<h2 id="core-principles">Core Principles<a class="headerlink" href="#core-principles" title="Permanent link">&para;</a></h2>
+<p>Comments in configuration files are an important source of information for users. They explain options, record
+decisions, give context, or point to documentation. When a program changes a value, they should still be there
+afterwards, and so should the order in which a person arranged the entries.</p>
+<p><strong>mConfig keeps comments and the order of entries when it writes to an existing file</strong>, with the format modules
+listed below: when your code calls <code>put()</code>, and when an operator runs <code>mconfig set</code>. Most ways of writing configuration
+from Java lose both. <code>java.util.Properties.store()</code> drops every comment, writes the keys in hash order, and adds a
+timestamp line; data-binding libraries such as Jackson rewrite the file from the values alone, so its comments are
+gone after the first write.</p>
+<p>You need no setting for this. The <code>COMMENTS_…</code> settings below only decide whether comments are also <em>read into</em>
+<code>ConfigEntry</code> objects, and whether comments from code are <em>written</em>; existing comments are kept either way.</p>
+<h2 id="why">Why<a class="headerlink" href="#why" title="Permanent link">&para;</a></h2>
+<p>A configuration file is often a person's document as much as a program's input: an operator or administrator
+maintains it, and its comments explain options, record decisions and point to documentation. mConfig treats it that
+way:</p>
 <ul>
-<li><strong>Write-Preservation</strong>: Writing to a configuration file should not erase existing comments.</li>
-<li><strong>Read-Write Symmetry</strong>: Maintaining the original structure and documentation of the file is a priority.</li>
-<li><strong>Human-Centric</strong>: Comments are for humans. They should not be used for machine processing or "shebang" style logic.</li>
+<li><strong>Comments are for people.</strong> mConfig never interprets them: no directives, no "shebang" logic in comments.</li>
+<li><strong>Keep what was not changed.</strong> A program that changes one value must not destroy the rest of the file: its
+  comments, and the order a person gave its entries.</li>
+<li><strong>Read-write symmetry.</strong> A file that is read and written back without changes keeps its meaning and its
+  documentation.</li>
 </ul>
-<h2 id="programmatic-comments">Programmatic Comments<a class="headerlink" href="#programmatic-comments" title="Permanent link">&para;</a></h2>
-<p>While mConfig prioritizes preserving existing comments, it also supports adding comments programmatically:</p>
-<ol>
-<li><strong>Description from Schema</strong>: When an entry is first created, mConfig can automatically include the description defined in the <code>ConfigSchema</code> as a comment. This is controlled by the <code>ConfigFeature.DESCRIPTION_ON_CREATE</code> feature.</li>
-<li><strong>Explicit Comments</strong>: Developers can add comments to a <code>ConfigEntry</code> using the <code>setComment(String)</code> method. This is useful for documenting automated changes (e.g., "# AUTO-REDUCED: Disk space was below 5%").</li>
-</ol>
-<h2 id="configuration-features">Configuration Features<a class="headerlink" href="#configuration-features" title="Permanent link">&para;</a></h2>
-<p>The behavior of comment handling is governed by several <code>ConfigFeature</code> flags:</p>
-<ul>
-<li><strong><code>ConfigFeature.COMMENTS_WRITING</code></strong> (default: <code>false</code>): When set to <code>true</code>, mConfig will write programmatic comments to the configuration. Even when <code>false</code>, the library still attempts to preserve <em>existing</em> comments for supported formats.</li>
-<li><strong><code>ConfigFeature.COMMENTS_READING</code></strong> (default: <code>false</code>): Enables reading comments from files into the <code>ConfigEntry</code> objects. Note that determining exactly which lines belong to which key is heuristic-based and may not be perfect for all formats.</li>
-<li><strong><code>ConfigFeature.DESCRIPTION_ON_CREATE</code></strong> (default: <code>false</code>): When <code>true</code>, uses the <code>description</code> field from the <code>ConfigSchemaEntry</code> to populate comments for new entries.</li>
-</ul>
-<h2 id="format-support-matrix">Format Support Matrix<a class="headerlink" href="#format-support-matrix" title="Permanent link">&para;</a></h2>
-<p>Preservation of comments depends on the underlying format module. Some high-level libraries (like Jackson) may strip comments by design.</p>
+<h2 id="which-formats-keep-comments">Which formats keep comments<a class="headerlink" href="#which-formats-keep-comments" title="Permanent link">&para;</a></h2>
+<p>What happens to a file when one value in it is changed and one key is added:</p>
 <table>
 <thead>
 <tr>
-<th style="text-align: left;">File Format</th>
-<th style="text-align: left;">mConfig Module</th>
-<th style="text-align: left;">Preserve Comments</th>
+<th style="text-align: left;">Format</th>
+<th style="text-align: left;">Module</th>
+<th style="text-align: left;">Comments kept</th>
+<th style="text-align: left;">Order kept</th>
+<th style="text-align: left;">Notes</th>
 </tr>
 </thead>
 <tbody>
@@ -239,63 +244,122 @@ Comments in configuration files are an important source of information for users
 <td style="text-align: left;"><code>.properties</code></td>
 <td style="text-align: left;"><code>mConfigFormatJavaProperties</code></td>
 <td style="text-align: left;">Yes</td>
+<td style="text-align: left;">Yes</td>
+<td style="text-align: left;">The layout is tidied: <code>key: value</code> and <code>key value</code> become <code>key=value</code>, continuation lines are joined, blank lines between entries are dropped. A comment block separated from the next key by a blank line moves to the top of the file.</td>
 </tr>
 <tr>
-<td style="text-align: left;"><code>INI</code></td>
+<td style="text-align: left;">INI</td>
 <td style="text-align: left;"><code>mConfigFormatINI</code></td>
 <td style="text-align: left;">Yes</td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>TOML</code></td>
-<td style="text-align: left;"><code>mConfigFormatTOML</code></td>
 <td style="text-align: left;">Yes</td>
+<td style="text-align: left;">Inline comments (<code>port = 8080 ; …</code>) are kept. Blank lines within a section are dropped.</td>
 </tr>
 <tr>
-<td style="text-align: left;"><code>YAML</code></td>
-<td style="text-align: left;"><code>mConfigFormatYAMLwithSnakeYAML</code></td>
+<td style="text-align: left;">TOML</td>
+<td style="text-align: left;"><code>mConfigFormatTOML</code></td>
 <td style="text-align: left;">Partially</td>
+<td style="text-align: left;">Yes</td>
+<td style="text-align: left;">Comments directly above keys and tables, and inline comments of keys and tables, are kept. Currently lost: comment blocks followed by a blank line (including one at the top of the file) and comments at the end of the file. Comments inside a multi-line array get a second <code>#</code>, and an item's inline comment moves to its own line.</td>
 </tr>
 <tr>
-<td style="text-align: left;"><code>TOML</code></td>
+<td style="text-align: left;">YAML</td>
+<td style="text-align: left;"><code>mConfigFormatYAMLwithSnakeYAML</code></td>
+<td style="text-align: left;">Mostly</td>
+<td style="text-align: left;">Yes</td>
+<td style="text-align: left;">Comments and blank lines are kept, except the inline comment on the line of a value that is changed.</td>
+</tr>
+<tr>
+<td style="text-align: left;">TOML</td>
 <td style="text-align: left;"><code>mConfigFormatTOMLwithJackson</code></td>
 <td style="text-align: left;">No</td>
+<td style="text-align: left;">Yes</td>
+<td style="text-align: left;">Tables are written as dotted keys (<code>server.port = …</code>).</td>
 </tr>
 <tr>
-<td style="text-align: left;"><code>YAML</code></td>
+<td style="text-align: left;">YAML</td>
 <td style="text-align: left;"><code>mConfigFormatYAMLwithJackson</code></td>
 <td style="text-align: left;">No</td>
+<td style="text-align: left;">Yes</td>
+<td style="text-align: left;"></td>
 </tr>
 <tr>
-<td style="text-align: left;"><code>JSON</code></td>
+<td style="text-align: left;">JSON5</td>
 <td style="text-align: left;"><code>mConfigFormatJSONwithJackson</code></td>
 <td style="text-align: left;">No</td>
+<td style="text-align: left;">Yes</td>
+<td style="text-align: left;">Comments are read, but the file is written back without them, in JSON syntax.</td>
 </tr>
 <tr>
-<td style="text-align: left;"><code>JSON5</code></td>
+<td style="text-align: left;">JSON</td>
 <td style="text-align: left;"><code>mConfigFormatJSONwithJackson</code></td>
-<td style="text-align: left;">No</td>
+<td style="text-align: left;">(none)</td>
+<td style="text-align: left;">Yes</td>
+<td style="text-align: left;">JSON has no comments.</td>
 </tr>
 </tbody>
 </table>
-<h2 id="implementation-details">Implementation Details<a class="headerlink" href="#implementation-details" title="Permanent link">&para;</a></h2>
-<h3 id="multi-line-comments">Multi-line Comments<a class="headerlink" href="#multi-line-comments" title="Permanent link">&para;</a></h3>
+<p>The flaws noted for the native modules are being worked on; the aim is that every module of <code>mconfigstandard</code>, and the
+<code>mconfig</code> tool, keep comments intact.</p>
+<h3 id="if-comments-matter-choosing-modules">If comments matter: choosing modules<a class="headerlink" href="#if-comments-matter-choosing-modules" title="Permanent link">&para;</a></h3>
 <ul>
-<li><strong>Representation</strong>: Represented as a single <code>String</code> with <code>\n</code> line separators.</li>
-<li><strong>Markers</strong>: On reading, format-specific markers (e.g., <code>#</code>, <code>!</code>, <code>;</code>) are preserved.</li>
-<li><strong>Writing</strong>: mConfig ensures each line is correctly prefixed with the format's primary marker if it's missing.</li>
+<li><strong><code>mconfigbasic</code></strong> writes <code>.properties</code> files only, and keeps their comments.</li>
+<li><strong><code>mconfigstandard</code></strong> contains the Jackson modules for YAML and TOML, so as it stands, <strong>YAML and TOML files lose
+  their comments when mConfig writes to them</strong> (<code>.properties</code> and INI files keep them). To keep them, add the
+  SnakeYAML and native TOML modules and switch the Jackson ones off, so that only one module handles each format:</li>
 </ul>
-<h3 id="heuristics-and-association">Heuristics and Association<a class="headerlink" href="#heuristics-and-association" title="Permanent link">&para;</a></h3>
+<pre class="highlight"><code class="language-xml">&lt;dependency&gt;
+    &lt;groupId&gt;org.metabit.platform.support.config&lt;/groupId&gt;
+    &lt;artifactId&gt;mconfigformatyamlwithsnakeyaml&lt;/artifactId&gt;
+    &lt;version&gt;${mconfig.version}&lt;/version&gt;
+&lt;/dependency&gt;
+&lt;dependency&gt;
+    &lt;groupId&gt;org.metabit.platform.support.config&lt;/groupId&gt;
+    &lt;artifactId&gt;mconfigformattoml&lt;/artifactId&gt;
+    &lt;version&gt;${mconfig.version}&lt;/version&gt;
+&lt;/dependency&gt;</code></pre>
+<p>and in your <a href="16_configuring_mconfig.html">component file</a> <code>src/main/resources/.config/&lt;company&gt;/&lt;app&gt;/mconfig.properties</code>:</p>
+<pre class="highlight"><code class="language-properties">DISABLED_MODULE_IDS=format-yaml-jackson,format-toml-jackson</code></pre>
+<p>(or <code>builder.setFeature(ConfigFeature.DISABLED_MODULE_IDS, List.of("format-yaml-jackson", "format-toml-jackson"))</code>
+  in code). Keep JSON files with Jackson; JSON has no comments, and JSON5 has no other module yet.
+- <strong>The <code>mconfig</code> tool</strong> keeps comments in <code>.properties</code>, INI and TOML files; it writes YAML and JSON5 through
+  Jackson, so <code>mconfig set</code> on a YAML file loses its comments for now.</p>
+<h2 id="comments-from-code">Comments from code<a class="headerlink" href="#comments-from-code" title="Permanent link">&para;</a></h2>
+<p>Besides keeping existing comments, mConfig can add comments of its own:</p>
+<ol>
+<li><strong>Description from the schema</strong>: when an entry is created, mConfig can write the <code>DESCRIPTION</code> from its
+    <a href="23_configuration_schemas.html">schema</a> as a comment above it (<code>DESCRIPTION_ON_CREATE</code>).</li>
+<li><strong>Explicit comments</strong>: code can set a comment on a <code>ConfigEntry</code> with <code>setComment(String)</code>, for example to document
+    an automated change (<code># AUTO-REDUCED: disk space was below 5%</code>).</li>
+</ol>
+<p>Both are written by <code>mConfigFormatJavaProperties</code>, <code>mConfigFormatINI</code> and <code>mConfigFormatTOML</code>.</p>
+<h2 id="settings">Settings<a class="headerlink" href="#settings" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong>Leading Comments</strong>: Consecutive comment lines immediately preceding a key are associated with that key.</li>
-<li><strong>Global Headers</strong>: Comment blocks at the top of a file (or between entries) separated by empty lines are treated as "Global Headers". They are preserved and rewritten at the top of the file but are not attached to any specific <code>ConfigEntry</code>.</li>
-<li><strong>Inline Comments</strong>: Comments on the same line as a value are appended to the entry's comment string on a best-effort basis.</li>
+<li><strong><code>COMMENTS_READING</code></strong> (default: <code>false</code>): makes comments available on <code>ConfigEntry</code> (<code>getComment()</code>). Which lines
+  belong to which key is decided by the rules below, which may not fit every file.</li>
+<li><strong><code>COMMENTS_WRITING</code></strong> (default: <code>false</code>): writes comments from code (<code>setComment()</code>) to the file.</li>
+<li><strong><code>DESCRIPTION_ON_CREATE</code></strong> (default: <code>false</code>): uses the schema's <code>DESCRIPTION</code> as the comment of a new entry.</li>
 </ul>
-<h3 id="priority-and-merging">Priority and Merging<a class="headerlink" href="#priority-and-merging" title="Permanent link">&para;</a></h3>
-<p>When writing an entry, comments are merged based on the following priority (top to bottom):
-1.  <strong>Description from Schema</strong>: If <code>DESCRIPTION_ON_CREATE=true</code> and the entry is new.
-2.  <strong>Existing Comments</strong>: Preserved from the original file.
-3.  <strong>Programmatic Comments</strong>: Added via <code>ConfigEntry.setComment()</code>.</p>
-<p><em>Duplicate lines are automatically filtered during the merge process.</em></p>
+<p>Existing comments are kept whatever these are set to.</p>
+<h2 id="how-comments-are-assigned">How comments are assigned<a class="headerlink" href="#how-comments-are-assigned" title="Permanent link">&para;</a></h2>
+<h3 id="multi-line-comments">Multi-line comments<a class="headerlink" href="#multi-line-comments" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Representation</strong>: a single <code>String</code> with <code>\n</code> line separators.</li>
+<li><strong>Markers</strong>: on reading, the format's markers (<code>#</code>, <code>!</code>, <code>;</code>) stay part of the text.</li>
+<li><strong>Writing</strong>: each line gets the format's primary marker if it has none.</li>
+</ul>
+<h3 id="association">Association<a class="headerlink" href="#association" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Leading comments</strong>: consecutive comment lines directly above a key belong to that key.</li>
+<li><strong>Header comments</strong>: a comment block followed by a blank line belongs to no key. It is kept, and written at the top
+  of the file (in <code>.properties</code> files also when it stood between entries).</li>
+<li><strong>Inline comments</strong>: a comment on the same line as a value is added to that entry's comment, where the format has
+  inline comments.</li>
+</ul>
+<h3 id="merging">Merging<a class="headerlink" href="#merging" title="Permanent link">&para;</a></h3>
+<p>When an entry is written, its comment is put together in this order, duplicate lines removed:
+1.  <strong>Description from the schema</strong>: if <code>DESCRIPTION_ON_CREATE=true</code> and the entry is new.
+2.  <strong>Existing comments</strong>: from the file.
+3.  <strong>Comments from code</strong>: set with <code>ConfigEntry.setComment()</code>.</p>
               
             </div>
           </div><footer>
