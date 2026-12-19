@@ -220,8 +220,8 @@ Normally, one should supply both company and application names.
 While it is possible to omit the company name, it is not recommended.
 Some environments may use no company name by convention, but developing multi-platform,</p>
 </blockquote>
-<p>ConfigSchema defaults are always part of the PRODUCT scope default layer. If you want schemas
-to <em>replace</em> existing defaults rather than merge them, use <code>SCHEMA_RESETS_DEFAULTS</code>.</p>
+<p>ConfigSchema defaults are always part of the PRODUCT scope default layer. Giving a configuration another schema
+(<code>setConfigSchema()</code>) replaces the defaults of the previous one; they are not merged.</p>
 <p><strong>Note:</strong> JAR defaults are active when running from a JAR, but during development
 the JAR source still reads resources from the classpath, so the same paths work in IDE runs.</p>
 <h2 id="142-configuration-schemas-discovery">1.4.2 Configuration Schemas Discovery<a class="headerlink" href="#142-configuration-schemas-discovery" title="Permanent link">&para;</a></h2>

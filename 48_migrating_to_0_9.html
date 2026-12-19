@@ -138,6 +138,8 @@
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#own-modules-storages-formats-layers">Own modules (storages, formats, layers)</a>
     </li>
+    <li class="toctree-l2"><a class="reference internal" href="#changes-in-091">Changes in 0.9.1</a>
+    </li>
     <li class="toctree-l2"><a class="reference internal" href="#behaviour-changes-to-check">Behaviour changes to check</a>
     </li>
     </ul>
@@ -206,9 +208,11 @@
             <div class="section" itemprop="articleBody">
               
                 <h1 id="48-migrating-to-09">4.8 Migrating to 0.9<a class="headerlink" href="#48-migrating-to-09" title="Permanent link">&para;</a></h1>
-<p>0.9.0 collects every incompatible change of the 0.9 line, so that 0.9.1 to 0.9.9 stay compatible
-(see <a href="46_versions.html">Versions</a>). Most applications need no change at all. Why things changed: the overview of 0.9.0
-in the CHANGELOG.</p>
+<p>0.9.0 collects the incompatible changes of the 0.9 line, so that 0.9.1 to 0.9.9 stay compatible as far as possible
+(see <a href="46_versions.html">Versions</a>). Where a change of the API makes clearly more sense now than at 1.0, it comes early
+rather than as a stop-gap to be replaced later; 0.9.1 has two such changes, listed under
+<a href="#changes-in-091">Changes in 0.9.1</a>. Most applications need no change at all. Why things changed: the overview of
+0.9.0 in the CHANGELOG.</p>
 <p>Who has to do what:</p>
 <ul>
 <li><strong>Every application:</strong> recompile against 0.9, and read <a href="#behaviour-changes-to-check">Behaviour changes to check</a>:
@@ -838,6 +842,21 @@ content and the format parses it:
 - <strong>Storage:</strong> open the content, make the layer's location with <code>location.child(format, handle)</code>, call
   <code>readStream(stream, thatLocation)</code>, then close the stream. The handle is what you need later, e.g. the file's
   <code>Path</code>, or <code>null</code>.</p>
+<h2 id="changes-in-091">Changes in 0.9.1<a class="headerlink" href="#changes-in-091" title="Permanent link">&para;</a></h2>
+<p>Two deliberate changes of the API, made now rather than at 1.0 (<a href="46_versions.html">Versions</a>):</p>
+<ul>
+<li><strong><code>put()</code> returns a <code>ConfigWriteResult</code></strong> instead of nothing: where the value was written, whether a file was
+  created for it, and whether reads now return it, or which location wins instead (<code>isEffective()</code>,
+  <code>getShadowingLocation()</code>). Your source compiles unchanged; you may ignore the result.</li>
+<li><strong>Recompile</strong> everything that calls <code>put()</code>, including libraries you use that were built against 0.9.0. Code
+    compiled against 0.9.0 fails at its first <code>put()</code> with <code>NoSuchMethodError</code> when run with 0.9.1.</li>
+<li><strong>Own implementations or wrappers of <code>Configuration</code></strong> (and test doubles of it): change the return type of the
+    <code>put</code> methods and return the wrapped call's result.</li>
+<li>An empty set of scopes (<code>put(key, value, EnumSet.noneOf(…))</code>) now throws <code>ConfigException</code> with
+    <code>ARGUMENT_INVALID</code>; before, it was ignored silently. So does a <code>null</code> value written to a BLOB configuration.</li>
+<li><strong>The interface for single secrets on request is renamed</strong> (<code>ConfigSecretsProvider</code> → <code>ConfigSecretAccess</code>); see
+  the CHANGELOG, "For module authors".</li>
+</ul>
 <h2 id="behaviour-changes-to-check">Behaviour changes to check<a class="headerlink" href="#behaviour-changes-to-check" title="Permanent link">&para;</a></h2>
 <p>Not API, but worth a look before upgrading; details in the CHANGELOG, section 0.9.0, "Upgrading: configuration and
 deployment":

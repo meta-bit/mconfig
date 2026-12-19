@@ -80,6 +80,8 @@
     </li>
     <li class="toctree-l3"><a class="reference internal" href="#filesystem-search-paths-fileconfigstorage">Filesystem search paths (FileConfigStorage)</a>
     </li>
+    <li class="toctree-l3"><a class="reference internal" href="#where-new-files-are-created">Where new files are created</a>
+    </li>
         </ul>
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#the-process">The Process</a>
@@ -385,8 +387,8 @@ storages in one scope. Values that must not be overridden belong in the <code>PO
 without breaking existing modules.</p>
 <h3 id="filesystem-search-paths-fileconfigstorage">Filesystem search paths (FileConfigStorage)<a class="headerlink" href="#filesystem-search-paths-fileconfigstorage" title="Permanent link">&para;</a></h3>
 <p>The lists below show the default candidate search paths <em>as considered for the search list</em>.
-Earlier entries are preferred for <strong>creation</strong>; later entries override earlier ones
-within the same scope. <code>SUB_PATH</code> (if set) is appended to the application paths.
+Later entries override earlier ones within the same scope. Where a new file goes is described in
+<a href="#where-new-files-are-created">Where new files are created</a>. <code>SUB_PATH</code> (if set) is appended to the application paths.
 <code>ADDITIONAL_*_DIRECTORIES</code> are prepended to their scope lists.</p>
 <blockquote>
 <p><strong>Candidate Search List &amp; Dynamic Discovery</strong>: <code>getSearchList()</code> contains all candidate <code>ConfigLocation</code>s considered by active storage providers (e.g., standard OS directories). Candidate directories are retained in the search list even if they do not exist on disk at initialization time. When a missing directory or configuration file is created later while the application runs, background change checkers detect it and dynamically attach it to active configurations. Conversely, <code>configuration.getSourceLocations()</code> lists only the locations that currently exist and contributed active data layers.</p>
@@ -404,7 +406,8 @@ e.g. on Linux <code>/usr/local/etc/&lt;app&gt;</code> overrides <code>/etc/opt/&
 - <code>/etc/&lt;app&gt;/&lt;subPath&gt;</code>: the traditional place of distribution-packaged software (<code>/etc/nginx/</code>). Lowest in HOST,
   so every location below overrides it; read so that existing installations keep working (read in 0.8.0 to 0.8.9,
   not in 0.8.12 to 0.8.17, again since 0.9.0).
-- <code>$XDG_CONFIG_DIRS</code> (default <code>/etc/xdg</code>), each entry: <code>&lt;dir&gt;/&lt;app&gt;</code>
+- <code>$XDG_CONFIG_DIRS</code> (default <code>/etc/xdg</code>), each entry: <code>&lt;dir&gt;/&lt;app&gt;/&lt;subPath&gt;</code>; the first entry ranks highest, as
+  the XDG specification says (since 0.9.1; before, the last entry won)
 - <code>/etc/opt/[&lt;company&gt;/]&lt;app&gt;/&lt;subPath&gt;</code>
 - <code>/etc/opt/&lt;app&gt;/&lt;subPath&gt;</code>
 - <code>/usr/local/etc/&lt;app&gt;/&lt;subPath&gt;</code></p>
@@ -470,6 +473,51 @@ in a later release.</p>
 - <code>~/.&lt;app&gt;/&lt;subPath&gt;</code></p>
 <p>HOST scope:
 - <code>$PWD/.config/&lt;app&gt;/&lt;subPath&gt;</code></p>
+<h3 id="where-new-files-are-created">Where new files are created<a class="headerlink" href="#where-new-files-are-created" title="Permanent link">&para;</a></h3>
+<p>A write goes into an existing file of the scope whenever it can: the highest-ranked writable one holding the key,
+otherwise the highest-ranked writable one. Only when there is none does mConfig create a file (since 0.9.1):</p>
+<ol>
+<li>in the place the platform's conventions name for new configuration files of that scope, if it can be used;</li>
+<li>otherwise in the highest-ranked writable location of the scope.</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Platform</th>
+<th style="text-align: left;">USER</th>
+<th style="text-align: left;">HOST</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Linux</td>
+<td style="text-align: left;"><code>$XDG_CONFIG_HOME/&lt;company&gt;/&lt;app&gt;/</code>, else <code>~/.config/&lt;company&gt;/&lt;app&gt;/</code></td>
+<td style="text-align: left;"><code>/etc/opt/&lt;company&gt;/&lt;app&gt;/</code> (setting: <code>/etc/&lt;app&gt;/</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;">macOS</td>
+<td style="text-align: left;"><code>$XDG_CONFIG_HOME/&lt;company&gt;/&lt;app&gt;/</code> if set, else <code>~/Library/Application Support/&lt;company&gt;/&lt;app&gt;/</code></td>
+<td style="text-align: left;"><code>/Library/Application Support/&lt;company&gt;/&lt;app&gt;/</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Windows</td>
+<td style="text-align: left;"><code>%AppData%\&lt;company&gt;\&lt;app&gt;\</code></td>
+<td style="text-align: left;"><code>%ProgramData%\&lt;company&gt;\&lt;app&gt;\</code></td>
+</tr>
+</tbody>
+</table>
+<p>A directory that does not exist can only be used with <code>CREATE_MISSING_PATHS</code>; a directory that already holds a file
+of the configuration which may not be written is skipped. Other scopes have no preferred place.</p>
+<p><strong>Why not <code>/etc/&lt;app&gt;/</code> or <code>/etc/xdg/&lt;app&gt;/</code> on Linux?</strong> Many administrators expect a program's system-wide
+configuration in <code>/etc/&lt;app&gt;/</code>, and XDG users in <code>/etc/xdg/&lt;app&gt;/</code>. mConfig reads both, so files placed there keep
+working. It creates new HOST files in <code>/etc/opt/&lt;company&gt;/&lt;app&gt;/</code> by default because the company name avoids
+collisions between programs of the same name from different vendors, and because that location ranks above
+<code>/etc/&lt;app&gt;/</code>, so the value written is the one read. XDG defines a write location only for the user
+(<code>XDG_CONFIG_HOME</code>); <code>XDG_CONFIG_DIRS</code> is a list of places to search. To create new HOST files in <code>/etc/&lt;app&gt;/</code>, set
+<code>FILE_HOST_CREATE_LOCATION=ETC</code> (<a href="25_config_features.html">Config Features</a>); this changes only where new files go,
+not which file wins when reading.</p>
+<p>Before 0.9.1 a new file went into the <em>lowest</em>-ranked writable location of the scope, so on Linux a new HOST file
+landed in <code>/etc/&lt;app&gt;/</code> whenever that directory existed.</p>
 <h2 id="the-process">The Process<a class="headerlink" href="#the-process" title="Permanent link">&para;</a></h2>
 <h3 id="layered-stack">Layered Stack<a class="headerlink" href="#layered-stack" title="Permanent link">&para;</a></h3>
 <p>When you ask for a ConfigEntry (or just its value) by providing a key, 

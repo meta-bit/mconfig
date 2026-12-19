@@ -47,17 +47,13 @@
               <ul class="current">
                   <li class="toctree-l1 current"><a class="reference internal current" href="#">1.1 What is mConfig?</a>
     <ul class="current">
-    <li class="toctree-l2"><a class="reference internal" href="#what-is-it">What is it?</a>
+    <li class="toctree-l2"><a class="reference internal" href="#key-capabilities">Key Capabilities</a>
     </li>
-    <li class="toctree-l2"><a class="reference internal" href="#minimal-example">minimal example</a>
+    <li class="toctree-l2"><a class="reference internal" href="#minimal-example">Minimal Example</a>
     </li>
-    <li class="toctree-l2"><a class="reference internal" href="#getting-started">getting started</a>
+    <li class="toctree-l2"><a class="reference internal" href="#getting-started">Getting Started</a>
     </li>
-    <li class="toctree-l2"><a class="reference internal" href="#features">Features</a>
-    </li>
-    <li class="toctree-l2"><a class="reference internal" href="#open-source">Open Source</a>
-    </li>
-    <li class="toctree-l2"><a class="reference internal" href="#status">Status</a>
+    <li class="toctree-l2"><a class="reference internal" href="#status-licensing">Status &amp; Licensing</a>
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#citing-mconfig">Citing mConfig</a>
     </li>
@@ -198,52 +194,52 @@
             <div class="section" itemprop="articleBody">
               
                 <h1 id="11-what-is-mconfig">1.1 What is mConfig?<a class="headerlink" href="#11-what-is-mconfig" title="Permanent link">&para;</a></h1>
-<p>mConfig: unified, portable configuration access</p>
-<h2 id="what-is-it">What is it?<a class="headerlink" href="#what-is-it" title="Permanent link">&para;</a></h2>
-<p>mConfig is a (Java) library for configuration access.
-It allows to access configuration data without prior knowledge.</p>
+<p><strong>mConfig</strong> is a modular, 10-tier hierarchical configuration architecture and Java library. It unifies configuration access across platforms and deployment environments without requiring application code to know the location or format settings are stored in.</p>
+<h2 id="key-capabilities">Key Capabilities<a class="headerlink" href="#key-capabilities" title="Permanent link">&para;</a></h2>
 <ul>
-<li>compliant with OS/platform rules</li>
-<li>from many sources (files, Vault, AWS, Kubernetes, hardware, registries, environment, …)</li>
-<li>in many formats (.properties, JSON, YAML, …)</li>
+<li><strong>10-Tier Scope Hierarchy</strong>: Strict, predictable precedence from top-level enterprise constraints down to bundled defaults (<code>POLICY</code> &gt; <code>RUNTIME</code> &gt; <code>SESSION</code> &gt; <code>USER</code> &gt; <code>APPLICATION</code> &gt; <code>HOST</code> &gt; <code>CLUSTER</code> &gt; <code>CLOUD</code> &gt; <code>ORGANIZATION</code> &gt; <code>PRODUCT</code>).</li>
+<li><strong>Decoupled Architecture</strong>: Strictly separates <strong>Storages</strong> (where configuration resides) from <strong>Formats</strong> (how data is parsed).</li>
+<li><strong>Storage Agnostic</strong>: Supports local filesystem (XDG paths, <code>%AppData%</code>, <code>%ProgramData%</code>, <code>/etc/opt/</code>), classpath/JAR resources, environment variables, Windows Registry, HashiCorp Vault, AWS Secrets Manager, Kubernetes ConfigMaps &amp; Secrets, mounted Secret volumes, and Apache ZooKeeper.</li>
+<li><strong>Format Agnostic</strong>: Supports Java Properties, JSON, JSON5, YAML, TOML, INI, and raw text or binary data.</li>
+<li><strong>Comment &amp; Structure Preservation</strong>: Preserves user comments and entry order when writing <code>.properties</code>, INI, YAML, or TOML files.</li>
+<li><strong>Type-Safe Schemas</strong>: Optional <code>&lt;config&gt;.mconfig-schema.json</code> contracts enforce types, validation patterns, defaults, arity, and mandatory flags centrally.</li>
+<li><strong>First-Class Secrets</strong>: Automatic redaction (<code>[REDACTED]</code>) in logs and diagnostics, and memory-safe secret values (<code>getSecret()</code>).</li>
+<li><strong>Test Isolation</strong>: Built-in test mode (<code>setTestMode(true)</code>) ensures unit and CI/CD tests never touch real host or user configuration files.</li>
 </ul>
-<p>It consists of several modules, so it can be kept small and adapted to the specific use case.</p>
-<h2 id="minimal-example">minimal example<a class="headerlink" href="#minimal-example" title="Permanent link">&para;</a></h2>
-<p><pre class="highlight"><code class="language-java">    Configuration cfg = ConfigUtil.quickConfig("ACME","ourApp","itsConfig");
-    String message = cfg.getString("hello");
-    System.out.println(message);</code></pre>
-See <a href="examples/index.html">examples</a> for the recommended way to do this,
-and sample code for some use cases.</p>
-<h2 id="getting-started">getting started<a class="headerlink" href="#getting-started" title="Permanent link">&para;</a></h2>
-<p>Proceed to the <a href="13_getting_started.html">Getting Started</a> section for step-by-step instructions on integrating mConfig into your project, including dependencies, first code examples, and resource placement.</p>
-<h2 id="features">Features<a class="headerlink" href="#features" title="Permanent link">&para;</a></h2>
+<h2 id="minimal-example">Minimal Example<a class="headerlink" href="#minimal-example" title="Permanent link">&para;</a></h2>
+<p>The standard way to bootstrap mConfig is via <code>ConfigFactoryBuilder</code>:</p>
+<pre class="highlight"><code class="language-java">try (ConfigFactory factory = ConfigFactoryBuilder.create("myCompany", "myApp").build())
+    {
+    Configuration config = factory.getConfig("network");
+
+    String host = config.getString("server/host");
+    int    port = config.getInteger("server/port");
+    }</code></pre>
+<p><em>Note: Use <code>/</code> as the separator for hierarchical keys (<code>server/port</code>).</em></p>
+<p>For quick prototyping, scripts, or single-line lookup, <code>ConfigUtil.quickConfig</code> is also available:</p>
+<pre class="highlight"><code class="language-java">Configuration config = ConfigUtil.quickConfig("myCompany", "myApp", "network");
+int port = config.getInteger("server/port");</code></pre>
+<h2 id="getting-started">Getting Started<a class="headerlink" href="#getting-started" title="Permanent link">&para;</a></h2>
 <ul>
-<li>unifying access, abstracting OS specifics</li>
-<li>cross-platform development</li>
-<li>support for CI/CD and automated testing</li>
-<li>
-<p>not a framework, but a modular library</p>
-</li>
-<li>
-<p>File formats supported: JSON, JSON5, YAML, TOML, INI, Java Properties, raw binary and raw text files</p>
-</li>
-<li>File formats planned: ASN.1 and PEM, DHALL, HOCON.</li>
+<li><strong>Quick Start Guide</strong>: Follow <a href="13_getting_started.html">1.3 Getting Started</a> for build dependencies, resource placement in <code>.config/</code>, and starter templates.</li>
+<li><strong>Ready-to-Use Starters</strong>: Clone minimal zero-config boilerplates for Maven, Gradle, or JPMS from <a href="https://github.com/meta-bit/mconfig/blob/master/examples/starters/README.md">examples/starters</a>.</li>
+<li><strong>Code Snippets</strong>: Find copy-paste templates for common tasks (environment overrides, hot-reload, secrets, tests) in <a href="https://github.com/meta-bit/mconfig/blob/master/examples/snippets.md">examples/snippets.md</a>.</li>
 </ul>
-<h2 id="open-source">Open Source<a class="headerlink" href="#open-source" title="Permanent link">&para;</a></h2>
-<p>mConfig is an open source project distributed under the CC-BY-ND 4.0 license.
-Commercial use is free of charge. The source code is available on github.</p>
-<h2 id="status">Status<a class="headerlink" href="#status" title="Permanent link">&para;</a></h2>
-<p>mConfig as of 0.7 is in pre-release; usable, but work in progress</p>
+<h2 id="status-licensing">Status &amp; Licensing<a class="headerlink" href="#status-licensing" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Status</strong>: mConfig is active and production-ready as of version 0.9.x, with API finalization targeted for 1.0.0.</li>
+<li><strong>License</strong>: Provided free of charge for both private and commercial use under the <a href="https://polyformproject.org/licenses/shield/1.0.0/">Polyform Shield License 1.0.0</a> with a commercial redistribution grant, transitioning to the Apache License 2.0 upon release 1.0.0 (see <a href="51_legal.html">5.2 Legal</a> and the <code>LICENSE</code> file for details).</li>
+</ul>
 <h2 id="citing-mconfig">Citing mConfig<a class="headerlink" href="#citing-mconfig" title="Permanent link">&para;</a></h2>
-<p>If you use mConfig in research or technical documentation, you can cite it as:</p>
+<p>If you use mConfig in research or technical documentation, please cite it as:</p>
 <blockquote>
-<p>metabit JWilkes. mConfig: Unified Configuration Access (2002-present). Available at: https://metabit.org</p>
+<p>metabit JWilkes. mConfig: Unified Configuration Access (2002–present). Available at: https://metabit.org</p>
 </blockquote>
 <pre class="highlight"><code class="language-bibtex">@misc{mConfig,
     author = { J.Wilkes, metabit },
-    title = {mConfig: Unified Configuration Access},
-    year = {2026},
-    url = {https://metabit.org/}
+    title  = {mConfig: Unified Configuration Access},
+    year   = {2026},
+    url    = {https://metabit.org/}
 }</code></pre>
               
             </div>

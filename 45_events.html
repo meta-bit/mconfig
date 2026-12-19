@@ -101,6 +101,8 @@
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#example-rejected-values">Example: Rejected Values</a>
     </li>
+    <li class="toctree-l2"><a class="reference internal" href="#example-writes-that-do-not-take-effect">Example: Writes That Do Not Take Effect</a>
+    </li>
     <li class="toctree-l2"><a class="reference internal" href="#cleanup">Cleanup</a>
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#cli-usage">CLI Usage</a>
@@ -307,6 +309,59 @@ location changes. It counts as a failure for <code>FAILURES_ONLY</code>; with <c
 <p><code>Configuration.validate()</code> and <code>ConfigFactory.validateAll()</code> return the same events for every value, read or not:</p>
 <pre class="highlight"><code class="language-java">List&lt;ConfigEvent&gt; rejected = factory.validateAll();
 rejected.forEach(ev -&gt; System.err.println(ev.getMessage()));</code></pre>
+<h2 id="example-writes-that-do-not-take-effect">Example: Writes That Do Not Take Effect<a class="headerlink" href="#example-writes-that-do-not-take-effect" title="Permanent link">&para;</a></h2>
+<p>A <code>put()</code> writes into the highest writable layer of the scope you name. If a layer ranking higher holds the same
+key, reads go on returning that layer's value. mConfig then logs the case and records a <code>WRITE/SHADOWED</code> event
+(since 0.9.1), naming where the value was written (<code>getLocation()</code>) and which location wins; never a value.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Where the winning value is</th>
+<th style="text-align: left;">Severity</th>
+<th style="text-align: left;">Recorded at <code>FAILURES_ONLY</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">the same scope, e.g. a read-only file ranking higher</td>
+<td style="text-align: left;"><code>WARNING</code></td>
+<td style="text-align: left;">yes</td>
+</tr>
+<tr>
+<td style="text-align: left;">a higher scope, e.g. <code>SESSION</code> (environment) over <code>USER</code></td>
+<td style="text-align: left;"><code>INFO</code></td>
+<td style="text-align: left;">no (from <code>NORMAL</code> on)</td>
+</tr>
+</tbody>
+</table>
+<p>The first case is almost always a surprise: the value is stored, but nobody will read it. The second is often
+intended, such as a user setting overridden for one session, so it is information only.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Event field / attribute</th>
+<th style="text-align: left;">Content</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>getDetailCode()</code></td>
+<td style="text-align: left;"><code>WRITE_SHADOWED</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>shadowingLocation</code></td>
+<td style="text-align: left;">the location whose value reads return</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>shadowingScope</code></td>
+<td style="text-align: left;">its scope</td>
+</tr>
+</tbody>
+</table>
+<p>The caller gets the same answer directly from <code>put()</code>, which returns a <code>ConfigWriteResult</code> (since 0.9.1):</p>
+<pre class="highlight"><code class="language-java">ConfigWriteResult result = config.put("server/port", 8443, ConfigScope.HOST);
+if (!result.isEffective())
+    System.err.println("stored in "+result.getLocation()+", but "+result.getShadowingLocation()+" wins");</code></pre>
 <h2 id="cleanup">Cleanup<a class="headerlink" href="#cleanup" title="Permanent link">&para;</a></h2>
 <p>To clear accumulated events:</p>
 <pre class="highlight"><code class="language-java">factory.getEvents().clean();</code></pre>

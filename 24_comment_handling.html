@@ -210,10 +210,12 @@
 decisions, give context, or point to documentation. When a program changes a value, they should still be there
 afterwards, and so should the order in which a person arranged the entries.</p>
 <p><strong>mConfig keeps comments and the order of entries when it writes to an existing file</strong>, with the format modules
-listed below: when your code calls <code>put()</code>, and when an operator runs <code>mconfig set</code>. Most ways of writing configuration
+listed below: when your code calls <code>put()</code>, and when an operator runs <code>mconfig set</code>. </p>
+<p>Most ways of writing configuration
 from Java lose both. <code>java.util.Properties.store()</code> drops every comment, writes the keys in hash order, and adds a
 timestamp line; data-binding libraries such as Jackson rewrite the file from the values alone, so its comments are
-gone after the first write.</p>
+gone after the first write. 
+Avoid this by using mConfig and its respective format modules.</p>
 <p>You need no setting for this. The <code>COMMENTS_…</code> settings below only decide whether comments are also <em>read into</em>
 <code>ConfigEntry</code> objects, and whether comments from code are <em>written</em>; existing comments are kept either way.</p>
 <h2 id="why">Why<a class="headerlink" href="#why" title="Permanent link">&para;</a></h2>
@@ -224,7 +226,7 @@ way:</p>
 <li><strong>Comments are for people.</strong> mConfig never interprets them: no directives, no "shebang" logic in comments.</li>
 <li><strong>Keep what was not changed.</strong> A program that changes one value must not destroy the rest of the file: its
   comments, and the order a person gave its entries.</li>
-<li><strong>Read-write symmetry.</strong> A file that is read and written back without changes keeps its meaning and its
+<li><strong>Read-write symmetry.</strong> A file that is read and written back without disfiguring changes keeps its meaning and its
   documentation.</li>
 </ul>
 <h2 id="which-formats-keep-comments">Which formats keep comments<a class="headerlink" href="#which-formats-keep-comments" title="Permanent link">&para;</a></h2>
@@ -303,7 +305,7 @@ way:</p>
 <h3 id="if-comments-matter-choosing-modules">If comments matter: choosing modules<a class="headerlink" href="#if-comments-matter-choosing-modules" title="Permanent link">&para;</a></h3>
 <ul>
 <li><strong><code>mconfigbasic</code></strong> writes <code>.properties</code> files only, and keeps their comments.</li>
-<li><strong><code>mconfigstandard</code></strong> contains the Jackson modules for YAML and TOML, so as it stands, <strong>YAML and TOML files lose
+<li><strong><code>mconfigstandard</code></strong> contains the Jackson modules for YAML and TOML, so as it stands using Jackson, <strong>YAML and TOML files lose
   their comments when mConfig writes to them</strong> (<code>.properties</code> and INI files keep them). To keep them, add the
   SnakeYAML and native TOML modules and switch the Jackson ones off, so that only one module handles each format:</li>
 </ul>

@@ -564,6 +564,11 @@ applications that legitimately ship their own policy location (e.g. administrati
   (see <a href="#which-way-a-value-may-move-since-090">Which way a value may move</a>). JAR resources are not limited.
   Only regular files are read: FIFOs, sockets and device files, also behind a link, are skipped the same way
   (<code>FS_DISCOVERY_NOT_REGULAR_FILE</code>).</li>
+<li><code>FILE_HOST_CREATE_LOCATION</code> (String, <code>OPT</code> or <code>ETC</code>, default <code>OPT</code>; since 0.9.1): Linux, where a new HOST-scope file
+  is created when a write needs one: <code>OPT</code> = <code>/etc/opt/&lt;company&gt;/&lt;app&gt;/</code>, <code>ETC</code> = <code>/etc/&lt;app&gt;/</code>. Only where new files
+  go; the read order is unchanged, so <code>/etc/&lt;app&gt;/</code> stays the lowest HOST location and a value there is overridden by
+  the same key in any other HOST location (a write then reports <code>SHADOWED</code>). See
+  <a href="21_how_it_works.html#where-new-files-are-created">Where new files are created</a>.</li>
 <li><code>DEFAULT_TEXTFILE_CHARSET</code> (<code>String</code>, default: <code>UTF-8</code>): Charset for text formats.</li>
 <li><code>TRIM_TEXTVALUE_SPACES</code> (Boolean, default: true): Trim leading/trailing spaces in text values.</li>
 <li><code>LENIENT_BOOLEAN_CONVERSION</code> (Boolean, default: false; component; since 0.8.17): Read Boolean values as
@@ -599,8 +604,12 @@ applications that legitimately ship their own policy location (e.g. administrati
 <h3 id="schemas-and-defaults">Schemas and defaults<a class="headerlink" href="#schemas-and-defaults" title="Permanent link">&para;</a></h3>
 <ul>
 <li><code>CONFIG_SCHEMA_LIST</code> (<code>Map&lt;String,ConfigSchema&gt;</code>): Provide schemas programmatically.</li>
-<li><code>SCHEMA_STRICT_MODE</code> (Boolean, default: false): Reject keys not in the schema.</li>
-<li><code>SCHEMA_RESETS_DEFAULTS</code> (Boolean, default: false): Replace existing defaults instead of merging.</li>
+<li><code>SCHEMA_STRICT_MODE</code> (Boolean, default: false): in a configuration that has a schema, reject keys the schema does
+  not declare. Reading one finds no value (a <code>VALUE_REJECTED</code> event with reason <code>UNDEFINED_KEY</code>, like any rejected
+  value); writing one fails with <code>INPUT_INVALID</code>. Configurations without a schema are not affected. Works since 0.9.1;
+  before, it had no effect.</li>
+<li><code>SCHEMA_RESETS_DEFAULTS</code>: deprecated, without effect, removed in 0.9.10. Giving a configuration another schema always
+  replaces the previous schema's defaults (since 0.9.1).</li>
 </ul>
 <p>Configurations without a schema are allowed by default; there is no feature flag to switch
 that on. Set <code>SCHEMA_STRICT_MODE</code> to true if you want unschemad keys rejected instead.</p>
@@ -712,7 +721,7 @@ name is reported as an unknown feature (WARNING) and ignored; use the new name.<
 <ul>
 <li>Missing values: give the entry a <code>DEFAULT</code> in the schema; it applies automatically. Set <code>EXCEPTION_ON_MISSING_ENTRY=false</code> only if a key without value and default should return <code>null</code> instead of throwing; avoid manual <code>try/catch</code> or <code>null</code> wrapping.</li>
 <li>Strict config contracts: set <code>SCHEMA_STRICT_MODE=true</code> instead of filtering keys by hand.</li>
-<li>Default overrides: use <code>SCHEMA_RESETS_DEFAULTS</code> or <code>STORAGE_TYPE_PRIORITIES</code> rather than manual "merge" code.</li>
+<li>Default overrides: use <code>STORAGE_TYPE_PRIORITIES</code> rather than manual "merge" code.</li>
 <li>Scope behavior: use <code>FALLBACKS_ACROSS_SCOPES</code> and <code>WRITE_FALLBACK_ACROSS_SCOPES</code> instead of explicit scope iteration.</li>
 </ul>
               

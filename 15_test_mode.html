@@ -407,8 +407,14 @@ for production.</p>
 <p>You can provide a list of directories for <code>TESTMODE_DIRECTORIES</code> with their respective scope.</p>
 <p>Format: <code>SCOPENAME ":" PATH</code>
 e.g. <code>USER:/~developer/mylocaltest</code> or <code>APPLICATION:/tmp/generatedautomatedtestingdir</code>.</p>
-<p>Multiple entries per scope are possible, and used in order.
+<p>Multiple entries per scope are possible; the first one listed ranks highest.
 If the scope name is omitted or invalid, it defaults to <code>RUNTIME</code> scope.</p>
+<p>These directories are deliberate overrides: within their scope they rank above the default test resources
+(<code>src/test/resources/config/&lt;SCOPE&gt;</code> and the others in the table above), so a value in your test directory wins
+over the same key in a bundled test file, and a <code>put()</code> at that scope writes into your test directory, never into a
+bundled file of your source tree, also when that file holds the key (since 0.9.1; before, the bundled test resources
+ranked higher and could be written to). In scopes without a test directory of yours, the usual write rules apply;
+a directory your test added as a source, for example, is written to.</p>
 <p><strong>Note</strong>:
 In <code>TEST_MODE</code>, <code>ADDITIONAL_RUNTIME_DIRECTORIES</code> and <code>ADDITIONAL_USER_DIRECTORIES</code> 
 are intentionally ignored to prevent tests from accidentally interacting with real production data.
@@ -443,8 +449,7 @@ combined with the <code>CREATE_MISSING_PATHS</code> feature. This ensures that:
 
     @Test
     void testWithAutoCreatedPaths() throws ConfigCheckedException {
-        // NB: setTestMode() and setTestConfigPaths() return void and cannot be chained;
-        // only setFeature() returns the builder.
+        // the builder methods chain (since 0.9.0); written one per line here for the comments
         ConfigFactoryBuilder builder = ConfigFactoryBuilder.create("myCompany", "myApp");
         builder.setTestMode(true);
         builder.setFeature(ConfigFeature.CREATE_MISSING_PATHS, true);

@@ -191,9 +191,14 @@
 <h2 id="release-plan-as-of-2026-12-06">Release plan (as of 2026-12-06)<a class="headerlink" href="#release-plan-as-of-2026-12-06" title="Permanent link">&para;</a></h2>
 <p>This is a plan, not a promise; the CHANGELOG lists what each release actually contains.</p>
 <p><strong>Compatibility.</strong> Before 1.0, incompatible changes come with a new minor version. The incompatible changes of the
-0.9 line are collected in <strong>0.9.0</strong>. Releases 0.9.1 to 0.9.9 add features and fix bugs; code that works with 0.9.0
-keeps working. One exception is announced here in advance: <strong>0.9.10</strong> turns the stricter behaviour that 0.9.x
-introduces as an option into the default, and removes what 0.9.x deprecated.</p>
+0.9 line are collected in <strong>0.9.0</strong>. Releases 0.9.1 to 0.9.9 add features and fix bugs, and aim to keep code that
+works with 0.9.0 working. That is the goal, not an absolute rule: where an API change makes clearly more sense now
+than at 1.0, it comes early, rather than a stop-gap now and a second change later. Such changes are listed in the
+CHANGELOG and in <a href="48_migrating_to_0_9.html#changes-in-091">Migrating to 0.9</a>. <strong>0.9.1</strong> has two: <code>put()</code> returns a
+<code>ConfigWriteResult</code> (your source compiles unchanged, but code built against 0.9.0 must be recompiled), and the
+interface for single secrets on request is renamed (evolving SPI). One more exception is announced here in advance:
+<strong>0.9.10</strong> turns the stricter behaviour that 0.9.x introduces as an option into the default, and removes what 0.9.x
+deprecated.</p>
 <p><strong>API stability</strong> (since 0.9.0). The Javadoc of each package says how far you can rely on it not to change; a type or method that
 differs says so itself:</p>
 <table>

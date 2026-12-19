@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8" />
     <meta http-equiv="X-UA-Compatible" content="IE=edge" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="description" content="Explore mConfig features: XDG base directories, dynamic config reloading, type-safe getters, test mode, and hierarchical scope overrides." /><link rel="canonical" href="https://meta-bit.github.io/mconfig/12_features_and_use_cases.html" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="description" content="Discover mConfig&#39;s core features—10-tier scope hierarchy, schema validation, secret handling, comment preservation—and real-world use cases." /><link rel="canonical" href="https://meta-bit.github.io/mconfig/12_features_and_use_cases.html" />
       <link rel="shortcut icon" href="img/favicon.ico" />
     <title>1.2 Features and Use Cases - mConfig Documentation</title>
     <link rel="stylesheet" href="css/theme.css" />
@@ -49,6 +49,30 @@
                   </li>
                   <li class="toctree-l1 current"><a class="reference internal current" href="#">1.2 Features and Use Cases</a>
     <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#key-features">Key Features</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#1-10-tier-scope-hierarchy">1. 10-Tier Scope Hierarchy</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#2-complete-storage-format-decoupling">2. Complete Storage &amp; Format Decoupling</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#3-comment-structure-preservation">3. Comment &amp; Structure Preservation</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#4-contract-driven-validation-schemas">4. Contract-Driven Validation (Schemas)</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#5-confidentiality-secret-protection">5. Confidentiality &amp; Secret Protection</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#6-live-updates-hot-reloading">6. Live Updates &amp; Hot Reloading</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#7-hermetic-test-mode">7. Hermetic Test Mode</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#8-cli-diagnostic-tools">8. CLI &amp; Diagnostic Tools</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#common-use-cases">Common Use Cases</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#next-steps">Next Steps</a>
+    </li>
     </ul>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="13_getting_started.html">1.3 Getting Started</a>
@@ -184,30 +208,103 @@
             <div class="section" itemprop="articleBody">
               
                 <h1 id="12-features-and-use-cases">1.2 Features and Use Cases<a class="headerlink" href="#12-features-and-use-cases" title="Permanent link">&para;</a></h1>
-<p>mConfig abstracts configuration access.</p>
-<p>mConfig:</p>
+<p>mConfig decouples your application code from configuration storage backends and file formats. It provides a structured, predictable way to resolve, validate, and manage configuration across platforms and deployment environments.</p>
+<hr />
+<h2 id="key-features">Key Features<a class="headerlink" href="#key-features" title="Permanent link">&para;</a></h2>
+<h3 id="1-10-tier-scope-hierarchy">1. 10-Tier Scope Hierarchy<a class="headerlink" href="#1-10-tier-scope-hierarchy" title="Permanent link">&para;</a></h3>
+<p>Configuration is resolved through a strict 10-tier precedence stack, ensuring predictable overrides from top-level enterprise policy down to bundled JAR defaults:
+1. <code>POLICY</code> (Enforced enterprise/GPO settings)
+2. <code>RUNTIME</code> (In-memory volatile overrides)
+3. <code>SESSION</code> (Environment variables &amp; CLI flags)
+4. <code>USER</code> (Per-user configs: <code>~/.config/</code>, <code>%AppData%</code>)
+5. <code>APPLICATION</code> (App-specific portable root)
+6. <code>HOST</code> (System-wide configs: <code>/etc/opt/</code>, <code>%ProgramData%</code>, HKLM)
+7. <code>CLUSTER</code> (Distributed systems: ZooKeeper)
+8. <code>CLOUD</code> (Cloud providers &amp; shared clusters)
+9. <code>ORGANIZATION</code> (Organization-wide shared configs)
+10. <code>PRODUCT</code> (Hardcoded defaults bundled in JAR)</p>
+<p><em>See <a href="20_scopes.html">2.0 Scopes</a> and <a href="22_priorities_and_hierarchies.html">2.2 Priorities and Hierarchies</a>.</em></p>
+<h3 id="2-complete-storage-format-decoupling">2. Complete Storage &amp; Format Decoupling<a class="headerlink" href="#2-complete-storage-format-decoupling" title="Permanent link">&para;</a></h3>
 <ul>
-<li>abstracts OS platform differences in configuration locations</li>
-<li>makes cross-platform configuration access easier</li>
-<li>abstracts config file formats</li>
-<li>keeps the comments and the order of entries in configuration files when it writes to them, where
-  <code>java.util.Properties</code> and data-binding libraries lose both (<a href="24_comment_handling.html">2.4 Comment Handling</a>)</li>
-<li>automatically detects changes to configuration sources</li>
-<li>provides a fallback hierarchy for defaults</li>
-<li>supports hierarchical scopes, e.g. user settings override local installation settings</li>
-<li>provides a TEST mode for automated tests</li>
-<li>supports development vs. production separation</li>
-<li>supports optional parameter type checking and parsing</li>
-<li>supports runtime documentation</li>
-<li>supports build-time documentation generation</li>
+<li><strong>Storage Agnostic</strong>: Read from local filesystems, JAR resources, environment variables, Windows Registry, HashiCorp Vault, AWS Secrets Manager, Kubernetes ConfigMaps &amp; Secrets, mounted Secret volumes, and Apache ZooKeeper.</li>
+<li><strong>Format Agnostic</strong>: Seamlessly parse Java Properties, JSON, JSON5, YAML, TOML, INI, and raw text/binary data without changing application code.</li>
+<li><strong>OS-Compliant Path Discovery</strong>: Automatically discovers standard configuration directories across Linux (XDG), macOS (<code>~/Library/Preferences</code>), and Windows (<code>%AppData%</code>, <code>%ProgramData%</code>).</li>
 </ul>
-<p>You set things up, then your code can just getInteger(), getString(),
-getBoolean(), getBigDecimal() and so on
-from the Configuration object, whenever it needs a config value.</p>
+<h3 id="3-comment-structure-preservation">3. Comment &amp; Structure Preservation<a class="headerlink" href="#3-comment-structure-preservation" title="Permanent link">&para;</a></h3>
+<p>Unlike standard <code>java.util.Properties</code> or data-binding serializers that strip formatting on write, mConfig preserves comments, whitespace, and entry ordering when writing back <code>.properties</code>, INI, YAML, and TOML files.</p>
+<p><em>See <a href="24_comment_handling.html">2.4 Comment Handling</a> and <a href="31_writing_configurations.html">3.1 Writing Configurations</a>.</em></p>
+<h3 id="4-contract-driven-validation-schemas">4. Contract-Driven Validation (Schemas)<a class="headerlink" href="#4-contract-driven-validation-schemas" title="Permanent link">&para;</a></h3>
+<p>Define expected keys, data types, default values, arity, regex patterns, and mandatory constraints centrally in <code>&lt;config&gt;.mconfig-schema.json</code>.
+* Eliminates boilerplate manual parsing and fallback checks (<code>if (val == null) ...</code>) at call sites.
+* Fails fast at startup (<code>validateAll()</code>) or on access (<code>ON_INVALID: FAIL</code>) when configuration values violate constraints.</p>
+<p><em>See <a href="23_configuration_schemas.html">2.3 Configuration Schemas</a>.</em></p>
+<h3 id="5-confidentiality-secret-protection">5. Confidentiality &amp; Secret Protection<a class="headerlink" href="#5-confidentiality-secret-protection" title="Permanent link">&para;</a></h3>
 <ul>
-<li>handles XDG Desktop standards overrides</li>
-<li>supports late-bound configurations (useful e.g. in cloud-native environments)</li>
-<li>supports multiple configuration sources</li>
+<li>Native <code>getSecret()</code> returns memory-safe <code>SecretValue</code> handles with explicit wiping (<code>erase()</code>).</li>
+<li>Automatic redaction (<code>[REDACTED]</code>) in logs, diagnostic dumps, and CLI output prevents accidental credential leaks.</li>
+<li>Direct integration with HashiCorp Vault, AWS Secrets Manager, and Kubernetes Secrets.</li>
+</ul>
+<p><em>See <a href="26_secrets_concept.html">2.6 Secrets Concept</a> and <a href="35_handling_secrets.html">3.6 Handling Secrets</a>.</em></p>
+<h3 id="6-live-updates-hot-reloading">6. Live Updates &amp; Hot Reloading<a class="headerlink" href="#6-live-updates-hot-reloading" title="Permanent link">&para;</a></h3>
+<ul>
+<li>Storage backends notify running configurations of changes on the fly.</li>
+<li>Applications can read fresh values on demand or listen to update events with <code>subscribeToUpdates()</code>.</li>
+</ul>
+<p><em>See <a href="32_updates.html">3.2 Updates</a> and <a href="45_events.html">3.5 Config Events</a>.</em></p>
+<h3 id="7-hermetic-test-mode">7. Hermetic Test Mode<a class="headerlink" href="#7-hermetic-test-mode" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>setTestMode(true)</code> isolates test runs completely from host-level and user-level configuration files (<code>/etc</code>, <code>~/.config/</code>, Windows Registry).</li>
+<li>Supply mock environment variables with <code>setTestEnvironment(Map)</code> for reproducible CI/CD testing.</li>
+</ul>
+<p><em>See <a href="15_test_mode.html">1.5 Test Mode</a>.</em></p>
+<h3 id="8-cli-diagnostic-tools">8. CLI &amp; Diagnostic Tools<a class="headerlink" href="#8-cli-diagnostic-tools" title="Permanent link">&para;</a></h3>
+<ul>
+<li>Inspect value provenance with <code>mconfig &lt;company&gt;:&lt;app&gt;:&lt;config&gt; get &lt;key&gt; -v</code>.</li>
+<li>Live-tail active configuration changes and audit loaded layers.</li>
+</ul>
+<p><em>See <a href="41_mconfig_tool.html">4.1 mConfig Tool</a>.</em></p>
+<hr />
+<h2 id="common-use-cases">Common Use Cases<a class="headerlink" href="#common-use-cases" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Use Case</th>
+<th style="text-align: left;">How mConfig Solves It</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Cross-Platform Desktop Apps</strong></td>
+<td style="text-align: left;">Resolves user preferences in <code>~/.config/</code> (Linux), <code>~/Library/Preferences</code> (macOS), or <code>%AppData%</code> (Windows), falling back to host-wide defaults in <code>/etc/opt/</code> or <code>%ProgramData%</code>.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Container &amp; Cloud Deployments</strong></td>
+<td style="text-align: left;">Ships bundled defaults in JAR resources (<code>PRODUCT</code> scope) while allowing per-deployment overrides via environment variables (<code>&lt;APP&gt;_&lt;CONFIG&gt;_&lt;KEY&gt;</code>) or mounted Kubernetes ConfigMaps/Secrets without code changes.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Enterprise Policy Enforcement</strong></td>
+<td style="text-align: left;">Administrators enforce mandatory security settings (e.g., TLS endpoints, proxy rules, audit flags) via Windows GPO or <code>/etc/mconfig/policy</code> (<code>POLICY</code> scope) that cannot be overridden by user or application configs.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Microservices &amp; Dynamic Secrets</strong></td>
+<td style="text-align: left;">Ingests database credentials and API tokens dynamically from HashiCorp Vault or AWS Secrets Manager with automatic log redaction and hot reload upon secret rotation.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Reliable CI/CD &amp; Unit Tests</strong></td>
+<td style="text-align: left;">Runs unit tests safely with <code>setTestMode(true)</code> so tests never read developer machines' local settings or contaminate host files.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Interactive CLI &amp; Admin Tools</strong></td>
+<td style="text-align: left;">Programmatically updates local configuration files while keeping comments, layout, and structure intact for human editors.</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="next-steps">Next Steps<a class="headerlink" href="#next-steps" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Getting Started</strong>: Follow <a href="13_getting_started.html">1.3 Getting Started</a> to add mConfig to your project.</li>
+<li><strong>Code Examples</strong>: Explore copy-paste templates in <a href="https://github.com/meta-bit/mconfig/blob/master/examples/snippets.md">examples/snippets.md</a>.</li>
+<li><strong>Migration &amp; Best Practices</strong>: Learn how to replace ad-hoc config loading in <a href="38_code_improvements.html">3.10 Better Practice: Replace This With That</a>.</li>
 </ul>
               
             </div>
