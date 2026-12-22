@@ -207,7 +207,7 @@
     "TYPE": "STRING",
     "PATTERN": "\\d+\\.\\d+\\.\\d+",
     "DESCRIPTION": "Application version (SemVer).",
-    "MANDATORY": true
+    "FLAGS": ["MANDATORY"]
   },
   {
     "KEY": "app/debug",
@@ -216,38 +216,36 @@
   }
 ]</code></pre>
 <h2 id="2-network-and-server-settings">2. Network and Server Settings<a class="headerlink" href="#2-network-and-server-settings" title="Permanent link">&para;</a></h2>
-<p>Using numeric ranges, enums, and list types.</p>
+<p>Using numeric ranges, enums, and list types, in the named form: <code>NAME</code> is the configuration the schema applies to.</p>
 <pre class="highlight"><code class="language-json">{
-  "network-settings": {
-    "NAME": "network-settings",
-    "ENTRIES": [
-      {
-        "KEY": "server/host",
-        "TYPE": "STRING",
-        "DEFAULT": "localhost",
-        "DESCRIPTION": "Hostname or IP address."
-      },
-      {
-        "KEY": "server/port",
-        "TYPE": "NUMBER",
-        "PATTERN": "uint16",
-        "DEFAULT": 8080,
-        "DESCRIPTION": "Port number (0-65535)."
-      },
-      {
-        "KEY": "server/logLevel",
-        "TYPE": "ENUM",
-        "PATTERN": "DEBUG|INFO|WARN|ERROR",
-        "DEFAULT": "INFO"
-      },
-      {
-        "KEY": "server/allowedIps",
-        "TYPE": "MULTIPLE_STRINGS",
-        "ARITY": "1..*",
-        "DESCRIPTION": "A list of IP addresses that are allowed to connect."
-      }
-    ]
-  }
+  "NAME": "network-settings",
+  "ENTRIES": [
+    {
+      "KEY": "server/host",
+      "TYPE": "STRING",
+      "DEFAULT": "localhost",
+      "DESCRIPTION": "Hostname or IP address."
+    },
+    {
+      "KEY": "server/port",
+      "TYPE": "NUMBER",
+      "PATTERN": "uint16",
+      "DEFAULT": 8080,
+      "DESCRIPTION": "Port number (0-65535)."
+    },
+    {
+      "KEY": "server/logLevel",
+      "TYPE": "ENUM",
+      "PATTERN": "DEBUG|INFO|WARN|ERROR",
+      "DEFAULT": "INFO"
+    },
+    {
+      "KEY": "server/allowedIps",
+      "TYPE": "MULTIPLE_STRINGS",
+      "ARITY": "1..*",
+      "DESCRIPTION": "A list of IP addresses that are allowed to connect."
+    }
+  ]
 }</code></pre>
 <h2 id="3-database-configuration-with-secrets">3. Database Configuration with Secrets<a class="headerlink" href="#3-database-configuration-with-secrets" title="Permanent link">&para;</a></h2>
 <p>Handling sensitive data and mandatory fields.</p>
@@ -255,7 +253,7 @@
   {
     "KEY": "db/url",
     "TYPE": "STRING",
-    "MANDATORY": true,
+    "FLAGS": ["MANDATORY"],
     "DESCRIPTION": "JDBC connection URL."
   },
   {
@@ -279,18 +277,17 @@
 <h2 id="4-complex-validation-with-arity">4. Complex Validation with Arity<a class="headerlink" href="#4-complex-validation-with-arity" title="Permanent link">&para;</a></h2>
 <p>Using <code>ENUM_SET</code> and arity constraints.</p>
 <pre class="highlight"><code class="language-json">{
-  "advanced-features": {
-    "ENTRIES": [
-      {
-        "KEY": "features/enabled",
-        "TYPE": "ENUM_SET",
-        "PATTERN": "LOGGING|METRICS|TRACING|AUTH",
-        "ARITY": "1..3",
-        "DEFAULT": ["LOGGING", "METRICS"],
-        "DESCRIPTION": "Select up to 3 features to enable."
-      }
-    ]
-  }
+  "NAME": "advanced-features",
+  "ENTRIES": [
+    {
+      "KEY": "features/enabled",
+      "TYPE": "ENUM_SET",
+      "PATTERN": "LOGGING|METRICS|TRACING|AUTH",
+      "ARITY": "1..3",
+      "DEFAULT": ["LOGGING", "METRICS"],
+      "DESCRIPTION": "Select up to 3 features to enable."
+    }
+  ]
 }</code></pre>
               
             </div>

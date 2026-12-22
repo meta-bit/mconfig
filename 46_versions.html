@@ -237,7 +237,9 @@ differs says so itself:</p>
 that can't be enforced; there the Javadoc marker is the warning. A <code>@Stability</code> annotation is planned for a later 0.9.x.</p>
 <p>0.9.1
 change detection fixed where several <code>Configuration</code> instances watch one source (known issue since 0.8.17);
-module settings handled the same way in every module; internal consolidation.</p>
+module settings handled the same way in every module; internal consolidation.
+the CLI checks schema files (<code>mconfig schema check</code>) and reads directories outside the normal search; a published
+JSON Schema for mConfig schema files, so editors can check and complete them.</p>
 <p>0.9.2
 context facts: what mConfig finds out about its environment (host, zone, role).
 diagnostics: all entries for a key in priority order, where a write would go, fragments in location URIs; a
@@ -252,11 +254,12 @@ unavailable sources.</p>
 secrets, entry flags and POLICY: <code>READ_ONLY</code> / <code>WRITE_ONLY</code> enforced, secret sources failing closed, checks on POLICY
 locations, as options (default in 0.9.10). Secret values wiped on close in all layers.</p>
 <p>0.9.6
-schema format: specified, with an <code>EDITION</code> marker, aligned with JSON Schema; allowlist for schema sources;
-the CLI commands <code>validate</code> and <code>propose-schema</code> complete.</p>
+schema format: specified, with an <code>EDITION</code> marker, aligned with JSON Schema, and its published JSON Schema updated
+to match; <code>SCOPES</code> (the scopes an entry may be set in) enforced; allowlist for schema sources; the CLI commands
+<code>validate</code> and <code>propose-schema</code> complete.</p>
 <p>0.9.7
 new sources: command-line arguments (picocli), <code>.env</code> files; framework bridges; PKCS#11;
-Kubernetes RBAC role generator.</p>
+Kubernetes RBAC role generator; a schema's <code>VERSION</code> checked as a semantic version.</p>
 <p>0.9.8, 0.9.9
 reserved for additions as they become ready, such as connectors to the OS credential stores, direct access to Java
 KeyStore / PKCS#12 files, and encrypted values.</p>

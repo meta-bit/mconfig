@@ -246,7 +246,26 @@ Storage instances (in start order):
   + files files default: used
   …</code></pre>
 <p>From code, the same report comes from <code>ConfigFactoryDiagnostics.of(factory)</code> (a <code>ModuleReport</code>), e.g. for a test
-  that checks a module was really used.</p>
+  that checks a module was really used.
+- <code>schema check &lt;file|dir&gt;…</code> (since 0.9.1): Check schema files the way mConfig reads them at run time: the same
+  file rules (regular file, <code>FILE_MAX_SIZE</code>, UTF-8) and the same parser, without company, application or a
+  factory. Directories are searched recursively for <code>*.mconfig-schema.json</code>; a file given by name is checked
+  whatever its name, with a warning if mConfig would not look for it. Every problem of a file is listed on its own
+  line, with line and column for JSON syntax errors, followed by the warnings (unknown keys, a <code>DEFAULT</code> that does
+  not fit its <code>TYPE</code>). Exit code 0 if mConfig would load every file, 1 if it would refuse one, 2 if a file or
+  directory does not exist. <code>--strict</code> makes warnings count as failures (exit code 1), e.g. in CI. <code>-f JSON</code>, <code>YAML</code>
+  and <code>TOML</code> for scripts.</p>
+<p>No file content is shown where a secret could be affected: for a file that mentions <code>SECRET</code> anywhere, a syntax
+  error is given with line and column only, without the parser's text, which may quote a value. The problems
+  mConfig itself names (missing <code>KEY</code>, mistyped or unenforced properties) name keys and properties, never values.</p>
+<pre class="highlight"><code class="language-text">$ mconfig schema check src/main/resources/.config
+WARNINGS   src/main/resources/.config/acme/shop/cache.mconfig-schema.json  (cache)
+    warning: a schema: the DEFAULT of key "ttl" does not match its TYPE or PATTERN; it is not used, the key needs a configured value.
+REFUSED    src/main/resources/.config/acme/shop/db.mconfig-schema.json
+    error: 'password': FLAGS not enforced yet: SECRET (use "SECRET": true)
+OK         src/main/resources/.config/acme/shop/network.mconfig-schema.json  (network)
+3 file(s) checked: 1 refused, 1 with warnings.</code></pre>
+<p><code>schema check</code> checks the schema file itself; <code>validate</code> (experimental) checks configuration values against it.</p>
 <h3 id="experimental-commands">Experimental commands<a class="headerlink" href="#experimental-commands" title="Permanent link">&para;</a></h3>
 <p>These commands are not complete yet. They are hidden from <code>mconfig --help</code> and refused unless
 <code>-X</code> / <code>--experimental</code> is given, before or after the command name (<code>mconfig -X validate …</code>).
@@ -297,6 +316,13 @@ details and current limits.</p>
 <li><code>-v, --verbose</code>: Enable verbose output (shows source URIs and scopes)</li>
 <li><code>--debug</code>: Enable debug logging for the CLI and underlying library</li>
 <li><code>-l, --lang=&lt;lang&gt;</code>: Preferred language for descriptions (default: <code>en</code>)</li>
+<li><code>-P, --path=[SCOPE:]DIR</code> (since 0.9.1, repeatable): Also search this directory, e.g. a temporary one or a copy
+  of a production configuration. Its files are read as they are, <code>DIR/&lt;config&gt;.&lt;ext&gt;</code>, without company or
+  application directories below it. Scope RUNTIME unless one is given (<code>-P USER:/tmp/conf</code>); a single letter
+  before the colon is a Windows drive. The given directories rank first within their scope.</li>
+<li><code>--exclusive</code> (since 0.9.1): Search only the directories given with <code>-P</code>: no standard directories, no
+  environment variables, no bundled files, no registry. Schema defaults still apply. Use it to see what a directory
+  holds on its own.</li>
 </ul>
 <p>Do not underestimate the power of "-v" verbose mode! Try it and see which
 extra information you can get out of it.</p>
@@ -320,6 +346,20 @@ mconfig mailer show
 mconfig mailer@smtp/port get</code></pre>
 <p>Without both of them, a single word is the application, as before. For <code>list</code> and <code>search-paths</code>, which
 take no configuration name, a single word is always the application.</p>
+<p><strong>Scope suffix <code>%</code></strong> (since 0.9.1): <code>...@KEY%SCOPE</code> is short for <code>-S SCOPE</code>. For <code>get</code>, it restricts the scopes read
+(<code>%USER,HOST</code> for several); for <code>set</code>, it names the scope written to (one only; <code>-S</code> wins over the suffix). Other
+commands refuse it. Text after the last <code>%</code> that is not a scope name stays part of the key (<code>@load%max</code>). In the
+<code>@KEY=VALUE</code> form of <code>set</code>, everything after <code>=</code> is the value, <code>%</code> included; put the suffix on the vector and the
+pair in its own argument instead.</p>
+<pre class="highlight"><code class="language-bash">mconfig mycompany:myapp:database@port%HOST get
+mconfig set mycompany:myapp:database%USER port=5432</code></pre>
+<p><strong>A file in place of the vector</strong> (since 0.9.1): <code>FILE[@KEY]</code> names a configuration file directly. Its name without
+extension is the configuration name, and only its directory is searched, as with <code>-P DIR --exclusive</code>. Other
+formats of the same name in that directory (<code>network.properties</code> next to <code>network.yaml</code>) are read too. A schema
+file next to it is not applied. This form is recognised only if the file exists; otherwise the text is read as
+the vector above.</p>
+<pre class="highlight"><code class="language-bash">mconfig show /tmp/support-case/network.yaml
+mconfig get ./network.properties@port -v</code></pre>
 <h2 id="415-environment-variables">4.1.5 Environment Variables<a class="headerlink" href="#415-environment-variables" title="Permanent link">&para;</a></h2>
 <p>The tool automatically picks up the following environment variables if the corresponding options are not provided:
 - <code>MCONFIG_COMPANY</code>

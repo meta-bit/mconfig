@@ -260,13 +260,11 @@ When a configuration is loaded (e.g., via <code>getConfig(name)</code>), mConfig
 ]</code></pre></p>
 <p>Named schema example (multiple entries):
 <pre class="highlight"><code class="language-json">{
-  "my-app-config": {
-    "NAME": "my-app-config",
-    "ENTRIES": [
-      { "KEY": "server/host", "TYPE": "STRING", "DEFAULT": "127.0.0.1" },
-      { "KEY": "server/port", "TYPE": "NUMBER", "DEFAULT": 8080 }
-    ]
-  }
+  "NAME": "my-app-config",
+  "ENTRIES": [
+    { "KEY": "server/host", "TYPE": "STRING", "DEFAULT": "127.0.0.1" },
+    { "KEY": "server/port", "TYPE": "NUMBER", "DEFAULT": 8080 }
+  ]
 }</code></pre></p>
 <h2 id="233-schema-structure">2.3.3 Schema Structure<a class="headerlink" href="#233-schema-structure" title="Permanent link">&para;</a></h2>
 <p>Schemas are typically defined in JSON format. A schema file can contain a single schema or multiple named schemas.</p>
@@ -297,7 +295,7 @@ When a configuration is loaded (e.g., via <code>getConfig(name)</code>), mConfig
 <tr>
 <td style="text-align: left;"><code>TYPE</code></td>
 <td style="text-align: left;">String</td>
-<td style="text-align: left;">The data type: <code>STRING</code>, <code>NUMBER</code>, <code>BOOLEAN</code>, <code>BYTES</code>, <code>MULTIPLE_STRINGS</code>, <code>ENUM</code>, <code>ENUM_SET</code>, <code>URI</code>, <code>FILEPATH</code>, <code>DATE</code>, <code>TIME</code>, <code>DATETIME</code>.</td>
+<td style="text-align: left;">The data type: <code>STRING</code>, <code>NUMBER</code>, <code>BOOLEAN</code>, <code>BYTES</code>, <code>MULTIPLE_STRINGS</code>, <code>ENUM</code>, <code>ENUM_SET</code>, <code>URI</code>, <code>FILEPATH</code>, <code>DATE</code>, <code>TIME</code>, <code>DATETIME</code>, <code>DURATION</code>. (Optional, defaults to <code>STRING</code>)</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>DESCRIPTION</code></td>
@@ -337,22 +335,7 @@ When a configuration is loaded (e.g., via <code>getConfig(name)</code>), mConfig
 <tr>
 <td style="text-align: left;"><code>MANDATORY</code></td>
 <td style="text-align: left;">Object</td>
-<td style="text-align: left;">(Optional) Block for future-proofing and strict requirements. Note this is the <em>block</em>, distinct from the <code>MANDATORY</code> entry in <code>FLAGS</code>. See below.</td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>AFTER</code></td>
-<td style="text-align: left;">String</td>
-<td style="text-align: left;">(Optional) For temporal types, value must be after this (ISO format or <code>now</code>).</td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>BEFORE</code></td>
-<td style="text-align: left;">String</td>
-<td style="text-align: left;">(Optional) For temporal types, value must be before this (ISO format or <code>now</code>).</td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>REQUIRE_OFFSET</code></td>
-<td style="text-align: left;">Boolean</td>
-<td style="text-align: left;">(Optional) For <code>DATETIME</code>, requires an offset (e.g., <code>+02:00</code> or <code>Z</code>).</td>
+<td style="text-align: left;">(Optional) Block for future-proofing and strict requirements; holds the path checks and the temporal checks <code>AFTER</code>, <code>BEFORE</code>, <code>REQUIRE_OFFSET</code>. Note this is the <em>block</em>, distinct from the <code>MANDATORY</code> entry in <code>FLAGS</code>. See below.</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>ON_INVALID</code></td>
@@ -361,7 +344,18 @@ When a configuration is loaded (e.g., via <code>getConfig(name)</code>), mConfig
 </tr>
 </tbody>
 </table>
-<p>Property names are matched case-insensitively, so <code>"KEY"</code> and <code>"key"</code> are equivalent.</p>
+<p>Property names are matched case-insensitively, so <code>"KEY"</code> and <code>"key"</code> are equivalent. Upper case is the canonical
+form, used throughout this documentation and in the files mConfig writes.</p>
+<p>A property with a value of the wrong kind refuses the schema, naming the entry and the property (since 0.9.1):
+<code>SECRET</code> and <code>HIDDEN</code> take a JSON boolean only, so <code>"SECRET": "yes"</code> is refused instead of meaning <code>false</code> and leaving
+the value unprotected; <code>TYPE</code>, <code>FLAGS</code>, <code>WRITE_SCOPE</code> and <code>ON_INVALID</code> take one of their listed values; <code>ARITY</code> takes
+one of the forms below; <code>DEFAULT</code> takes a single value or a list of single values, not an object; <code>PATTERN</code> must
+compile where it is a regular expression (see <a href="#2333-validation-patterns-pattern">Validation Patterns</a>); <code>NAME</code> is
+a string. Where a whole number is expected (<code>ARITY</code>, <code>MINARITY</code>, <code>MAXARITY</code>, <code>EDITION</code>), <code>2.0</code> counts as <code>2</code>, as
+in JSON itself; <code>2.5</code> is refused.</p>
+<p><code>SCOPES</code>, a list of the scopes an entry may be set in, is not enforced yet: a value would be read from any scope. A
+schema using it is refused (since 0.9.1; before, it was accepted and had no effect), so it does not promise a
+restriction mConfig does not apply. Enforcing it is planned.</p>
 <h4 id="the-type-of-a-value">The type of a value<a class="headerlink" href="#the-type-of-a-value" title="Permanent link">&para;</a></h4>
 <p>The <code>TYPE</code> an entry declares is the type of its value, wherever the value comes from (since 0.9.1). A <code>.properties</code>
 file or an environment variable stores every value as text; a value <code>true</code> of a key declared <code>BOOLEAN</code> is still a
@@ -483,7 +477,8 @@ at load, with all such entries named in one message, so a test run finds them al
 </ul>
 </li>
 <li><strong><code>DATE</code> / <code>TIME</code> / <code>DATETIME</code></strong>: Temporal types in ISO-8601 format.<ul>
-<li><strong>Temporal Validation Flags</strong>: Can be used directly or inside <code>MANDATORY</code>:<ul>
+<li><strong>Temporal Validation Flags</strong>: Placed inside the <code>MANDATORY</code> block (directly on the entry they are ignored,
+  with a WARNING):<ul>
 <li><code>AFTER</code>: Value must be chronologically after this (e.g., <code>"2020-01-01"</code>, <code>"now"</code>).</li>
 <li><code>BEFORE</code>: Value must be chronologically before this.</li>
 <li><code>REQUIRE_OFFSET</code>: (For <code>DATETIME</code> only) If <code>true</code>, requires the presence of a time zone offset (e.g., <code>+05:00</code> or <code>Z</code>).</li>
@@ -492,6 +487,9 @@ at load, with all such entries named in one message, so a test run finds them al
 </ul>
 </li>
 </ul>
+<p>Apart from the named formats (<code>port</code>, <code>email</code>, <code>size</code>, <code>duration</code>), the pattern of every type other than <code>ENUM</code> and
+<code>ENUM_SET</code> is a Java regular expression, and so is a <code>NUMBER</code> pattern that is neither an interval nor an alias. One
+that does not compile refuses the schema, with a reason naming the entry and <code>PATTERN</code> (since 0.9.1).</p>
 <p><a id="invalid-values"></a></p>
 <h3 id="2334-invalid-values-on_invalid">2.3.3.4 Invalid values (<code>ON_INVALID</code>)<a class="headerlink" href="#2334-invalid-values-on_invalid" title="Permanent link">&para;</a></h3>
 <p>A configured value that fails its entry's checks (type, <code>PATTERN</code>, named format, arity, path or temporal flags) is
@@ -539,7 +537,10 @@ if (!rejected.isEmpty())
     rejected.forEach(ev -&gt; log.error(ev.getMessage()));
     throw new IllegalStateException(rejected.size()+" invalid configuration values");
     }</code></pre>
-<p>In JSON Schema files the property is <code>"x-mconfig-on-invalid"</code>.</p>
+<p>mConfig reads its schemas only in the format described on this page. Standard JSON Schema files
+(<a href="https://json-schema.org">json-schema.org</a>) are not loaded at run time; converting them to mConfig schemas (and
+back) with the <code>mconfig</code> tool is planned, through the module <code>mconfigformatjsonschema</code>. In that conversion, the
+JSON Schema property <code>"x-mconfig-on-invalid"</code> stands for <code>ON_INVALID</code>.</p>
 <blockquote>
 <p><strong>Older versions:</strong> mConfig before 0.9.0 ignores unknown schema properties, <code>ON_INVALID</code> included, without notice:
 it falls back silently. Require 0.9.0 or later where <code>FAIL</code> matters.</p>
@@ -560,6 +561,14 @@ schema.addSchemaEntry(entry);</code></pre>
 <h2 id="235-future-proofing-with-the-mandatory-block">2.3.5 Future-Proofing with the <code>MANDATORY</code> block<a class="headerlink" href="#235-future-proofing-with-the-mandatory-block" title="Permanent link">&para;</a></h2>
 <p>To ensure that future extensions to the schema format do not break older versions of the library, or conversely, that newer schemas can demand features that older versions must respect, mConfig uses a <code>MANDATORY</code> sub-item.</p>
 <p>If a schema entry contains a <code>MANDATORY</code> block, the library MUST understand all keys within that block. If any key inside <code>MANDATORY</code> is unknown to the current version of mConfig, the schema loading will fail with an <code>UNKNOWN_MANDATORY_FEATURE</code> error.</p>
+<p>The keys mConfig 0.9 understands in the block are the path checks <code>EXISTS</code>, <code>IS_DIRECTORY</code>, <code>IS_FILE</code> and
+<code>CAN_WRITE</code> (for <code>FILEPATH</code>, each <code>true</code> or <code>false</code>), and the temporal checks <code>AFTER</code>, <code>BEFORE</code> (strings) and
+<code>REQUIRE_OFFSET</code> (<code>true</code> or <code>false</code>); see <a href="#2333-validation-patterns-pattern">Validation Patterns</a>. A value of the
+wrong kind, such as <code>"EXISTS": "true"</code>, refuses the schema (since 0.9.1; before, it counted as <code>false</code> and the check
+did not happen). So does a check on a type it does not apply to, such as <code>EXISTS</code> on a <code>STRING</code> entry (or one without
+<code>TYPE</code>), or <code>REQUIRE_OFFSET</code> on a <code>DATE</code>: it used to be ignored. <code>"MANDATORY": true</code> refuses the schema too: the block is an object; for an entry that must be
+present, write <code>"FLAGS": ["MANDATORY"]</code>. Up to 0.9.0 the keys <code>SCHEME</code> and <code>REQUIRE_PATH</code> were accepted in the block
+but never checked; since 0.9.1 they are unknown and refuse the schema, as a key mConfig does not check must.</p>
 <p><strong>Example:</strong>
 <pre class="highlight"><code class="language-json">{
   "KEY": "network/timeout",
@@ -585,17 +594,30 @@ so a schema written for a newer mConfig still loads. Since 0.9.0 there are two e
 promises something mConfig would not do (protect a value marked with an unenforced flag, apply a mistyped
 <code>DEFAULT</code>) is not loaded either. Every problem of a file is named in one message, so a single test run or CI job
 finds them all.</p>
+<p>To check schema files before they ship, without starting the application, run
+<code>mconfig schema check &lt;file|dir&gt;…</code> (since 0.9.1): it reads them with the same rules and parser as mConfig at run
+time, lists each problem on its own line and ends with exit code 1 if a file would be refused (<code>--strict</code>: also for
+warnings). See <a href="41_mconfig_tool.html#412-subcommands">4.1 The mconfig tool</a>.</p>
+<p>Editors and JSON validators can check schema files while you write them, with the meta-schema (a JSON Schema,
+draft-07) at <code>https://meta-bit.github.io/mconfig/schemas/mconfig-schema.meta.json</code> (since 0.9.1; also in the
+<code>mconfigschema</code> JAR as <code>META-INF/mconfig/mconfig-schema.meta.json</code>). Every file it accepts, mConfig accepts too; it
+also flags what mConfig reads leniently, such as lower-case property names. A named schema can point to it with
+<code>"$schema": "&lt;URL&gt;"</code> next to <code>NAME</code>; for the plain entry array, assign the meta-schema to <code>*.mconfig-schema.json</code>
+in the editor's settings (in VS Code: <code>json.schemas</code>, <code>fileMatch</code>). One limit: mConfig reads <code>PATTERN</code> as a Java
+regular expression, so a validator using JavaScript regular expressions may accept a rare pattern mConfig refuses;
+<code>mconfig schema check</code> has the final word.</p>
 <h2 id="236-formats">2.3.6 Formats<a class="headerlink" href="#236-formats" title="Permanent link">&para;</a></h2>
 <p>mConfig supports several JSON structures for defining schemas:</p>
 <h3 id="2361-named-schema-object">2.3.6.1 Named Schema Object<a class="headerlink" href="#2361-named-schema-object" title="Permanent link">&para;</a></h3>
+<p><code>NAME</code>, <code>ENTRIES</code> and the other schema properties stand at the top of the file. Wrapped in a further object keyed by
+the name, as earlier versions of this page showed, the schema is not read: mConfig refuses the file as a schema without
+entries.
 <pre class="highlight"><code class="language-json">{
-  "my-app-config": {
-    "NAME": "my-app-config",
-    "ENTRIES": [
-      { "KEY": "port", "TYPE": "NUMBER", "DEFAULT": 8080 }
-    ]
-  }
-}</code></pre>
+  "NAME": "my-app-config",
+  "ENTRIES": [
+    { "KEY": "port", "TYPE": "NUMBER", "DEFAULT": 8080 }
+  ]
+}</code></pre></p>
 <h3 id="2362-list-of-entries-anonymous-schema">2.3.6.2 List of Entries (Anonymous Schema)<a class="headerlink" href="#2362-list-of-entries-anonymous-schema" title="Permanent link">&para;</a></h3>
 <p>If a JSON file contains only a list of entries, it is treated as a schema for the configuration matching the filename (excluding <code>.mconfig-schema.json</code>).
 <pre class="highlight"><code class="language-json">[

@@ -403,6 +403,11 @@ former global file, is removed in 0.9.0.) The restricted ones:</p>
 <td>see <a href="#policy-locations-registered-by-the-application">POLICY locations</a></td>
 </tr>
 <tr>
+<td><code>NO_DEFAULT_DIRECTORIES</code></td>
+<td><code>CODE_ONLY</code></td>
+<td>it leaves out the POLICY directories too</td>
+</tr>
+<tr>
 <td><code>TEST_MODE</code></td>
 <td><code>COMPONENT</code></td>
 <td>each component is responsible for its own test mode</td>
@@ -636,7 +641,11 @@ that on. Set <code>SCHEMA_STRICT_MODE</code> to true if you want unschemad keys 
 <li><code>AUTOMATIC_CONFIG_LOADING</code> (Boolean): Auto-load configs before first read (experimental).</li>
 <li><code>AUTOMATIC_CONFIG_CREATION</code> (Boolean): Auto-create configs on write (experimental).</li>
 <li><code>WRITE_SYNC</code> (Boolean): Sync writes immediately (storage-dependent).</li>
-<li><code>NO_DEFAULT_DIRECTORIES</code> (Boolean): Disable default filesystem paths (experimental).</li>
+<li><code>NO_DEFAULT_DIRECTORIES</code> (Boolean, code only, since 0.9.1): the filesystem storage searches none of its standard
+  directories, only those in <code>ADDITIONAL_RUNTIME_DIRECTORIES</code> / <code>ADDITIONAL_USER_DIRECTORIES</code>; used by
+  <code>mconfig --exclusive</code>. Code only, because it also leaves out the POLICY directories. Other storages are not
+  affected (limit them with <code>STORAGE_TYPE_PRIORITIES</code> and <code>STORAGE_TYPE_ALLOW_ALL_STORAGES</code>). Default false; before
+  0.9.1 it had no effect.</li>
 </ul>
 <h3 id="modules-and-runtime-configuration">Modules and runtime configuration<a class="headerlink" href="#modules-and-runtime-configuration" title="Permanent link">&para;</a></h3>
 <ul>

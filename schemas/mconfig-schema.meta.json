@@ -1,0 +1,245 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://meta-bit.github.io/mconfig/schemas/mconfig-schema.meta.json",
+  "title": "mConfig schema file (.mconfig-schema.json), EDITION 1",
+  "description": "Validates mConfig schema files (*.mconfig-schema.json) in their canonical form: upper-case property names, upper-case values. mConfig itself also accepts property names and values in other case, and ignores unknown entry properties with a warning; this meta-schema flags both, so editors point them out. Every file this meta-schema accepts is accepted by mConfig 0.9.1 and later. One exception depends on the validator: mConfig reads PATTERN as a Java regular expression, and a validator that checks it as a JavaScript one (ECMA-262) may accept a rare pattern Java refuses, such as a{,3}.",
+  "$comment": "Keep in step with JsonConfigSchemaParser (ENTRY_KEYS, applyData, knownMandatoryKeys, checkEdition) and documentation 23_configuration_schemas.md. MetaSchemaAgreementTest (mConfigSchema) checks that files accepted here are accepted by the parser; the build copies this file into the mConfigSchema JAR (META-INF/mconfig/).",
+  "oneOf": [
+    {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/definitions/entry" },
+      "description": "Anonymous schema: a list of entries. It applies to the configuration named like the file (without .mconfig-schema.json)."
+    },
+    {
+      "type": "object",
+      "description": "Named schema: NAME and a list of entries.",
+      "required": ["ENTRIES"],
+      "properties": {
+        "$schema": {
+          "type": "string",
+          "description": "The meta-schema this file follows, for editors. mConfig ignores it."
+        },
+        "NAME": {
+          "type": "string",
+          "description": "The name of the configuration this schema applies to."
+        },
+        "VERSION": {
+          "type": "string",
+          "description": "The revision of your own contract, e.g. \"1.2.0\". mConfig stores it and does not interpret it."
+        },
+        "EDITION": {
+          "type": "integer",
+          "enum": [1],
+          "description": "Edition of the schema file format; absent means 1. This meta-schema describes edition 1; mConfig refuses an edition it does not know."
+        },
+        "ENTRIES": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/definitions/entry" },
+          "description": "The entries of the schema."
+        }
+      },
+      "patternProperties": {
+        "^x-": { "description": "Own annotation; ignored by mConfig." },
+        "^\\$": { "description": "Annotation; ignored by mConfig." }
+      },
+      "additionalProperties": false
+    }
+  ],
+  "definitions": {
+    "scope": {
+      "type": "string",
+      "enum": ["POLICY", "RUNTIME", "SESSION", "USER", "APPLICATION", "HOST", "CLUSTER", "CLOUD", "ORGANIZATION", "PRODUCT"]
+    },
+    "scalar": {
+      "type": ["string", "number", "boolean"]
+    },
+    "entry": {
+      "type": "object",
+      "required": ["KEY"],
+      "properties": {
+        "KEY": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The key of the entry; '/' separates levels, e.g. 'database/host'. A dot is part of the key, not a separator."
+        },
+        "TYPE": {
+          "type": "string",
+          "enum": ["STRING", "NUMBER", "BOOLEAN", "BYTES", "MULTIPLE_STRINGS", "ENUM", "ENUM_SET", "URI", "FILEPATH", "DATE", "TIME", "DATETIME", "DURATION"],
+          "default": "STRING",
+          "description": "The type of the value, wherever it comes from. Absent means STRING."
+        },
+        "DESCRIPTION": {
+          "oneOf": [
+            { "type": "string" },
+            {
+              "type": "object",
+              "additionalProperties": { "type": "string" },
+              "description": "Localized descriptions keyed by language code."
+            }
+          ],
+          "description": "Human-readable description of the entry."
+        },
+        "DEFAULT": {
+          "oneOf": [
+            { "$ref": "#/definitions/scalar" },
+            { "type": "array", "items": { "$ref": "#/definitions/scalar" } }
+          ],
+          "description": "The value used when no layer provides one. Converted to TYPE when the schema is loaded; a DEFAULT that does not match its own entry is reported and not used. An array is a list for MULTIPLE_STRINGS and ENUM_SET."
+        },
+        "PATTERN": {
+          "type": "string",
+          "description": "Validation pattern, depending on TYPE: a pipe-separated list (ENUM, ENUM_SET); an interval such as [1024, 65535] or (0, 1], an alias such as uint16, or a regular expression (NUMBER); a Java regular expression (all other types); or a named format: port, email, size, duration. A regular expression that does not compile refuses the schema."
+        },
+        "SECRET": {
+          "type": "boolean",
+          "default": false,
+          "description": "true: the entry holds a credential or cryptographic secret; it is redacted in output and read with getSecret()."
+        },
+        "HIDDEN": {
+          "type": "boolean",
+          "default": false,
+          "description": "true: the entry is left out of generated documentation."
+        },
+        "WRITE_SCOPE": {
+          "$ref": "#/definitions/scope",
+          "description": "Preferred scope for writing the entry."
+        },
+        "ON_INVALID": {
+          "type": "string",
+          "enum": ["FALLBACK", "FAIL"],
+          "description": "What happens when a configured value fails validation. FALLBACK: ignored, as if not set (default unless EXCEPTION_ON_INVALID_ENTRY is set). FAIL: reading the key throws INVALID_VALUE. Since 0.9.0."
+        },
+        "ARITY": {
+          "oneOf": [
+            { "type": "string", "pattern": "^(\\d{1,9}|\\d{1,9}\\.\\.(\\d{1,9}|\\*|n))$" },
+            { "type": "integer", "minimum": 0, "maximum": 2147483647 }
+          ],
+          "description": "Number of values allowed: exact (\"3\"), a range (\"1..5\") or open-ended (\"1..*\", \"1..n\"). Defaults: 1 for mandatory entries, 0..1 otherwise; lists 1..* or 0..*."
+        },
+        "MINARITY": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647,
+          "description": "Minimum number of values; alternative to ARITY."
+        },
+        "MAXARITY": {
+          "type": "integer",
+          "minimum": -1,
+          "maximum": 2147483647,
+          "description": "Maximum number of values, -1 for no limit; alternative to ARITY."
+        },
+        "FLAGS": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "enum": ["MANDATORY", "SECRET"] },
+          "description": "Markers. MANDATORY: the entry must be present. SECRET is redundant and only allowed next to \"SECRET\": true; the flag alone does not protect the value. READ_ONLY, WRITE_ONLY and SENSITIVE are not enforced yet, so mConfig refuses a schema using them."
+        },
+        "MANDATORY": {
+          "type": "object",
+          "description": "Requirements mConfig must understand: a key it does not know refuses the schema (UNKNOWN_MANDATORY_FEATURE). Not to be confused with MANDATORY in FLAGS.",
+          "properties": {
+            "EXISTS": { "type": "boolean", "description": "FILEPATH: the path must exist." },
+            "IS_DIRECTORY": { "type": "boolean", "description": "FILEPATH: the path must be a directory." },
+            "IS_FILE": { "type": "boolean", "description": "FILEPATH: the path must be a regular file." },
+            "CAN_WRITE": { "type": "boolean", "description": "FILEPATH: the path must be writable." },
+            "AFTER": { "type": "string", "description": "DATE, TIME, DATETIME: the value must be later than this (ISO-8601, or \"now\")." },
+            "BEFORE": { "type": "string", "description": "DATE, TIME, DATETIME: the value must be earlier than this (ISO-8601, or \"now\")." },
+            "REQUIRE_OFFSET": { "type": "boolean", "description": "DATETIME: the value must carry a zone offset, e.g. +02:00 or Z." }
+          },
+          "additionalProperties": false
+        }
+      },
+      "patternProperties": {
+        "^x-": { "description": "Own annotation; ignored by mConfig." },
+        "^\\$": { "description": "Annotation; ignored by mConfig." }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "$comment": "PATTERN is a regular expression, except for ENUM and ENUM_SET (a list) and NUMBER (also an interval); keep in step with ConfigSchemaEntry.setValidationPattern and RangeValidator",
+          "if": {
+            "required": ["TYPE"],
+            "properties": { "TYPE": { "enum": ["ENUM", "ENUM_SET"] } }
+          },
+          "else": {
+            "if": {
+              "required": ["TYPE"],
+              "properties": { "TYPE": { "const": "NUMBER" } }
+            },
+            "then": {
+              "properties": {
+                "PATTERN": {
+                  "anyOf": [
+                    { "format": "regex" },
+                    { "pattern": "^[\\[(]\\s*[-+]?[0-9]*\\.?[0-9]+\\s*,\\s*[-+]?[0-9]*\\.?[0-9]+\\s*[\\])](?![\\s\\S])" }
+                  ]
+                }
+              }
+            },
+            "else": {
+              "properties": { "PATTERN": { "format": "regex" } }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["FLAGS"],
+            "properties": { "FLAGS": { "contains": { "const": "SECRET" } } }
+          },
+          "then": {
+            "required": ["SECRET"],
+            "properties": { "SECRET": { "const": true } }
+          }
+        },
+        {
+          "if": {
+            "required": ["MANDATORY"],
+            "properties": {
+              "MANDATORY": {
+                "anyOf": [
+                  { "required": ["EXISTS"] },
+                  { "required": ["IS_DIRECTORY"] },
+                  { "required": ["IS_FILE"] },
+                  { "required": ["CAN_WRITE"] }
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": ["TYPE"],
+            "properties": { "TYPE": { "const": "FILEPATH" } }
+          }
+        },
+        {
+          "if": {
+            "required": ["MANDATORY"],
+            "properties": {
+              "MANDATORY": {
+                "anyOf": [
+                  { "required": ["AFTER"] },
+                  { "required": ["BEFORE"] }
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": ["TYPE"],
+            "properties": { "TYPE": { "enum": ["DATE", "TIME", "DATETIME"] } }
+          }
+        },
+        {
+          "if": {
+            "required": ["MANDATORY"],
+            "properties": { "MANDATORY": { "required": ["REQUIRE_OFFSET"] } }
+          },
+          "then": {
+            "required": ["TYPE"],
+            "properties": { "TYPE": { "const": "DATETIME" } }
+          }
+        }
+      ]
+    }
+  }
+}
