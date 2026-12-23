@@ -590,7 +590,7 @@ applications that legitimately ship their own policy location (e.g. administrati
 <ul>
 <li><code>FILE_FORMAT_READING_PRIORITIES</code> (<code>List&lt;String&gt;</code>, default:
   <code>DHALL,TOML,TOMLwithJackson,YAML,YAMLwithJackson,JSON5,JSON5withJackson,JSON,JSONwithJackson,ASN1,properties,INI</code>):
-  the order in which formats read a configuration's files. <strong>Known issue in 0.9.0</strong> (to be resolved before 1.0,
+  the order in which formats read a configuration's files. <strong>Known issue in 0.9.0 and 0.9.1</strong> (to be resolved before 1.0,
   MLIB-182; the intention: earlier entries take precedence, and only one format reads a file): every listed format whose extension matches
   reads the file and adds a layer of its own, so with two modules for one extension (both YAML or both TOML
   modules) a file is read twice; and within one directory a format <em>later</em> in the list ranks <em>higher</em>, so with the

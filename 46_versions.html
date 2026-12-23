@@ -112,7 +112,7 @@
                   </li>
                   <li class="toctree-l1 current"><a class="reference internal current" href="#">4.5 Versions</a>
     <ul class="current">
-    <li class="toctree-l2"><a class="reference internal" href="#release-plan-as-of-2026-12-06">Release plan (as of 2026-12-06)</a>
+    <li class="toctree-l2"><a class="reference internal" href="#release-plan-as-of-2026-12-23">Release plan (as of 2026-12-23)</a>
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#released-versions">Released versions</a>
     </li>
@@ -188,7 +188,7 @@
             <div class="section" itemprop="articleBody">
               
                 <h1 id="45-versions">4.5 Versions<a class="headerlink" href="#45-versions" title="Permanent link">&para;</a></h1>
-<h2 id="release-plan-as-of-2026-12-06">Release plan (as of 2026-12-06)<a class="headerlink" href="#release-plan-as-of-2026-12-06" title="Permanent link">&para;</a></h2>
+<h2 id="release-plan-as-of-2026-12-23">Release plan (as of 2026-12-23)<a class="headerlink" href="#release-plan-as-of-2026-12-23" title="Permanent link">&para;</a></h2>
 <p>This is a plan, not a promise; the CHANGELOG lists what each release actually contains.</p>
 <p><strong>Compatibility.</strong> Before 1.0, incompatible changes come with a new minor version. The incompatible changes of the
 0.9 line are collected in <strong>0.9.0</strong>. Releases 0.9.1 to 0.9.9 add features and fix bugs, and aim to keep code that
@@ -235,11 +235,6 @@ differs says so itself:</p>
 <p>Since 0.9.0, <code>mconfigcore</code> no longer exports its internal packages to other JPMS modules; two modules
 (<code>mconfigformatjsonwithjackson</code>, <code>mconfigsourcefilesystem</code>) still export one <code>impl</code> package each. On the class path
 that can't be enforced; there the Javadoc marker is the warning. A <code>@Stability</code> annotation is planned for a later 0.9.x.</p>
-<p>0.9.1
-change detection fixed where several <code>Configuration</code> instances watch one source (known issue since 0.8.17);
-module settings handled the same way in every module; internal consolidation.
-the CLI checks schema files (<code>mconfig schema check</code>) and reads directories outside the normal search; a published
-JSON Schema for mConfig schema files, so editors can check and complete them.</p>
 <p>0.9.2
 context facts: what mConfig finds out about its environment (host, zone, role).
 diagnostics: all entries for a key in priority order, where a write would go, fragments in location URIs; a
@@ -267,6 +262,19 @@ KeyStore / PKCS#12 files, and encrypted values.</p>
 the stricter options from 0.9.x become the default; items deprecated in 0.9.x are removed. Then: preparation for the
 1.0 API freeze.</p>
 <h2 id="released-versions">Released versions<a class="headerlink" href="#released-versions" title="Permanent link">&para;</a></h2>
+<p>0.9.1
+change detection: changes in Vault, AWS Secrets Manager, the Kubernetes API, ZooKeeper and mounted Secret volumes
+reach running configurations, and every configuration reading a changed source is told after it has the new values
+(known issue of 0.9.0); an unavailable source keeps the values read before.
+writes: <code>put()</code> returns a <code>ConfigWriteResult</code> (where the value went, whether a higher layer hides it); new files are
+created where the platform expects them, and only where they can be kept.
+schemas: refused with a reason for wrong kinds of values and unenforced properties; <code>SCHEMA_STRICT_MODE</code> works;
+entries report their schema type. A published JSON Schema for mConfig schema files, so editors can check and complete
+them.
+the CLI checks schema files (<code>mconfig schema check</code>) and reads directories outside the normal search; unreadable
+configuration directories are reported. macOS search paths follow Apple's conventions (experimental).
+two changes incompatible with 0.9.0: <code>put()</code> (recompile; source unchanged) and the renamed interface for single
+secrets on request (module authors).</p>
 <p>0.9.0
 collects the incompatible changes of the 0.9 line, once, with a <a href="48_migrating_to_0_9.html">migration guide</a>.
 fixes since 0.8.17: environment-variable overrides take effect (a factory built the normal way ignored them); INI and

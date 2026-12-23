@@ -601,9 +601,11 @@ warnings). See <a href="41_mconfig_tool.html#412-subcommands">4.1 The mconfig to
 <p>Editors and JSON validators can check schema files while you write them, with the meta-schema (a JSON Schema,
 draft-07) at <code>https://meta-bit.github.io/mconfig/schemas/mconfig-schema.meta.json</code> (since 0.9.1; also in the
 <code>mconfigschema</code> JAR as <code>META-INF/mconfig/mconfig-schema.meta.json</code>). Every file it accepts, mConfig accepts too; it
-also flags what mConfig reads leniently, such as lower-case property names. A named schema can point to it with
-<code>"$schema": "&lt;URL&gt;"</code> next to <code>NAME</code>; for the plain entry array, assign the meta-schema to <code>*.mconfig-schema.json</code>
-in the editor's settings (in VS Code: <code>json.schemas</code>, <code>fileMatch</code>). One limit: mConfig reads <code>PATTERN</code> as a Java
+also flags what mConfig reads leniently, such as lower-case property names. It is listed in the
+<a href="https://www.schemastore.org/">SchemaStore</a> catalog, so IntelliJ IDEA, VS Code and other editors using that catalog
+apply it to every <code>*.mconfig-schema.json</code> file on their own, without any setting. For other editors and validators,
+a named schema can point to it with <code>"$schema": "&lt;URL&gt;"</code> next to <code>NAME</code>; for the plain entry array, assign the
+meta-schema to <code>*.mconfig-schema.json</code> in the tool's settings. One limit: mConfig reads <code>PATTERN</code> as a Java
 regular expression, so a validator using JavaScript regular expressions may accept a rare pattern mConfig refuses;
 <code>mconfig schema check</code> has the final word.</p>
 <h2 id="236-formats">2.3.6 Formats<a class="headerlink" href="#236-formats" title="Permanent link">&para;</a></h2>
