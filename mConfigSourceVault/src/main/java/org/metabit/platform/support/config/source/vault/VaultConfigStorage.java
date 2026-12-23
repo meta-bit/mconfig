@@ -27,6 +27,7 @@ import org.metabit.platform.support.config.spi.BasicSecretValue;
 import org.metabit.platform.support.config.spi.ConfigEntryMetadata;
 import org.metabit.platform.support.config.spi.LogSafe;
 import org.metabit.platform.support.config.spi.SecretConfigEntryLeaf;
+import org.metabit.platform.support.config.spi.TransportSecurity;
 import org.metabit.platform.support.config.interfaces.*;
 import org.metabit.platform.support.config.schema.ConfigSchema;
 
@@ -66,7 +67,11 @@ public final class VaultConfigStorage implements ConfigStorageInstance
     private ConfigFactoryContext           ctx;
     private String                 enginePath;
     private int                    kvVersion;
-    private long                   lastCheck    = 0;
+    // per secret path: when it was last reported as due for a re-read (since 0.9.1; one value for all before, so with
+    // several paths on one instance only the first one asked was ever read again)
+    private final Map<Object, Long> lastCheck = new java.util.concurrent.ConcurrentHashMap<>();
+    // per secret path: a copy of what was read last, for a re-read that fails (guarded by itself)
+    private final Map<String, Map<String, byte[]>> lastRead = new HashMap<>();
     private long                   pollInterval;
     private volatile boolean       initialized  = false;
     private final String              instanceID;
@@ -199,7 +204,7 @@ public final class VaultConfigStorage implements ConfigStorageInstance
             }
         if (token != null)
             {
-            if (!isSecureTransport(vaultConfig.getAddress()) && logger != null)
+            if (!TransportSecurity.isSecure(vaultConfig.getAddress()) && logger != null)
                 {
                 logger.warn("Vault: the configured token is sent over an unencrypted connection to "+LogSafe.text(vaultConfig.getAddress()));
                 }
@@ -223,7 +228,7 @@ public final class VaultConfigStorage implements ConfigStorageInstance
         // Without either, the driver falls back to the VAULT_TOKEN environment variable (see AllowlistEnvironmentLoader).
         if ((kubernetesTokenPath != null) && Files.isRegularFile(kubernetesTokenPath))
             {
-            if (!isSecureTransport(vaultConfig.getAddress()) && !allowInsecureTransport)
+            if (!TransportSecurity.isSecure(vaultConfig.getAddress()) && !allowInsecureTransport)
                 {
                 if (logger != null)
                     {
@@ -371,11 +376,6 @@ public final class VaultConfigStorage implements ConfigStorageInstance
             {
             Arrays.fill(chars, '\0');
             }
-        }
-
-    static boolean isSecureTransport(String address)
-        {
-        return address != null && address.trim().toLowerCase(Locale.ROOT).startsWith("https://");
         }
 
     private static String optString(Configuration cfg, String key)
@@ -538,9 +538,13 @@ public final class VaultConfigStorage implements ConfigStorageInstance
                         byteData.put(entry.getKey(), entry.getValue().getBytes(StandardCharsets.UTF_8));
                         }
                     }
+                remember((String) handle, byteData);
                 layered.add(new VaultConfigLayer(location, byteData), location);
+                return;
                 }
-            else if (status == HTTP_NOT_FOUND)
+            if ((status == HTTP_NOT_FOUND) || (status == HTTP_FORBIDDEN))
+                { remember((String) handle, null); } // deleted, or access refused: an answer, not an outage; the values go
+            if (status == HTTP_NOT_FOUND)
                 {
                 if (logger != null)
                     {
@@ -557,16 +561,68 @@ public final class VaultConfigStorage implements ConfigStorageInstance
                 }
             else
                 {
-                EventRecorder.recordSourceUnavailable(ctx, location, "VAULT_READ_FAILED",
-                        "Vault read of '"+LogSafe.text(fullPath)+"' failed (HTTP "+status+")");
+                keepValuesReadBefore(location, layered, "Vault read of '"+LogSafe.text(fullPath)+"' failed (HTTP "+status+")");
                 }
             }
         catch (Exception e)
             {
             // Vault is a secret store: a failure while handling a response may quote its content.
             // Report error type and HTTP status only, as for Kubernetes Secrets.
-            EventRecorder.recordSourceUnavailable(ctx, location, "VAULT_READ_FAILED",
-                    "Vault read of '"+LogSafe.text(fullPath)+"' failed: "+describeReadFailure(e));
+            keepValuesReadBefore(location, layered, "Vault read of '"+LogSafe.text(fullPath)+"' failed: "+describeReadFailure(e));
+            }
+        }
+
+    /**
+     * a re-read that fails keeps what was read before, as before 0.9.1, when nothing was read again; reported.
+     *
+     * @param message the failure, for the SOURCE_UNAVAILABLE event
+     */
+    private void keepValuesReadBefore(ConfigStorageLocation location, LayeredConfigurationInterface layered, String message)
+        {
+        Map<String, byte[]> previous = recalled((String) location.getHandle());
+        EventRecorder.recordSourceUnavailable(ctx, location, "VAULT_READ_FAILED",
+                message+((previous != null) ? "; the values read before stay in use" : ""));
+        if (previous != null)
+            { layered.add(new VaultConfigLayer(location, previous), location); }
+        }
+
+    /** keep a copy of what was read, wiping the one before; null forgets the path. */
+    private void remember(String path, Map<String, byte[]> data)
+        {
+        Map<String, byte[]> old;
+        synchronized (lastRead)
+            { old = (data == null) ? lastRead.remove(path) : lastRead.put(path, deepCopy(data)); }
+        wipe(old);
+        }
+
+    /** @return a fresh copy of what was read last, for a layer of its own; null if nothing was */
+    private Map<String, byte[]> recalled(String path)
+        {
+        synchronized (lastRead)
+            {
+            Map<String, byte[]> data = lastRead.get(path);
+            return (data == null) ? null : deepCopy(data);
+            }
+        }
+
+    /** each layer gets arrays of its own: a configuration wipes its layers when closed */
+    private static Map<String, byte[]> deepCopy(Map<String, byte[]> data)
+        {
+        Map<String, byte[]> copy = new HashMap<>();
+        for (Map.Entry<String, byte[]> e : data.entrySet())
+            { copy.put(e.getKey(), (e.getValue() == null) ? null : e.getValue().clone()); }
+        return copy;
+        }
+
+    private static void wipe(Map<String, byte[]> data)
+        {
+        if (data != null)
+            {
+            for (byte[] buffer : data.values())
+                {
+                if (buffer != null)
+                    { Arrays.fill(buffer, (byte) 0); }
+                }
             }
         }
 
@@ -587,12 +643,15 @@ public final class VaultConfigStorage implements ConfigStorageInstance
             return false;
             }
 
-        // Polling-based change detection
-        long now = System.currentTimeMillis();
-        if (now - lastCheck > pollInterval)
+        // due every pollIntervalMs, per path: the re-read is the check, and the configurations compare the values, so
+        // subscribers are told only when something actually changed
+        if (handle == null)
+            { return false; }        long now = System.currentTimeMillis();
+        Long previous = lastCheck.putIfAbsent(handle, now); // the first question starts the interval
+        if ((previous != null) && (now-previous > pollInterval))
             {
-            lastCheck = now;
-            return true; // Trigger re-read
+            lastCheck.put(handle, now);
+            return true;
             }
         return false;
         }
@@ -600,8 +659,8 @@ public final class VaultConfigStorage implements ConfigStorageInstance
     @Override
     public void triggerChangeCheck(Object handle)
         {
-        // Polling doesn't need explicit triggers, but we could force a poll
-        lastCheck = 0;
+        if (handle != null)
+            { lastCheck.put(handle, 0L); } // due at the next check
         }
 
     @Override
@@ -645,6 +704,11 @@ public final class VaultConfigStorage implements ConfigStorageInstance
                 bootstrapToken.erase();
                 bootstrapToken = null;
                 }
+            }
+        synchronized (lastRead)
+            {
+            lastRead.values().forEach(VaultConfigStorage::wipe);
+            lastRead.clear();
             }
         }
 

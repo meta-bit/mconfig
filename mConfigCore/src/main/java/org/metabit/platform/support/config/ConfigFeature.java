@@ -221,18 +221,21 @@ public enum ConfigFeature implements ConfigFeatureInterface
     CONFIG_SCHEMA_LIST,
 
     /**
-     * AKA "pass undefined entries"
-     * if a config entry has no defined entry in the Schema, should we just pass it?
-     * set to false for strict mode, if you don't want to allow unchecked data to sneak through.
-     * default: true.
+     * if true, a configuration that has a schema rejects keys the schema does not declare: reading one finds no
+     * value (a VALUE_REJECTED event with reason UNDEFINED_KEY, as for any rejected value), writing one fails with
+     * INPUT_INVALID. Configurations without a schema are not affected. Applies to every kind of schema, since 0.9.1;
+     * before, it had no effect.
+     * default: false.
      */
     SCHEMA_STRICT_MODE,
 
     /**
-     * whether setting a config schema replaces existing defaults entirely (true),
-     * or whether it adds to existing defaults (false).
-     * default: false.
+     * had no effect.
+     *
+     * @deprecated without effect; setting a schema always replaces the defaults of the schema it replaces (since
+     * 0.9.1). Removed in 0.9.10.
      */
+    @Deprecated
     SCHEMA_RESETS_DEFAULTS,
 
     /**
@@ -395,7 +398,7 @@ public enum ConfigFeature implements ConfigFeatureInterface
     /**
      * allow the application to register POLICY-scope locations itself, outside test mode:
      * {@code POLICY:} entries in {@link #ADDITIONAL_RUNTIME_DIRECTORIES} / {@link #ADDITIONAL_USER_DIRECTORIES},
-     * a {@code "scope": "POLICY"} secrets provider, or a POLICY source added with {@code ConfigFactoryBuilder.addSource()}.
+     * a secret access instance at scope POLICY, or a POLICY source added with {@code ConfigFactoryBuilder.addSource()}.
      * Without it, such registrations fail with a {@link ConfigException}: POLICY is meant for administrator-controlled
      * locations, which mConfig derives from the operating system. Can only be set in code.
      * default: false.
@@ -490,8 +493,13 @@ public enum ConfigFeature implements ConfigFeatureInterface
     CACHE_CONFIGS,
 
     /**
-     * not implemented yet:
-     * flag: do not set default config search paths/directories in local filesystem.
+     * flag: the filesystem storage searches none of its standard directories (user, application, host, POLICY ones),
+     * only those given in {@link #ADDITIONAL_RUNTIME_DIRECTORIES} and {@link #ADDITIONAL_USER_DIRECTORIES}.
+     * For tools that look at one directory only, e.g. {@code mconfig --exclusive}. Other storages are not affected;
+     * limit them with {@link #STORAGE_TYPE_PRIORITIES} and {@link #STORAGE_TYPE_ALLOW_ALL_STORAGES}.
+     * Not used in test mode, which has its own directories.
+     * <p>
+     * Code only: it also leaves out the POLICY directories. Default: false. Implemented since 0.9.1 (no effect before).
      */
     NO_DEFAULT_DIRECTORIES,
 
@@ -512,6 +520,20 @@ public enum ConfigFeature implements ConfigFeatureInterface
      * @since 0.9.0
      */
     FILE_MAX_SIZE,
+
+    /**
+     * Linux: where a new HOST-scope configuration file is created, when a write needs one. {@code OPT} (default):
+     * {@code /etc/opt/<company>/<app>/}; {@code ETC}: {@code /etc/<app>/}, the traditional place of distribution
+     * packages. Only where new files go; which files win when reading is not changed ({@code /etc/<app>/} stays the
+     * lowest HOST location). If the directory cannot be used, mConfig tries the other writable HOST locations,
+     * highest-ranked first. Other values: as {@code OPT}, with a WARNING.
+     * <p>
+     * Why {@code OPT} by default: the company name avoids collisions between vendors' programs of the same name, and
+     * the location ranks above {@code /etc/<app>/}. XDG defines no place for writing system-wide configuration.
+     *
+     * @since 0.9.1
+     */
+    FILE_HOST_CREATE_LOCATION,
 
     /**
      * Operating System we're running on. Detected automatically.
@@ -647,7 +669,7 @@ public enum ConfigFeature implements ConfigFeatureInterface
         // the category order of mConfig's own storages (MLIB-169), by category, then storage ID; checked by
         // StorageOrderTest. IN_MEMORY: RAM; SECRET_STORE_LOCAL: kubernetes-secret-mounts; SECRET_STORE_SHARED:
         // aws-secrets, vault; DEPLOYMENT: envvar, kubernetes...; LOCAL: files, registry, registryjni; SHARED: zookeeper;
-        // BUNDLED: JAR. (Secrets providers rank by the category their module declares, like storages.)
+        // BUNDLED: JAR. (Secret accesses rank by the category their module declares, like storages.)
         // Within SESSION, envvar ranks above kubernetes-mounts on purpose (MLIB-180 decision 4): ConfigMap volumes are
         // the pod's structured baseline, single env entries are how operators override one key (Deployment patch,
         // `kubectl set env`, CI/CD), as in other systems. Both are DEPLOYMENT, so the storage-ID tie-break decides;
@@ -678,6 +700,7 @@ public enum ConfigFeature implements ConfigFeatureInterface
         CACHE_CONFIGS.valueType = ValueType.BOOLEAN;
         WRITE_SYNC.valueType = ValueType.BOOLEAN;
         NO_DEFAULT_DIRECTORIES.valueType = ValueType.BOOLEAN;
+        NO_DEFAULT_DIRECTORIES.defaultValue = Boolean.FALSE;
 
         ALLOW_MCONFIG_RUNTIME_SETTINGS.valueType = ValueType.BOOLEAN;
         ALLOW_MCONFIG_RUNTIME_SETTINGS.defaultValue = Boolean.FALSE;
@@ -717,10 +740,14 @@ public enum ConfigFeature implements ConfigFeatureInterface
         // a limit against outside data: files and environment may tighten it, only code may loosen it (MLIB-181)
         FILE_MAX_SIZE.settingOverride = SettingOverride.USE_MINIMUM;
 
+        FILE_HOST_CREATE_LOCATION.valueType = ValueType.STRING;
+        FILE_HOST_CREATE_LOCATION.defaultValue = "OPT";
+
         // security-relevant features: who may set them (see SettingLevel)
         ALLOW_MCONFIG_RUNTIME_SETTINGS.settingLevel = SettingLevel.CODE_ONLY;     // the delegation itself
         ENABLE_SELF_CONFIGURATION.settingLevel = SettingLevel.CODE_ONLY;          // would be circular
         ALLOW_APPLICATION_POLICY_LOCATIONS.settingLevel = SettingLevel.CODE_ONLY;
+        NO_DEFAULT_DIRECTORIES.settingLevel = SettingLevel.CODE_ONLY;             // leaves out the POLICY directories too
         TEST_ENVIRONMENT.settingLevel = SettingLevel.CODE_ONLY;                   // a map; set by setTestEnvironment()
         // each component is responsible for its own test mode; the main application can lock all down with forbidTestMode().
         // Code wins over files, so a file cannot undo a lockdown set in code.

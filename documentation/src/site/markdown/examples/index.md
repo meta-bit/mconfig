@@ -1,3 +1,6 @@
+---
+description: "Practical Java code examples for mConfig covering basic loading, schemas, CI/CD integration, JPMS modules, ZooKeeper, and secret handling."
+---
 # mConfig Examples
 
 ## getting started

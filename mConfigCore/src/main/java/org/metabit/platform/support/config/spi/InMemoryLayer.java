@@ -40,7 +40,8 @@ public class InMemoryLayer implements ConfigLayerInterface
         {
         synchronized(lock)
             {
-            return map.get(hierarchicalKey);
+            // a secret is handed out as a copy: a reader's erase() must not wipe it for the next (since 0.9.1)
+            return SecretConfigEntryLeaf.forReader(map.get(hierarchicalKey));
             }
         }
 

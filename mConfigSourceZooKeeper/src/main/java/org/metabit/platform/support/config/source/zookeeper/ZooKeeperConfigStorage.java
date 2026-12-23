@@ -358,7 +358,10 @@ public class ZooKeeperConfigStorage implements ConfigStorageInstance
             {
             logger.debug("Creating ZooKeeper watcher for "+LogSafe.text(p));
             CuratorCache cache = CuratorCache.build(client, p, CuratorCache.Options.SINGLE_NODE_CACHE);
+            // the cache reports its initial load as creations: that is what was just read, no change (since 0.9.1)
+            java.util.concurrent.atomic.AtomicBoolean loaded = new java.util.concurrent.atomic.AtomicBoolean();
             cache.listenable().addListener(CuratorCacheListener.builder()
+                    .forInitialized(()->loaded.set(true))
                     .forChanges((oldNode, newNode)->
                         {
                         logger.debug("ZooKeeper node changed: "+LogSafe.text(p));
@@ -366,6 +369,8 @@ public class ZooKeeperConfigStorage implements ConfigStorageInstance
                         })
                     .forCreates(node->
                         {
+                        if (!loaded.get())
+                            { return; }
                         logger.debug("ZooKeeper node created: "+LogSafe.text(p));
                         changedPaths.add(p);
                         })

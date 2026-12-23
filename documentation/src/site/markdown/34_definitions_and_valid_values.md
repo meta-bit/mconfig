@@ -1,3 +1,6 @@
+---
+description: "Rules for configuration names and for file and directory names in mConfig, chosen to stay portable across storages and platforms."
+---
 # 3.4 Definitions and valid values
 
 ## 3.4.1 Configuration names

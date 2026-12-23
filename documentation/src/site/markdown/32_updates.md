@@ -1,3 +1,6 @@
+---
+description: "How mConfig picks up changed configuration while the application runs: read values on use, subscribe to update notifications, tune checks."
+---
 # 3.2 Updates
 
 mConfig automatically detects and uses updates in the configuration sources.
@@ -25,62 +28,50 @@ Configuration.subscribeToUpdates(Consumer<ConfigLocation> listener)
 Configuration.unsubscribeFromUpdates(Consumer<ConfigLocation> listener)
 ```
 
-The callback will be executed when any of the Configuration layers in the specified scopes gets
-changed content.
+The callback is called once per changed layer, with that layer's `ConfigLocation` (you can get the scope from
+it, for example), **after** the layer has been read anew: reading the configuration in the callback returns the new
+values. It is called only when a value actually differs; a source that is read again without a change tells nobody.
+Layers that appear after you subscribed count too: a configuration file created later, or a layer `put()` creates.
 
-**Note on initial discovery:** For subscribers, the transition from a non-existent entry
-to its first assigned value is treated as a change event. 
-This ensures that dynamic entry creation is captured correctly.
-
-By default, the scopes exclude RUNTIME, because that's what you set yourself at runtime.
-
-The callback is provided as parameter with the `ConfigLocation` where the change occurred.
-(You can get the scope from it, e.g.)
+All scopes are checked by default, RUNTIME included; `UPDATE_CHECK_SCOPES` limits them for the whole factory.
 
 ### 3.2.1.2 Entry-level updates
 ```java
 Configuration.subscribeToUpdates(String fullKey, Consumer<ConfigLocation> listener)
 ```
-Subscribe to changes of individual entries by their full key. 
-
-The callback is called with the `ConfigLocation` where the entry change was detected.
+Subscribe to changes of individual entries by their full key: the callback is called with the location of each layer
+in which the entry's value changed, appeared or disappeared, after that layer has been read anew.
 
 Unsubscribe with `Configuration.unsubscribeFromUpdates(Consumer<ConfigLocation> listener)`
-when you don't need it anymore; this feature requires a bit of CPU time when active.
+when you don't need it anymore. While anyone is subscribed, the configuration keeps a digest of each value to
+compare with (a keyed hash, never the value itself, so secrets are not kept as text for this).
+
+Every `Configuration` instance reading a changed source is told, also several instances of one configuration (for
+example, opened with different schemas). Callbacks run on a shared thread pool; keep them short.
 
 ## 3.2.2 Update settings
 
 To reduce overhead, mConfig limits periodic checks for new content to every *x* milliseconds.
 You can configure this with the feature [`ConfigFeature.UPDATE_CHECK_FREQUENCY_MS`](25_config_features.md) (defaults to 2000 ms).
+One background thread per factory runs the checks, however many configurations it serves.
 
 Setting `UPDATE_CHECK_FREQUENCY_MS` to `0` disables the background check thread. Checks then run
 synchronously on every value access instead, which costs more per read; use it only when you need
 changes to be visible immediately.
 
-## 3.2.3 Known issues (0.9.0)
+## 3.2.3 How each storage notices changes
 
-Change detection has known defects, to be fixed in 0.9.1 (MLIB-129). Most are not new; all earlier
-releases have them.
+Each storage notices changes in its own way; mConfig then reads the changed location anew and tells the
+subscribers. If reading anew fails (the server is unreachable, an error status), the values read before stay in use
+and a `SOURCE_UNAVAILABLE` event says so; mConfig tries again later. "Not found" and "access refused" are answers,
+not outages: those values go.
 
-- **Several instances watching one source.** A source reports a change once, to the first
-  `Configuration` that checks it. Where more than one `Configuration` instance watches the same
-  source, for example the same configuration opened with different schemas in one factory,
-  the others may not reload it and their subscribers may not be notified.
-  Avoid this by keeping one instance per configuration where you rely on updates.
-- **Kubernetes (Fabric8 storage): watch lost after an error.** If the Kubernetes API closes a watch
-  with an error and the client gives up reconnecting, changes to that ConfigMap or Secret are not
-  detected until a configuration that uses it is opened again. No event is recorded.
-- **Files created after subscribing.** Subscribers are attached to the layers present when they
-  subscribe; a configuration file created later does not notify them.
-- **Subscribers of changed entries.** When a source reports a change, the entry comparison may look at the values
-  loaded before the change, so a subscriber to a single entry may not be notified although the source changed.
-- **Vault and AWS Secrets Manager: polling.** Every `pollIntervalMs` the source counts as changed and is read
-  again, whether anything changed or not. With several locations on one Vault server or AWS region, only one of
-  them is told per interval.
-- **ZooKeeper: one spurious change after start.** The first check after the factory starts reports a change,
-  although nothing changed; the configuration is read again once.
-- **Kubernetes (JDK-client storage): watch not renewed.** A watch ends when the API server closes it (typically
-  after 30 to 60 minutes, or on an error); changes are then not detected until a configuration that uses the
-  resource is opened again. The first message after a watch starts counts as a change.
-- **Kubernetes Secret volumes** (`mConfigSourceMountedSecrets`, new in 0.9.0): a rotated Secret is not detected
-  yet; its new value is seen when the configuration is read anew.
+| Storage | How a change is noticed |
+|:--------|:------------------------|
+| Files (also mounted ConfigMap volumes) | The operating system's file watch, including the kubelet's `..data` swap; a file created later is noticed too. |
+| Mounted Secret volumes (`mconfigsourcemountedsecrets`) | Checked at every interval: the `..data` link the kubelet swaps on rotation, or the files' names, sizes and times. Contents are not read for the check. |
+| Kubernetes API (both modules) | A watch per ConfigMap or Secret. A watch the API server ends is started anew after reading the resource again, so changes made meanwhile arrive; after errors, with a delay of 1 s up to 60 s. |
+| Vault, AWS Secrets Manager | Read again every `pollIntervalMs`, per secret path; subscribers are told only when a value differs. Each read is a call to the service: choose the interval accordingly. |
+| ZooKeeper | The client's node cache. |
+| Environment variables, JAR resources | They don't change while the program runs. |
+| Windows registry | Not checked yet: registry changes are read at the next start. |

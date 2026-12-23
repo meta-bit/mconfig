@@ -1,3 +1,6 @@
+---
+description: "Logging in mConfig: available logger implementations, SLF4J in production, console logging for tests, log levels and logger discovery."
+---
 # 4.2 Logging in mConfig
 
 mConfig uses a custom logging abstraction defined by the `ConfigLoggingInterface`. This allows the library to remain independent of specific logging frameworks while still providing necessary diagnostic information.

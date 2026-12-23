@@ -116,6 +116,31 @@ public class ConfigSchemaUnenforcedFlagsTest
         verify(logger, never()).warn(anyString());
         }
 
+    /** an entry without KEY applies to nothing; it refuses the schema (MLIB-198, since 0.9.1; was a WARNING). */
+    @Test
+    void entryWithoutKeyRefusesTheSchema()
+        {
+        String message = refusalOf("[{\"TYPE\": \"STRING\", \"DESCRIPTION\": \"forgot the key\"}, {\"KEY\": \"name\", \"TYPE\": \"STRING\"}]");
+        assertTrue(message.contains("no KEY"), message);
+        assertTrue(message.contains("DESCRIPTION, TYPE"), "names the entry's properties, to find it: "+message);
+        assertTrue(message.contains("each with its own KEY"), message);
+        }
+
+    /** the shape [{"name":..., "entries":[...]}] parses to one entry without KEY: refused, not silently no schema. */
+    @Test
+    void arrayOfNamedObjectsIsRefused()
+        {
+        String message = refusalOf("[{\"name\":\"app\",\"entries\":[{\"key\":\"name\",\"type\":\"string\"}]}]");
+        assertTrue(message.contains("no KEY") && message.contains("entries, name"), message);
+        }
+
+    @Test
+    void missingKeyAndUnenforcedFlagsAreNamedTogether()
+        {
+        String message = refusalOf("[{\"TYPE\": \"STRING\"}, {\"KEY\": \"user/email\", \"TYPE\": \"STRING\", \"FLAGS\": [\"SENSITIVE\"]}]");
+        assertTrue(message.contains("no KEY") && message.contains("user/email") && message.contains("SENSITIVE"), message);
+        }
+
     @Test
     void refusedWithoutALoggerToo()
         {

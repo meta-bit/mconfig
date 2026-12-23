@@ -1,3 +1,6 @@
+---
+description: "Use mConfig with the Java Platform Module System (JPMS): a minimal module-info.java, a typical setup, and how module auto-discovery works."
+---
 # Java Platform Module System (JPMS)
 
 Java 9 introduced the Java Platform Module System (JPMS), often referred to as "Java Modules".

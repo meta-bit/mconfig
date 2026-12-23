@@ -54,7 +54,7 @@ Pick exactly one bundle:
 
 ```xml
 <properties>
-    <mconfig.version>0.9.0</mconfig.version>
+    <mconfig.version>0.9.1</mconfig.version>
 </properties>
 
 <dependencies>
@@ -70,7 +70,7 @@ Pick exactly one bundle:
 ### Gradle (Kotlin DSL)
 
 ```kotlin
-val mconfigVersion = "0.9.0"
+val mconfigVersion = "0.9.1"
 
 dependencies {
     implementation("org.metabit.platform.support.config:mconfigstandard:$mconfigVersion")
@@ -321,7 +321,7 @@ files and Secret volumes as `/etc/secrets/<config>/<key>`, one file per key, eve
 (since 0.9.0; both at `SESSION` scope). It authenticates in-cluster with the ServiceAccount token
 and disables its API client automatically under `TEST_MODE`. Changes to a mounted ConfigMap are
 picked up like any other change; see [Hot reload](#6-hot-reload-without-a-restart). Mount each Secret
-at its configuration's directory; change detection for mounted Secrets follows in 0.9.1.
+at its configuration's directory; a rotated Secret is picked up the same way (since 0.9.1).
 
 The manifest is also available as a file: [`kubernetes/configmap-secret.yaml`](kubernetes/configmap-secret.yaml).
 
@@ -658,6 +658,35 @@ for (ConfigEntry candidate : cfg.getEntryTrace("server/port"))
 
 Entry URIs of JSON, YAML and TOML files point at the entry with a JSON Pointer (`…/network.json#/server/port`,
 since 0.9.0).
+
+The directory of a file location: `ConfigLocation` has no path getter, but the URI of a file location is a `file:`
+URI. A location from `getSourceLocations()` or `entry.getLocation()` is the file the data came from; one from
+`getSearchList()` is a directory.
+
+<!-- snippet: DiagnosticsSnippets.java#location-directory -->
+```java
+// directory of each file this configuration was read from
+for (ConfigLocation loc : cfg.getSourceLocations())
+    {
+    URI uri = loc.getURI("", null);
+    if (!"file".equals(uri.getScheme()))
+        { continue; }                   // JAR, environment, Vault, Kubernetes, ...: no directory
+    Path path = Paths.get(uri);         // the file; a directory for mounted secrets
+    Path directory = Files.isDirectory(path) ? path : path.getParent();
+    System.out.printf("%-12s %s%n", loc.getScope(), directory);
+    }
+
+// a file location in the search list is the directory itself, also one that does not exist yet
+for (ConfigLocation loc : factory.getSearchList())
+    {
+    URI uri = loc.getURI("", null);
+    if ("file".equals(uri.getScheme()))
+        { System.out.printf("%-12s %s%n", loc.getScope(), Paths.get(uri)); }
+    }
+```
+
+To pick a directory for files of your own, use `ConfigUtil.whereToPutMyFiles(factory, scope, requireWriteable)`
+(`mconfigutil`).
 
 Raise the event detail level while debugging:
 

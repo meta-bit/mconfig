@@ -4,7 +4,7 @@
     <parent>
         <groupId>org.metabit.testing.platform.support.config.test</groupId>
         <artifactId>integrationtests</artifactId>
-        <version>0.9.0</version>
+        <version>0.9.1</version>
     </parent>
     <artifactId>integrationtestkubernetes</artifactId>
     <name>integrationtestKubernetes</name>

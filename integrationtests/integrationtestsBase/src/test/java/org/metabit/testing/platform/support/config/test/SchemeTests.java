@@ -18,18 +18,21 @@ import static org.junit.jupiter.api.Assertions.*;
 
 public class SchemeTests
 {
+    /**
+     * an array of named schemas ("format 3") was never read: it parsed as one entry without KEY, an empty schema.
+     * Since 0.9.1 it is refused (MLIB-198, author decision); the documented forms are the entry array and the object
+     * keyed by configuration name.
+     */
     @Test
-    void checkSchemaParser()
-            throws ConfigCheckedException
+    void arrayOfNamedSchemasIsRefused()
         {
-        // String[] validTestStrings = {format3JSONtestSchemeVariant2};
-        String[] validTestStrings = {format3JSONtestScheme, format3JSONtestSchemeVariant2};
-
-        for (String s : validTestStrings)
+        for (String s : new String[]{format3JSONtestScheme, format3JSONtestSchemeVariant2})
             {
-            org.metabit.platform.support.config.schema.impl.ext.ConfigSchemaImpl.fromJSON(s, null);
+            org.metabit.platform.support.config.schema.ConfigSchemaException refused = assertThrows(
+                    org.metabit.platform.support.config.schema.ConfigSchemaException.class,
+                    ()->org.metabit.platform.support.config.schema.impl.ext.ConfigSchemaImpl.fromJSON(s, null));
+            assertTrue(refused.getMessage().contains("no KEY"), refused.getMessage());
             }
-        return;
         }
 
 

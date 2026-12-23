@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+
+{#-
+  The readthedocs theme writes <meta name="description"> only on the home page, and only from
+  site_description. This block writes the page's own front-matter "description" on every page,
+  falling back to site_description. Otherwise it matches the theme's site_meta block.
+-#}
+{%- block site_meta %}
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    {%- set description = (page.meta.description if page and page.meta and page.meta.description) or config.site_description %}
+    {%- if description %}<meta name="description" content="{{ description|e }}" />{%- endif %}
+    {%- if config.site_author %}<meta name="author" content="{{ config.site_author }}" />{%- endif %}
+    {%- if page and page.canonical_url %}<link rel="canonical" href="{{ page.canonical_url }}" />{%- endif %}
+    {%- if config.site_favicon %}
+      <link rel="shortcut icon" href="{{ config.site_favicon|url }}" />
+    {%- else %}
+      <link rel="shortcut icon" href="{{ 'img/favicon.ico'|url }}" />
+    {%- endif %}
+{%- endblock %}

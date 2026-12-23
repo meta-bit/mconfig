@@ -1,3 +1,6 @@
+---
+description: "mConfig licensing: free of charge, also for commercial use, under the Polyform Shield License; the API may still change before 1.0."
+---
 # 5.2 Legal
 
 The mConfig libraries are provided for use free of charge, including

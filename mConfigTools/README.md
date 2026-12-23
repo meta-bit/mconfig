@@ -61,6 +61,15 @@ Move from "loose strings" to Type-Safe Validation in seconds.
 > **Not available yet:** `propose-schema` is experimental and currently disabled; it is being
 > rewritten for 0.9.6. See [Experimental commands](../documentation/src/site/markdown/41_mconfig_tool.md#experimental-commands).
 
+   Already have schemas? Check them before they ship, with the same rules mConfig applies at run time:
+
+```bash
+# Every problem of every schema file, with line and column; exit code 1 if mConfig would refuse one
+mconfig schema check src/main/resources/.config
+# In CI: warnings (unknown keys, unusable DEFAULTs) fail the job too
+mconfig schema check --strict -f JSON src/main/resources/.config
+```
+
 4. The DevOps Pipeline Bridge
    Automate your infrastructure by extracting values in machine-readable format for jq, Python, or Bash scripts.
 
@@ -99,6 +108,24 @@ mconfig mycompany:myapp:database get password --reveal
 
 See [Where secret values may appear](../documentation/src/site/markdown/26_secrets_concept.md#where-secret-values-may-appear).
 
+## Directories you may not read
+
+You see the configuration your own permissions allow. A directory in the search list that you may not enter, such
+as a HOST directory readable for root only, is reported on stderr, and the values shown may differ from what the
+service reads:
+
+```text
+Warning: search path not readable (permission denied): config:[HOST]:files:/etc/opt/mycompany/myapp/db
+Warning: the result may be incomplete; a process with other access rights may see different values.
+```
+
+`search-paths` marks such a directory `(unreadable)` (`"readable": false` in structured formats). The commands
+`get`, `show`, `list`, `search-paths` and `validate` then end with exit code 3 instead of 0; run them with the
+service's rights (e.g. `sudo -u`) to see what it sees.
+
+Exit codes: `0` success, `1` error (also: key not found, validation failed), `2` invalid command line,
+`3` success, but the result may be incomplete.
+
 ## Scope filtering and file format hints
 
 ```bash
@@ -107,6 +134,24 @@ mconfig mycompany:myapp:config get database/port --scope USER,HOST
 
 # Prefer a file format when a new layer must be created (set)
 mconfig mycompany:myapp:config set database/port=5432 --scope USER --file-format TOML
+
+# The same scope choice as a suffix of the vector
+mconfig mycompany:myapp:config@database/port%USER,HOST get
+```
+
+## Directories outside the normal search
+
+```bash
+# Also search a directory (RUNTIME scope, or the scope given before a colon)
+mconfig mycompany:myapp:config show -P /tmp/support-case
+mconfig mycompany:myapp:config show -P HOST:/tmp/etc-copy
+
+# Only that directory: no standard directories, environment variables or bundled files
+mconfig mycompany:myapp:config show -P /tmp/support-case --exclusive
+
+# A file instead of the vector: its directory only, its name is the configuration
+mconfig show /tmp/support-case/config.yaml
+mconfig get /tmp/support-case/config.yaml@database/port -v
 ```
 
 ## Shell completion

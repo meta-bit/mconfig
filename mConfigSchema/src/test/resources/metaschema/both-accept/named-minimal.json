@@ -1,0 +1,6 @@
+{
+  "NAME": "network",
+  "ENTRIES": [
+    { "KEY": "server/port", "TYPE": "NUMBER", "DEFAULT": 8080, "x-why": "a named schema with nothing but NAME and ENTRIES" }
+  ]
+}

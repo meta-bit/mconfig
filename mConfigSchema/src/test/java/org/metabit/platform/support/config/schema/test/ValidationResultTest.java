@@ -6,8 +6,6 @@ import org.junit.jupiter.api.Test;
 import org.metabit.platform.support.config.ConfigCheckedException;
 import org.metabit.platform.support.config.ConfigEntry;
 import org.metabit.platform.support.config.ConfigEntryType;
-import org.metabit.platform.support.config.ConfigFeature;
-import org.metabit.platform.support.config.interfaces.FactorySettings;
 import org.metabit.platform.support.config.spi.ConfigToolContexts;
 import org.metabit.platform.support.config.spi.GenericConfigEntryLeaf;
 import org.metabit.platform.support.config.schema.ConfigSchema;
@@ -87,15 +85,13 @@ class ValidationResultTest
         assertFalse(String.valueOf(result.getRule()).contains("TOPSECRET"));
         }
 
+    /** a schema is data: undeclared keys pass it. SCHEMA_STRICT_MODE is the configuration's (SchemaStrictModeTest). */
     @Test
-    void strictSchemaRejectsUndefinedKeys() throws ConfigCheckedException
+    void schemaItselfPassesUndefinedKeys()
         {
-        FactorySettings settings = FactorySettings.of(Map.of(ConfigFeature.SCHEMA_STRICT_MODE, true));
         ConfigSchemaImpl schema = new ConfigSchemaImpl();
         schema.addSchemaEntry(entry("known", ConfigEntryType.STRING, null));
-        schema.init(ConfigToolContexts.standalone(settings, null));
-        assertRejected(schema.validateConfigEntry("unknown", text("unknown", "v")), Reason.UNDEFINED_KEY, null);
-        assertFalse(schema.checkConfigEntryValidity("unknown", text("unknown", "v")));
+        assertTrue(schema.validateConfigEntry("unknown", text("unknown", "v")).isValid());
         assertTrue(schema.validateConfigEntry("known", text("known", "v")).isValid());
         }
 

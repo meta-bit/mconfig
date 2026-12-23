@@ -1,0 +1,5 @@
+{
+  "network": [
+    { "KEY": "server/port", "TYPE": "NUMBER", "x-why": "a list of entries keyed by configuration name (\"format 3\") is refused" }
+  ]
+}

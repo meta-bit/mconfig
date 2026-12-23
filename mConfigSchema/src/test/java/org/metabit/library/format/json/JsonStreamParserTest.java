@@ -4,6 +4,7 @@ import org.metabit.platform.support.config.schema.impl.ext.*;
 
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -13,6 +14,19 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class JsonStreamParserTest
 {
+    /** error positions count lines and columns from 1, and the message keeps text and position apart */
+    @Test
+    void errorPositionCountsLinesFromOne()
+        {
+        JsonStreamParser.JsonParsingException first = org.junit.jupiter.api.Assertions.assertThrows(JsonStreamParser.JsonParsingException.class,
+                ()->JsonStreamParser.parseJson("[ 1 2 ]", new DummyJsonStreamConsumer()));
+        assertEquals(1, first.getLine(), first.getMessage());
+        JsonStreamParser.JsonParsingException third = org.junit.jupiter.api.Assertions.assertThrows(JsonStreamParser.JsonParsingException.class,
+                ()->JsonStreamParser.parseJson("[\n  1,\n  2 3\n]", new DummyJsonStreamConsumer()));
+        assertEquals(3, third.getLine(), third.getMessage());
+        assertEquals("array elements must be separated by , at 3:5", third.getMessage());
+        }
+
     @Test
     void simpleNumberTest1()
         {
@@ -62,6 +76,13 @@ class JsonStreamParserTest
         assertEquals(Arrays.asList("[", "num:34", "num:56", "num:78", "]"), record("[34,56,78]"));
         }
 
+    /** a number with an exponent beyond the range of double keeps its exponent (1e400 came out as 1) */
+    @Test
+    void largeExponentIsKept()
+        {
+        assertEquals(Arrays.asList("[", "dec:1E+400", "dec:-2.5E-400", "dbl:1.0E300", "]"), record("[1e400, -2.5e-400, 1e300]"));
+        }
+
     private static List<String> record(final String json)
         {
         RecordingJsonStreamConsumer consumer = new RecordingJsonStreamConsumer();
@@ -83,6 +104,8 @@ class JsonStreamParserTest
         @Override public void consumeNumberInteger(int line, int column, int level, int i) { events.add("num:"+i); }
         @Override public void consumeNumberLong(int line, int column, int level, long l) { events.add("num:"+l); }
         @Override public void consumeNumberBigInteger(int line, int column, int level, BigInteger bigInteger) { events.add("num:"+bigInteger); }
+        @Override public void consumeNumberDouble(int line, int column, int level, double v) { events.add("dbl:"+v); }
+        @Override public void consumeNumberBigDecimal(int line, int column, int level, BigDecimal bigDecimal) { events.add("dec:"+bigDecimal); }
     }
 }
 //___EOF___

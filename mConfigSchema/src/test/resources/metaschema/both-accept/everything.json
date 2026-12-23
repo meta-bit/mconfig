@@ -1,0 +1,28 @@
+{
+  "$schema": "https://meta-bit.github.io/mconfig/schemas/mconfig-schema.meta.json",
+  "$comment": "every property of edition 1 in canonical form",
+  "x-why": "a named schema using every root and entry property",
+  "NAME": "everything",
+  "VERSION": "2.1.0",
+  "EDITION": 1,
+  "ENTRIES": [
+    { "KEY": "server/port", "TYPE": "NUMBER", "DEFAULT": 8080, "PATTERN": "port",
+      "DESCRIPTION": { "en": "Listening port", "de": "Port" }, "ON_INVALID": "FAIL", "WRITE_SCOPE": "USER",
+      "FLAGS": ["MANDATORY"], "x-note": "annotation", "$comment": "annotation" },
+    { "KEY": "server/hosts", "TYPE": "MULTIPLE_STRINGS", "DEFAULT": ["a.example.org", "b.example.org"], "ARITY": "1..n", "HIDDEN": true },
+    { "KEY": "log/levels", "TYPE": "ENUM_SET", "PATTERN": "INFO|WARN|ERROR", "DEFAULT": ["WARN", "ERROR"], "MINARITY": 0, "MAXARITY": -1 },
+    { "KEY": "log/level", "TYPE": "ENUM", "PATTERN": "INFO|WARN|ERROR", "DEFAULT": "WARN", "ON_INVALID": "FALLBACK" },
+    { "KEY": "db/password", "TYPE": "STRING", "SECRET": true, "FLAGS": ["SECRET"] },
+    { "KEY": "db/key", "TYPE": "BYTES", "SECRET": true },
+    { "KEY": "data/dir", "TYPE": "FILEPATH", "MANDATORY": { "EXISTS": false, "IS_DIRECTORY": true, "CAN_WRITE": false } },
+    { "KEY": "data/file", "TYPE": "FILEPATH", "MANDATORY": { "IS_FILE": true } },
+    { "KEY": "valid/until", "TYPE": "DATETIME", "MANDATORY": { "AFTER": "2020-01-01T00:00:00Z", "BEFORE": "2100-01-01T00:00:00Z", "REQUIRE_OFFSET": true } },
+    { "KEY": "start/day", "TYPE": "DATE", "MANDATORY": { "AFTER": "2020-01-01" } },
+    { "KEY": "start/time", "TYPE": "TIME", "DEFAULT": "08:00", "MANDATORY": { "BEFORE": "12:00" } },
+    { "KEY": "timeout", "TYPE": "DURATION", "DEFAULT": "PT30S", "ARITY": 1 },
+    { "KEY": "home", "TYPE": "URI", "DEFAULT": "https://example.org/" },
+    { "KEY": "enabled", "TYPE": "BOOLEAN", "DEFAULT": true },
+    { "KEY": "token.length", "TYPE": "NUMBER", "PATTERN": "[22, 256]", "DEFAULT": 34 },
+    { "KEY": "plain" }
+  ]
+}

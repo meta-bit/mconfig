@@ -18,6 +18,7 @@ import org.metabit.platform.support.config.spi.LogSafe;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.*;
+import java.util.regex.PatternSyntaxException;
 
 import static org.metabit.library.format.json.JsonStreamWriter.jsonEscapeStringContent;
 
@@ -147,6 +148,11 @@ public class JsonConfigSchemaParser
             // logger: the Schema was not good.
             throw new ConfigSchemaException(ex.getMessage(), ex, ex.getLine(), ex.getColumn());
             }
+        catch (SchemaPropertyException ex)
+            {
+            // a property value the schema format does not accept: mConfig's own reason, naming entry and property
+            throw new ConfigSchemaException("the schema is refused: "+ex.getMessage(), Collections.singletonList(ex.getMessage()));
+            }
         catch (IllegalArgumentException ex)
             {
             // logger: the Schema was not good.
@@ -155,15 +161,23 @@ public class JsonConfigSchemaParser
         // an edition this reader does not know comes first: the other checks would judge the file by the wrong rules
         if (!mfcsp.getEditionProblems().isEmpty())
             {
-            throw new ConfigSchemaException("the schema is refused: " + String.join("; ", mfcsp.getEditionProblems()), 0, 0);
+            throw new ConfigSchemaException("the schema is refused: " + String.join("; ", mfcsp.getEditionProblems()), mfcsp.getEditionProblems());
             }
-        // a schema is a contract, like code: markers mConfig does not enforce (M4) and mistyped keys refuse it as a
-        // whole, with all problems named at once
-        if (!mfcsp.getUnenforcedFlagProblems().isEmpty())
+        // a schema is a contract, like code: entries without KEY, markers mConfig does not enforce (M4) and mistyped
+        // keys refuse it as a whole, with all problems named at once
+        List<String> contractProblems = new ArrayList<>(mfcsp.getMissingKeyProblems());
+        contractProblems.addAll(mfcsp.getUnenforcedFlagProblems());
+        contractProblems.addAll(mfcsp.getUnenforcedPropertyProblems());
+        if (!contractProblems.isEmpty())
             {
-            throw new ConfigSchemaException("the schema is refused: "
-                    +String.join("; ", mfcsp.getUnenforcedFlagProblems())
-                    +". Only MANDATORY is enforced among the FLAGS; for secrets use \"SECRET\": true.", 0, 0);
+            String hint;
+            if (!mfcsp.getUnenforcedFlagProblems().isEmpty())
+                { hint = ". Only MANDATORY is enforced among the FLAGS; for secrets use \"SECRET\": true."; }
+            else if (!mfcsp.getMissingKeyProblems().isEmpty())
+                { hint = ". Expected a JSON array of entry objects, each with its own KEY: [ { \"KEY\": \"server/port\", \"TYPE\": \"NUMBER\" } ]."; }
+            else
+                { hint = "; leave it out until mConfig enforces it."; }
+            throw new ConfigSchemaException("the schema is refused: " + String.join("; ", contractProblems) + hint, contractProblems);
             }
         // a schema without entries is never intended; it is what a wrong shape parses to (M5).
         // Loading it silently would leave every entry without schema, including SECRET protection.
@@ -181,7 +195,52 @@ public class JsonConfigSchemaParser
                         +"or { \"NAME\": ..., \"ENTRIES\": [ ... ] }. An object keyed by configuration key is not a schema.", 0, 0);
                 }
             }
+        // a DEFAULT that cannot serve as a value: warned once per load (since 0.9.1); refusing the schema is for 0.9.10
+        if (logger != null)
+            {
+            for (Map.Entry<String, ConfigSchema> schema : resultmap.entrySet())
+                {
+                if (schema.getValue() instanceof ConfigSchemaImpl)
+                    { ((ConfigSchemaImpl) schema.getValue()).warnAboutInvalidDefaults(logger, schema.getKey()); }
+                }
+            }
         return resultmap;
+        }
+
+    /**
+     * a schema property with a value it does not accept. Unchecked, since it is thrown from within the JSON stream
+     * callbacks; {@link #parseJSON} turns it into a {@link ConfigSchemaException} naming entry and property. The
+     * reason never quotes a DEFAULT or a boolean property's value.
+     */
+    static final class SchemaPropertyException extends IllegalArgumentException
+    {
+        private static final long serialVersionUID = 1L;
+
+        SchemaPropertyException(String reason)
+            {
+            super(reason);
+            }
+    }
+
+    /**
+     * a JSON number without fractional part, as a long: 1, and also 1.0 or 1e0, which JSON and JSON Schema treat as the
+     * same number (since 0.9.1; the meta-schema cannot tell them apart).
+     *
+     * @return the value; null for anything else, a fraction, and integers beyond the range of long
+     */
+    static Long integralValue(Object value)
+        {
+        if (value instanceof Integer || value instanceof Long)
+            { return ((Number) value).longValue(); }
+        if (!(value instanceof Double || value instanceof BigDecimal))
+            { return null; }
+        try
+            {
+            BigDecimal decimal = (value instanceof Double) ? BigDecimal.valueOf((Double) value) : (BigDecimal) value;
+            return decimal.longValueExact();
+            }
+        catch (NumberFormatException | ArithmeticException e)
+            { return null; } // infinite, a fraction, or beyond long
         }
 
     // mapping class internal to the Schema converter.
@@ -275,38 +334,31 @@ public class JsonConfigSchemaParser
             // See devdocs/config_schemas_internals.md for more details.
             data.forEach((k, v) -> norm.put(k.toUpperCase(), v));
 
-            if (norm.containsKey("KEY")) entry.key = (String) norm.get("KEY");
+            if (norm.containsKey("KEY"))
+                {
+                Object key = norm.get("KEY");
+                if (!(key instanceof String))
+                    { throw refused(entry, "KEY must be a string"); }
+                entry.key = (String) key;
+                }
             if (norm.containsKey("TYPE"))
                 {
-                String t = String.valueOf(norm.get("TYPE")).toUpperCase();
-                entry.type = ConfigEntryType.valueOf(t);
+                entry.type = enumValue(entry, "TYPE", norm.get("TYPE"), ConfigEntryType.class, null);
                 }
 
             if (norm.containsKey("MINARITY"))
                 {
-                entry.setMinArity(((Number) norm.get("MINARITY")).intValue());
+                entry.setMinArity(intValue(entry, "MINARITY", norm.get("MINARITY")));
                 }
             if (norm.containsKey("MAXARITY"))
                 {
-                entry.setMaxArity(((Number) norm.get("MAXARITY")).intValue());
+                entry.setMaxArity(intValue(entry, "MAXARITY", norm.get("MAXARITY")));
                 }
             if (norm.containsKey("ARITY"))
                 {
-                String arity = String.valueOf(norm.get("ARITY"));
-                if (arity.contains(".."))
-                    {
-                    String[] parts = arity.split("\\.\\.");
-                    entry.setMinArity(parseArityPart(parts[0]));
-                    entry.setMaxArity(parseArityPart(parts[1]));
-                    }
-                else
-                    {
-                    int val = parseArityPart(arity);
-                    entry.setMinArity(val);
-                    entry.setMaxArity(val);
-                    }
+                applyArity(entry, norm.get("ARITY"));
                 }
-            
+
             if (norm.containsKey("DESCRIPTION"))
                 {
                 Object desc = norm.get("DESCRIPTION");
@@ -322,52 +374,75 @@ public class JsonConfigSchemaParser
                     entry.description = String.valueOf(desc);
                     }
                 }
-            if (norm.containsKey("DEFAULT")) entry.defaultValue = normalizeDefaultValue(norm.get("DEFAULT"));
+            if (norm.containsKey("DEFAULT"))
+                {
+                Object defaultValue = norm.get("DEFAULT");
+                // an object has no value form; it was stored as its Java text "{x=1}". The value is not quoted.
+                boolean scalarOrList = !(defaultValue instanceof Map);
+                if (defaultValue instanceof List)
+                    {
+                    for (Object element : (List<?>) defaultValue)
+                        {
+                        if (element instanceof Map || element instanceof List)
+                            { scalarOrList = false; }
+                        }
+                    }
+                if (!scalarOrList)
+                    { throw refused(entry, "DEFAULT must be a single value or a list of single values, not an object or a nested list"); }
+                entry.defaultValue = normalizeDefaultValue(defaultValue);
+                }
 
             if (norm.containsKey("PATTERN"))
                 {
-                entry.setValidationPattern((String) norm.get("PATTERN"));
+                Object pattern = norm.get("PATTERN");
+                if (!(pattern instanceof String))
+                    { throw refused(entry, "PATTERN must be a string"); }
+                try
+                    {
+                    entry.setValidationPattern((String) pattern);
+                    }
+                catch (PatternSyntaxException e)
+                    {
+                    // the description names the problem, not the pattern; the meta-schema checks it as well (since 0.9.1)
+                    throw refused(entry, "PATTERN is not a valid regular expression ("+e.getDescription()+" near index "+e.getIndex()+")");
+                    }
                 }
-            
-            Object secret = norm.get("SECRET");
-            if (secret != null)
+
+            // a JSON boolean only: "SECRET": "yes" used to mean false, leaving a credential unprotected without a word
+            if (norm.containsKey("SECRET"))
                 {
-                if (secret instanceof Boolean) entry.setSecret((Boolean) secret);
-                else entry.setSecret(Boolean.parseBoolean(String.valueOf(secret)));
+                entry.setSecret(booleanValue(entry, "SECRET", norm.get("SECRET")));
                 }
-            
-            Object scopes = norm.get("SCOPES");
-            if (scopes instanceof List)
+
+            if (norm.containsKey("SCOPES"))
                 {
                 EnumSet<ConfigScope> set = EnumSet.noneOf(ConfigScope.class);
-                for (Object s : (List<?>) scopes)
+                for (Object s : listValue(entry, "SCOPES", norm.get("SCOPES")))
                     {
-                    set.add(ConfigScope.valueOf(String.valueOf(s).toUpperCase()));
+                    set.add(enumValue(entry, "SCOPES", s, ConfigScope.class, null));
                     }
                 entry.setScopes(set);
                 }
 
-            Object flags = norm.get("FLAGS");
-            if (flags instanceof List)
+            if (norm.containsKey("FLAGS"))
                 {
                 EnumSet<ConfigEntry.ConfigEntryFlags> set = EnumSet.noneOf(ConfigEntry.ConfigEntryFlags.class);
-                for (Object f : (List<?>) flags)
+                for (Object f : listValue(entry, "FLAGS", norm.get("FLAGS")))
                     {
-                    set.add(ConfigEntry.ConfigEntryFlags.valueOf(String.valueOf(f).toUpperCase()));
+                    // all flags parse; the ones not enforced are refused with their own reason (collectUnenforcedFlags)
+                    set.add(enumValue(entry, "FLAGS", f, ConfigEntry.ConfigEntryFlags.class, "MANDATORY, SECRET"));
                     }
                 entry.setFlags(set);
                 }
 
             if (norm.containsKey("HIDDEN"))
                 {
-                Object hidden = norm.get("HIDDEN");
-                if (hidden instanceof Boolean) entry.setHidden((Boolean) hidden);
-                else entry.setHidden(Boolean.parseBoolean(String.valueOf(hidden)));
+                entry.setHidden(booleanValue(entry, "HIDDEN", norm.get("HIDDEN")));
                 }
 
             if (norm.containsKey("WRITE_SCOPE"))
                 {
-                entry.setWriteScope(ConfigScope.valueOf(String.valueOf(norm.get("WRITE_SCOPE")).toUpperCase()));
+                entry.setWriteScope(enumValue(entry, "WRITE_SCOPE", norm.get("WRITE_SCOPE"), ConfigScope.class, null));
                 }
 
             if (norm.containsKey("ON_INVALID"))
@@ -376,13 +451,43 @@ public class JsonConfigSchemaParser
                 }
 
             Object mandatoryBlock = norm.get("MANDATORY");
+            if (mandatoryBlock != null && !(mandatoryBlock instanceof Map))
+                {
+                // "MANDATORY": true would otherwise be ignored, and the entry not be mandatory
+                throw refused(entry, "MANDATORY must be an object (the block of requirements); for an entry that must be present, use \"FLAGS\": [\"MANDATORY\"]");
+                }
             if (mandatoryBlock instanceof Map)
                 {
                 Map<?, ?> m = (Map<?, ?>) mandatoryBlock;
-                
+
                 // If a key is added here, it means older versions of the library will reject schemas
                 // that use this feature inside a MANDATORY block, which is the intended future-proofing behavior.
-                List<String> knownMandatoryKeys = Arrays.asList("EXISTS", "IS_DIRECTORY", "IS_FILE", "CAN_WRITE", "AFTER", "BEFORE", "REQUIRE_OFFSET", "SCHEME", "REQUIRE_PATH");
+                // Only keys mConfig checks belong here: a known key that is not checked defeats the block (since 0.9.1
+                // SCHEME and REQUIRE_PATH are no longer listed; nothing checked them).
+                List<String> knownMandatoryKeys = Arrays.asList("EXISTS", "IS_DIRECTORY", "IS_FILE", "CAN_WRITE", "AFTER", "BEFORE", "REQUIRE_OFFSET");
+                for (Object k : m.keySet())
+                    {
+                    String blockKey = String.valueOf(k).toUpperCase(Locale.ROOT);
+                    Object blockValue = m.get(k);
+                    if ("AFTER".equals(blockKey) || "BEFORE".equals(blockKey))
+                        {
+                        if (!(blockValue instanceof String))
+                            { throw refused(entry, "MANDATORY "+blockKey+" must be a string (ISO-8601, or \"now\")"); }
+                        }
+                    else if (knownMandatoryKeys.contains(blockKey) && !(blockValue instanceof Boolean))
+                        {
+                        // "EXISTS": "true" used to mean false: the requirement went unchecked
+                        throw refused(entry, "MANDATORY "+blockKey+" must be true or false (a JSON boolean)");
+                        }
+                    // a check on a type it does not apply to was ignored; the block promises every requirement is met
+                    String appliesTo = appliesTo(blockKey);
+                    ConfigEntryType declared = (entry.type != null) ? entry.type : ConfigEntryType.STRING;
+                    if (appliesTo != null && !Arrays.asList(appliesTo.split(" ")).contains(declared.name()))
+                        {
+                        throw refused(entry, "MANDATORY "+blockKey+" applies to "+appliesTo.replace(" ", ", ")+" entries only, not "
+                                +declared.name()+((entry.type == null) ? " (no TYPE means STRING)" : ""));
+                        }
+                    }
 
                 if (entry.type == ConfigEntryType.FILEPATH)
                     {
@@ -469,17 +574,142 @@ public class JsonConfigSchemaParser
                 if (handling.name().equals(text))
                     { return handling; }
                 }
-            throw new IllegalArgumentException("schema entry '"+key+"': ON_INVALID must be FALLBACK or FAIL, not \""+value+"\"");
+            throw new SchemaPropertyException(entryName(key)+": ON_INVALID must be FALLBACK or FAIL, not \""+LogSafe.text(String.valueOf(value))+"\"");
             }
 
-        private static int parseArityPart(String part)
+        /**
+         * ARITY: a non-negative number, or a range "min..max" with max a number, "*" or "n". Anything else refuses the
+         * schema with a reason, instead of a NumberFormatException or ArrayIndexOutOfBoundsException.
+         */
+        private static void applyArity(ConfigSchemaEntry entry, Object value)
             {
-            part = part.trim();
-            if ("*".equals(part) || "n".equalsIgnoreCase(part))
+            String hint = "ARITY must be a number or a range such as \"1..5\" or \"1..*\"";
+            if (value instanceof Double || value instanceof BigDecimal)
                 {
-                return -1;
+                Long integral = integralValue(value);
+                if (integral == null)
+                    { throw refused(entry, hint); }
+                value = integral;
                 }
-            return Integer.parseInt(part);
+            if (!(value instanceof String || value instanceof Integer || value instanceof Long))
+                { throw refused(entry, hint); }
+            String arity = String.valueOf(value).trim();
+            String[] parts = arity.split("\\.\\.", -1);
+            try
+                {
+                if (parts.length == 1)
+                    {
+                    int val = Integer.parseInt(parts[0].trim());
+                    if (val < 0) { throw refused(entry, hint); }
+                    entry.setMinArity(val);
+                    entry.setMaxArity(val);
+                    }
+                else if (parts.length == 2)
+                    {
+                    int min = Integer.parseInt(parts[0].trim());
+                    String upper = parts[1].trim();
+                    int max = ("*".equals(upper) || "n".equalsIgnoreCase(upper)) ? -1 : Integer.parseInt(upper);
+                    if (min < 0 || max < -1) { throw refused(entry, hint); }
+                    entry.setMinArity(min);
+                    entry.setMaxArity(max);
+                    }
+                else
+                    { throw refused(entry, hint); }
+                }
+            catch (NumberFormatException e)
+                { throw refused(entry, hint); }
+            }
+
+        /** @return the types a MANDATORY block key checks, separated by blanks; null for a key this reader does not know. */
+        private static String appliesTo(String blockKey)
+            {
+            switch (blockKey)
+                {
+                case "EXISTS":
+                case "IS_DIRECTORY":
+                case "IS_FILE":
+                case "CAN_WRITE":
+                    return "FILEPATH";
+                case "AFTER":
+                case "BEFORE":
+                    return "DATE TIME DATETIME";
+                case "REQUIRE_OFFSET":
+                    return "DATETIME";
+                default:
+                    return null;
+                }
+            }
+
+        /** an integer property (MINARITY, MAXARITY): a JSON integer within int range; 1.0 counts as 1. */
+        private static int intValue(ConfigSchemaEntry entry, String property, Object value)
+            {
+            Long integral = integralValue(value);
+            if (integral != null && integral >= Integer.MIN_VALUE && integral <= Integer.MAX_VALUE)
+                { return integral.intValue(); }
+            throw refused(entry, property+" must be an integer (up to "+Integer.MAX_VALUE+")");
+            }
+
+        /** a boolean property: a JSON boolean only. The value is not quoted; it is next to SECRET. */
+        private static boolean booleanValue(ConfigSchemaEntry entry, String property, Object value)
+            {
+            if (value instanceof Boolean)
+                { return (Boolean) value; }
+            throw refused(entry, property+" must be true or false (a JSON boolean, not a string)");
+            }
+
+        /** a list property (FLAGS, SCOPES): a JSON array. */
+        private static List<?> listValue(ConfigSchemaEntry entry, String property, Object value)
+            {
+            if (value instanceof List)
+                { return (List<?>) value; }
+            throw refused(entry, property+" must be a list, e.g. [\"…\"]");
+            }
+
+        /**
+         * a value naming an enum constant, case-insensitive.
+         *
+         * @param allowed the values to name in the reason; null names all constants
+         */
+        private static <E extends Enum<E>> E enumValue(ConfigSchemaEntry entry, String property, Object value, Class<E> type, String allowed)
+            {
+            if (value instanceof String)
+                {
+                String text = ((String) value).trim().toUpperCase(Locale.ROOT);
+                for (E constant : type.getEnumConstants())
+                    {
+                    if (constant.name().equals(text))
+                        { return constant; }
+                    }
+                }
+            StringJoiner names = new StringJoiner(", ");
+            if (allowed != null)
+                { names.add(allowed); }
+            else
+                {
+                for (E constant : type.getEnumConstants())
+                    { names.add(constant.name()); }
+                }
+            String shown = (value instanceof String) ? "\""+LogSafe.text((String) value)+"\"" : "a "+jsonKind(value);
+            throw refused(entry, property+" must be one of "+names+", not "+shown);
+            }
+
+        private static String jsonKind(Object value)
+            {
+            if (value instanceof Boolean) return "boolean";
+            if (value instanceof Number) return "number";
+            if (value instanceof List) return "list";
+            if (value instanceof Map) return "object";
+            return "value";
+            }
+
+        private static String entryName(String key)
+            {
+            return (key == null) ? "a schema entry without KEY" : "schema entry '"+LogSafe.text(key)+"'";
+            }
+
+        private static SchemaPropertyException refused(ConfigSchemaEntry entry, String reason)
+            {
+            return new SchemaPropertyException(entryName(entry.key)+": "+reason);
             }
 
         @Override public void consumeNumberInteger(int line, int column, int level, int i) { addValue(i); }
@@ -507,6 +737,8 @@ public class JsonConfigSchemaParser
         private final Map<String, ConfigSchema> resultStorage;
         private final List<String>              unenforcedFlagProblems = new ArrayList<>();
         private final List<String>              editionProblems        = new ArrayList<>();
+        private final List<String>              missingKeyProblems     = new ArrayList<>();
+        private final List<String>              unenforcedPropertyProblems = new ArrayList<>();
 
         /** the highest schema file format edition this reader understands (MLIB-135). */
         static final int SUPPORTED_EDITION = 1;
@@ -518,6 +750,12 @@ public class JsonConfigSchemaParser
         /** documented as markers, but only as FLAGS values, and not enforced: refused as properties. */
         static final Set<String> NOT_PARSED_KEYS = Collections.unmodifiableSet(new LinkedHashSet<>(Arrays.asList(
                 "SENSITIVE", "READ_ONLY", "WRITE_ONLY")));
+        /**
+         * parsed properties mConfig does not act on yet: refused, as a schema promising a restriction mConfig does not
+         * apply would mislead (since 0.9.1). SCOPES (where an entry may be set) was read and never consulted.
+         */
+        static final Set<String> UNENFORCED_PROPERTIES = Collections.unmodifiableSet(new LinkedHashSet<>(Collections.singletonList(
+                "SCOPES")));
 
         private enum ParsingScope { ROOT, SCHEMA_LIST, SCHEMA, ENTRY_LIST, ENTRY, NESTED_OBJECT, NESTED_ARRAY }
         private final Deque<ParsingScope> scopeStack = new ArrayDeque<>();
@@ -579,7 +817,12 @@ public class JsonConfigSchemaParser
             
             currentObjectData = objectStack.isEmpty() ? null : objectStack.pop();
 
-            if (currentObjectData != null && !objKey.isEmpty())
+            if (scopeStack.peek() == ParsingScope.NESTED_ARRAY)
+                {
+                // an object inside a value list (e.g. DEFAULT): it belongs to the list, so the property check sees it
+                if (currentArrayData != null) currentArrayData.add(data);
+                }
+            else if (currentObjectData != null && !objKey.isEmpty())
                 {
                 currentObjectData.put(objKey, data);
                 }
@@ -607,9 +850,11 @@ public class JsonConfigSchemaParser
             Map<String, Object> norm = new HashMap<>();
             data.forEach((k, v) -> norm.put(k.toUpperCase(), v));
 
-            String name = (String) norm.getOrDefault("NAME", parentName);
-            if (name == null) name = "";
-            ConfigSchemaImpl schema = (ConfigSchemaImpl) resultStorage.computeIfAbsent(name, k -> new ConfigSchemaImpl());
+            Object nameValue = norm.getOrDefault("NAME", parentName);
+            if (nameValue != null && !(nameValue instanceof String))
+                { throw new SchemaPropertyException("schema NAME must be a string"); } // was a ClassCastException
+            String name = (nameValue == null) ? "" : (String) nameValue;
+            ConfigSchemaImpl schema = (ConfigSchemaImpl) resultStorage.computeIfAbsent(name, k -> new ConfigSchemaImpl(k));
             if (norm.containsKey("VERSION"))
                 {
                 schema.setVersion(String.valueOf(norm.get("VERSION")));
@@ -681,7 +926,7 @@ public class JsonConfigSchemaParser
                 // Format 1 or 3: entries directly under the config name or at top
                 String name = (parentScope == ParsingScope.SCHEMA_LIST || parentScope == ParsingScope.SCHEMA || parentScope == ParsingScope.ENTRY) ? parentName : "";
                 if (name == null) name = "";
-                ConfigSchema schema = resultStorage.computeIfAbsent(name, k -> new ConfigSchemaImpl());
+                ConfigSchema schema = resultStorage.computeIfAbsent(name, k -> new ConfigSchemaImpl(k));
                 schema.addSchemaEntry(entry);
                 }
             }
@@ -733,9 +978,22 @@ public class JsonConfigSchemaParser
          */
         private void checkEntryKeys(String entryKey, Map<String, Object> data)
             {
+            // an entry without KEY applies to nothing; it is what a wrong shape parses to (since 0.9.1 refused, was a WARNING)
+            if (entryKey == null || entryKey.isEmpty())
+                {
+                List<String> names = new ArrayList<>();
+                for (String rawKey : new TreeSet<>(data.keySet()))
+                    { names.add(LogSafe.text(rawKey)); }
+                missingKeyProblems.add("an entry has no KEY (its properties: " + (names.isEmpty() ? "none" : String.join(", ", names)) + ")");
+                }
             for (String rawKey : data.keySet())
                 {
                 String key = rawKey.toUpperCase(Locale.ROOT);
+                if (UNENFORCED_PROPERTIES.contains(key))
+                    {
+                    unenforcedPropertyProblems.add("'" + LogSafe.text(entryKey) + "': " + key + " is not enforced yet");
+                    continue;
+                    }
                 if (ENTRY_KEYS.contains(key) || key.startsWith("X-") || key.startsWith("$"))
                     { continue; }
                 // a key containing SECRET (IS_SECRET, SECRET_KEY) is meant as SECRET; ignoring it would leave the value
@@ -801,8 +1059,9 @@ public class JsonConfigSchemaParser
                 { return; }
             String which = schemaName.isEmpty() ? "the schema" : "schema '" + LogSafe.text(schemaName) + "'";
             long value;
-            if (edition instanceof Integer || edition instanceof Long)
-                { value = ((Number) edition).longValue(); }
+            Long integral = integralValue(edition);
+            if (integral != null)
+                { value = integral; }
             else if (edition instanceof BigInteger)
                 { value = Long.MAX_VALUE; } // beyond any edition this reader knows
             else
@@ -831,6 +1090,18 @@ public class JsonConfigSchemaParser
         List<String> getUnenforcedFlagProblems()
             {
             return unenforcedFlagProblems;
+            }
+
+        /** @return one line per entry using a property that is not enforced yet; empty if none. */
+        List<String> getUnenforcedPropertyProblems()
+            {
+            return unenforcedPropertyProblems;
+            }
+
+        /** @return one line per entry without KEY; empty if none. */
+        List<String> getMissingKeyProblems()
+            {
+            return missingKeyProblems;
             }
 
         @Override
@@ -874,8 +1145,13 @@ public class JsonConfigSchemaParser
             String arrKey = keyStack.pop();
             List<Object> data = arrayStack.pop();
             currentArrayData = arrayStack.peek();
-            
-            if (currentObjectData != null && !arrKey.isEmpty())
+
+            if (scopeStack.peek() == ParsingScope.NESTED_ARRAY)
+                {
+                // a list inside a value list: it belongs to the outer list
+                if (currentArrayData != null) currentArrayData.add(data);
+                }
+            else if (currentObjectData != null && !arrKey.isEmpty())
                 {
                 currentObjectData.put(arrKey, data);
                 }

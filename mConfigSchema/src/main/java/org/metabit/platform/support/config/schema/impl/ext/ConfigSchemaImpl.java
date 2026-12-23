@@ -10,12 +10,9 @@ import org.metabit.platform.support.config.*;
 import org.metabit.platform.support.config.interfaces.ConfigFactoryContext;
 import org.metabit.platform.support.config.spi.ConfigStorageLocations;
 import org.metabit.platform.support.config.interfaces.DefaultsSink;
-import org.metabit.platform.support.config.spi.ConfigLoggers;
 import org.metabit.platform.support.config.interfaces.ConfigEntrySpecification;
 import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
 import org.metabit.platform.support.config.interfaces.ConfigLoggingInterface;
-import org.metabit.platform.support.config.spi.ConfigEntryMetadata;
-import org.metabit.platform.support.config.spi.GenericConfigEntryLeaf;
 
 import java.util.*;
 
@@ -30,33 +27,47 @@ public class ConfigSchemaImpl implements ConfigSchema
 {
     private final Map<String, ConfigSchemaEntry> lut;
 
-    private boolean immutable = false;
-
-    private       boolean                    refuseUndefinedEntries; // if true, ignore/pass undefined entries
-    private       boolean                    replaceDefaultLayer; // if true, ignore/pass undefined entries
-    private       ConfigLoggingInterface     logger;
     private       String                     version;
     private final SchemaDefaultConfigStorage schemaDefaultConfigSource;
+    private final String                     name; // of the configuration; names the location of the defaults
 
     public ConfigSchemaImpl()
         {
+        this("schema");
+        }
+
+    /**
+     * @param name name of the configuration this schema is for; shown as the location of its defaults
+     * @since 0.9.1
+     */
+    public ConfigSchemaImpl(String name)
+        {
         this.lut = new HashMap<>();
-        this.logger = ConfigLoggers.none();
         this.schemaDefaultConfigSource = new SchemaDefaultConfigStorage();
+        this.name = (name == null || name.isEmpty()) ? "schema" : name;
         }
 
 
-    /*
-    the init is at runtime, where settings are available. -- check
+    /**
+     * warn about each DEFAULT that does not pass its own entry's check: it is not used, so the key needs a
+     * configured value (since 0.9.1; refusing such a schema is planned for 0.9.10).
+     *
+     * @param logger     where to warn
+     * @param schemaName the name the schema was loaded under; may be empty for a schema file in array form
      */
-    /** {@inheritDoc} */
-    @Override
-    public void init(ConfigFactoryContext ctx)
+    void warnAboutInvalidDefaults(ConfigLoggingInterface logger, String schemaName)
         {
-        this.logger = ctx.getLogger();
-        this.refuseUndefinedEntries = ctx.getSettings().getBoolean(ConfigFeature.SCHEMA_STRICT_MODE);
-        this.replaceDefaultLayer = ctx.getSettings().getBoolean(ConfigFeature.SCHEMA_RESETS_DEFAULTS);
-        immutable = true;
+        String which = (schemaName == null || schemaName.isEmpty()) ? "a schema" : "schema \""+LogSafe.text(schemaName)+"\"";
+        Map<String, ConfigSchemaEntry> sorted = new TreeMap<>(Comparator.nullsFirst(Comparator.<String>naturalOrder())); // an entry without KEY has none
+        sorted.putAll(lut);
+        for (Map.Entry<String, ConfigSchemaEntry> entry : sorted.entrySet())
+            {
+            if (!entry.getValue().hasValidDefault())
+                {
+                logger.warn(which+": the DEFAULT of key \""+LogSafe.text(entry.getKey())
+                        +"\" does not match its TYPE or PATTERN; it is not used, the key needs a configured value.");
+                }
+            }
         }
 
 
@@ -97,21 +108,19 @@ public class ConfigSchemaImpl implements ConfigSchema
     /** {@inheritDoc} */
     public void transferDefaults(DefaultsSink defaultLayer)
         {
-        if (this.replaceDefaultLayer)
-            defaultLayer.clear();
-
-        ConfigStorageLocation defaultLayerSchemaLocation = ConfigStorageLocations.of(ConfigScope.PRODUCT, schemaDefaultConfigSource, null, schemaDefaultConfigSource);
+        // a stable, readable handle: the configuration's name (was the storage object, printed as a hash code).
+        // A schema file in array form does not name its configuration; the defaults layer it fills does.
+        Object sinkHandle = (defaultLayer.getLocation() != null) ? defaultLayer.getLocation().getHandle() : null;
+        String configName = (sinkHandle instanceof String && !((String) sinkHandle).isEmpty()) ? (String) sinkHandle : name;
+        ConfigStorageLocation defaultLayerSchemaLocation = ConfigStorageLocations.of(ConfigScope.PRODUCT, schemaDefaultConfigSource, null, configName);
         for (Map.Entry<String, ConfigSchemaEntry> entry : lut.entrySet())
             {
             String key = entry.getKey();
             ConfigSchemaEntry cse = entry.getValue();
-            String stringDefault = cse.getDefault();
-            if (stringDefault == null) continue;
-
-            ConfigEntryMetadata meta = new ConfigEntryMetadata(defaultLayerSchemaLocation);
-            meta.setSpecification(cse);
-            ConfigEntry ce = new GenericConfigEntryLeaf(key, stringDefault, ConfigEntryType.STRING, meta);
-            defaultLayer.putEntry(key, ce);
+            if (cse.getDefault() == null) continue;
+            // typed as declared (since 0.9.1); a default failing its own check stays text, is rejected on read and
+            // reported by validate(); init() warned about it
+            defaultLayer.putEntry(key, cse.createDefaultEntry(defaultLayerSchemaLocation));
             }
         return;
         }
@@ -147,24 +156,13 @@ public class ConfigSchemaImpl implements ConfigSchema
             {
             return matchingSchemaEntry.validate(entry);
             }
-        else // no matching Schema entry found for this key
-            {
-            if (refuseUndefinedEntries)
-                {
-                if (logger != null)
-                    logger.debug("config entry not defined for key \""+LogSafe.text(fullKey)+"\"");
-                return ValidationResult.invalid(ValidationResult.Reason.UNDEFINED_KEY, null);
-                }
-            return ValidationResult.VALID;
-            }
+        // a key the schema does not declare passes; SCHEMA_STRICT_MODE is applied by the configuration
+        return ValidationResult.VALID;
         }
 
     @Override
     public void addSchemaEntry(final String format1)
         {
-        if (immutable) {
-            throw new UnsupportedOperationException("ConfigSchema is immutable and cannot be modified after init().");
-        }
         throw new UnsupportedOperationException("Condensed string format support removed. Use JSON or programmatic addSchemaEntry.");
         }
 
@@ -174,9 +172,6 @@ public class ConfigSchemaImpl implements ConfigSchema
     public void addSchemaEntry(final String fullKey, ConfigEntryType type, final String validitySchema, final Object defaultValue, final String description, EnumSet<ConfigEntry.ConfigEntryFlags> flags, EnumSet<ConfigScope> scopes)
             throws ConfigCheckedException
         {
-        if (immutable) {
-            throw new UnsupportedOperationException("ConfigSchema is immutable and cannot be modified after init().");
-        }
         // 1. check fullKey for validity.
         if (fullKey == null || fullKey.isEmpty())
             {
@@ -269,9 +264,6 @@ public class ConfigSchemaImpl implements ConfigSchema
     @Override
     public void addSchemaEntry(ConfigSchemaEntry entry)
         {
-        if (immutable) {
-            throw new UnsupportedOperationException("ConfigSchema is immutable and cannot be modified after init().");
-        }
         if (entry.hasUnknownMandatoryFeatures())
             {
             throw new ConfigException(ConfigException.ConfigExceptionReason.UNKNOWN_MANDATORY_FEATURE, entry.getKey());
@@ -287,10 +279,6 @@ public class ConfigSchemaImpl implements ConfigSchema
 
     public void setVersion(String version)
         {
-        if (immutable)
-            {
-            throw new UnsupportedOperationException("ConfigSchema is immutable and cannot be modified after init().");
-            }
         this.version = version;
         }
 

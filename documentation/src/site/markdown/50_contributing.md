@@ -1,3 +1,6 @@
+---
+description: "How to contribute to mConfig: report bugs and request features in the GitHub issue tracker, and discuss pull requests first."
+---
 # 5.1 Contributing
 
 Feature requests and bug reports are welcome.

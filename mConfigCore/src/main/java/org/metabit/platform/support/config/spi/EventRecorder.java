@@ -26,7 +26,10 @@ public final class EventRecorder
             boolean isFailure = event.getSeverity() == ConfigEvent.Severity.ERROR
                     || (event.getDomain() == ConfigEvent.Domain.PARSE && (event.getKind() == ConfigEvent.Kind.FAILED_GENERIC || event.getKind() == ConfigEvent.Kind.UNSUPPORTED_SYNTAX))
                     || (event.getDomain() == ConfigEvent.Domain.WRITE && event.getKind() == ConfigEvent.Kind.REFUSED_NOT_WRITEABLE)
+                    // a write that does not take effect, within its scope: silently wrong value otherwise (MLIB-191)
+                    || (event.getKind() == ConfigEvent.Kind.SHADOWED && event.getSeverity() == ConfigEvent.Severity.WARNING)
                     || event.getKind() == ConfigEvent.Kind.SOURCE_UNAVAILABLE
+                    || event.getKind() == ConfigEvent.Kind.SKIPPED_PERMISSION_DENIED // configuration missing, values look plausible (MLIB-194)
                     || event.getKind() == ConfigEvent.Kind.VALUE_REJECTED; // a misconfiguration, not detail (MLIB-172)
             if (!isFailure) return;
             }

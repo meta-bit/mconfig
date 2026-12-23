@@ -1,0 +1,21 @@
+[
+  {
+    "KEY": "app/name",
+    "TYPE": "STRING",
+    "DESCRIPTION": "The name of the application.",
+    "DEFAULT": "My Awesome App",
+    "x-why": "the most common form: a list of entries, named like the file"
+  },
+  {
+    "KEY": "app/version",
+    "TYPE": "STRING",
+    "PATTERN": "\\d+\\.\\d+\\.\\d+",
+    "DESCRIPTION": "Application version (SemVer).",
+    "FLAGS": ["MANDATORY"]
+  },
+  {
+    "KEY": "app/debug",
+    "TYPE": "BOOLEAN",
+    "DEFAULT": false
+  }
+]

@@ -1,0 +1,3 @@
+[
+  { "KEY": "data/dir", "TYPE": "STRING", "MANDATORY": { "EXISTS": true }, "x-why": "EXISTS checks FILEPATH entries only; on others it would go unchecked" }
+]

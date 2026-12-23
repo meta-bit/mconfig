@@ -55,8 +55,8 @@ This module is ideal for:
 - **Live Updates**: Supports asynchronous change detection using Kubernetes Watches via HTTP streaming.
 - **Binary Data Support**: Handles both `data` and `binaryData` fields in Kubernetes resources.
 - **dynamic token rotation**: Automatically detects changes to, and reloads ServiceAccount tokens.
-- **dynamic secret rotation**: detects and reloads secrets read through the API when they change. For mounted Secret
-  volumes, change detection follows in 0.9.1; until then a rotated value is seen when the configuration is read anew.
+- **dynamic secret rotation**: detects and reloads secrets read through the API when they change, and mounted Secret
+  volumes when the kubelet rotates them (since 0.9.1).
 - **dynamic configmap rotation**: Automatically detects and reloads configmaps when the API server rotates them, or the files are updated atomically.
 
 ## Configuration

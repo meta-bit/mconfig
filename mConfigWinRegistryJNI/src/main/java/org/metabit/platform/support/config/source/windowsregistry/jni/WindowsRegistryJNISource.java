@@ -434,7 +434,9 @@ public class WindowsRegistryJNISource implements ConfigStorageInstance
     @Override
     public boolean hasChangedSincePreviousCheck(Object storageInstanceHandle)
         {
-        return true;
+        // no change check for the registry yet: changes are read at the next start. "Always changed" (before 0.9.1)
+        // would now mean reading the registry anew at every check interval.
+        return false;
         }
 
     @Override

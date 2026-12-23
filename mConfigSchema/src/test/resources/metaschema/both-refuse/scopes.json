@@ -1,0 +1,3 @@
+[
+  { "KEY": "server/port", "TYPE": "NUMBER", "SCOPES": ["USER", "HOST"], "x-why": "SCOPES is not enforced yet" }
+]

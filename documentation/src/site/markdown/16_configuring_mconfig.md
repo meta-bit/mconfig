@@ -1,3 +1,6 @@
+---
+description: "Configure mConfig settings via builder flags, mconfig.properties, or runtime overrides, and set up Vault, AWS, ZooKeeper, and K8s modules."
+---
 # 1.6 Configuring mConfig and its modules
 
 Your application reads *its* configuration through mConfig; [Getting Started](13_getting_started.md) and

@@ -4,7 +4,7 @@
     <parent>
         <groupId>org.metabit.testing.platform.support.config.test</groupId>
         <artifactId>integrationtests</artifactId>
-        <version>0.9.0</version>
+        <version>0.9.1</version>
     </parent>
 
     <!-- agreement tests between storages and between read paths (MLIB-160): both Kubernetes modules on one class

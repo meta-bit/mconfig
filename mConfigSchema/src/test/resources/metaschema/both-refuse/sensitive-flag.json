@@ -1,0 +1,3 @@
+[
+  { "KEY": "user/email", "TYPE": "STRING", "FLAGS": ["SENSITIVE"], "x-why": "SENSITIVE is not enforced yet" }
+]

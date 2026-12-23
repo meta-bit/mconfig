@@ -113,16 +113,15 @@ public interface ConfigSchema
      */
     void addSchemaEntry(ConfigSchemaEntry entry);
 
-    /*
-    initialize before use. internal function.
-    the init is at runtime, where settings are available. -- check
-     */
     /**
-     * <p>init.</p>
+     * not called by mConfig. A schema is data, independent of the factory using it; the factory's settings
+     * (SCHEMA_STRICT_MODE) are applied by the configuration.
      *
      * @param ctx the factory's context
+     * @deprecated never called; does nothing (since 0.9.1). Removed in 0.9.10.
      */
-    void init(ConfigFactoryContext ctx);
+    @Deprecated
+    default void init(ConfigFactoryContext ctx) { }
 
     /**
      * internal function: set the default layer with the defaults found in the scheme.
@@ -198,21 +197,57 @@ public interface ConfigSchema
     //------------------------------------------------------------------------------------------------------------------
     // java 11 doesn't need the class statics workaround anymore.
     // may have to reactivate for legacy support.
+    /**
+     * parse schemas with the first schema factory that accepts the JSON.
+     * <p>
+     * If none does, the refusal thrown is the last checked one (a factory saying why it refuses the schema); without
+     * one, the last runtime exception is the cause, so a parser defect is not mistaken for "wrong format". The other
+     * refusals are attached as suppressed exceptions (since 0.9.1; before, runtime exceptions were dropped).
+     *
+     * @param jsonFormattedConfigSchema the schema JSON
+     * @param ctx                       the factory's context
+     * @return the schemas, by configuration name ("" for a schema that names none)
+     * @throws ConfigCheckedException if no schema factory accepts the JSON
+     */
     static Map<String, ConfigSchema> fromJSON(final String jsonFormattedConfigSchema, ConfigFactoryContext ctx)
             throws ConfigCheckedException {
         java.util.List<ConfigSchemaFactory> factories = org.metabit.platform.support.config.impl.ModuleContributions.createAll(
                 org.metabit.platform.support.config.interfaces.ConfigModuleDescriptor.ContributionKind.SCHEMA_FACTORY, ConfigSchemaFactory.class, ctx.getClassLoader());
-        ConfigCheckedException lastException = null;
+        org.metabit.platform.support.config.interfaces.ConfigLoggingInterface logger = ctx.getLogger();
+        java.util.List<Exception> refusals = new java.util.ArrayList<>(2);
+        ConfigCheckedException lastChecked = null;
+        RuntimeException lastRuntime = null;
         for (ConfigSchemaFactory factory : factories) {
             try {
                 return factory.createSchemasFromJSON(jsonFormattedConfigSchema, ctx);
-            } catch (Exception e) {
-                // Try next factory
-                if (e instanceof ConfigCheckedException) lastException = (ConfigCheckedException) e;
+            } catch (ConfigCheckedException e) {
+                lastChecked = e;
+                refusals.add(e);
+            } catch (RuntimeException e) {
+                lastRuntime = e;
+                refusals.add(e);
             }
+            // the type only: a parser's message may quote the schema, which may hold a secret's DEFAULT
+            if (logger != null)
+                logger.debug("schema factory "+factory.getClass().getName()+" did not accept the JSON: "+refusals.get(refusals.size()-1).getClass().getName());
         }
-        if (lastException != null) throw lastException;
-        throw new ConfigCheckedException(new RuntimeException("No ConfigSchemaFactory found that can parse the provided JSON."));
+        ConfigCheckedException thrown;
+        Exception inside; // the refusal already contained in what is thrown
+        if (lastChecked != null) {
+            thrown = lastChecked;
+            inside = lastChecked;
+        } else if (lastRuntime != null) {
+            thrown = new ConfigCheckedException(new IllegalArgumentException("no schema factory could parse the JSON ("
+                    +factories.size()+" tried); the cause is the last one's refusal", lastRuntime));
+            inside = lastRuntime;
+        } else {
+            throw new ConfigCheckedException(new IllegalStateException("No ConfigSchemaFactory found that can parse the provided JSON: none is available (mConfigSchema missing?)"));
+        }
+        for (Exception refusal : refusals) {
+            if (refusal != inside)
+                thrown.addSuppressed(refusal);
+        }
+        throw thrown;
     }
 
     static ConfigSchema fromSchemaEntries(Set<ConfigSchemaEntry> entries) throws ConfigCheckedException {

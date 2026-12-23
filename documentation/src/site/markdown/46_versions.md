@@ -1,13 +1,21 @@
+---
+description: "mConfig release plan, compatibility rules before 1.0, API stability levels per package, and the list of released versions."
+---
 # 4.5 Versions
 
-## Release plan (as of 2026-12-06)
+## Release plan (as of 2026-12-23)
 
 This is a plan, not a promise; the CHANGELOG lists what each release actually contains.
 
 **Compatibility.** Before 1.0, incompatible changes come with a new minor version. The incompatible changes of the
-0.9 line are collected in **0.9.0**. Releases 0.9.1 to 0.9.9 add features and fix bugs; code that works with 0.9.0
-keeps working. One exception is announced here in advance: **0.9.10** turns the stricter behaviour that 0.9.x
-introduces as an option into the default, and removes what 0.9.x deprecated.
+0.9 line are collected in **0.9.0**. Releases 0.9.1 to 0.9.9 add features and fix bugs, and aim to keep code that
+works with 0.9.0 working. That is the goal, not an absolute rule: where an API change makes clearly more sense now
+than at 1.0, it comes early, rather than a stop-gap now and a second change later. Such changes are listed in the
+CHANGELOG and in [Migrating to 0.9](48_migrating_to_0_9.md#changes-in-091). **0.9.1** has two: `put()` returns a
+`ConfigWriteResult` (your source compiles unchanged, but code built against 0.9.0 must be recompiled), and the
+interface for single secrets on request is renamed (evolving SPI). One more exception is announced here in advance:
+**0.9.10** turns the stricter behaviour that 0.9.x introduces as an option into the default, and removes what 0.9.x
+deprecated.
 
 **API stability** (since 0.9.0). The Javadoc of each package says how far you can rely on it not to change; a type or method that
 differs says so itself:
@@ -22,10 +30,6 @@ differs says so itself:
 Since 0.9.0, `mconfigcore` no longer exports its internal packages to other JPMS modules; two modules
 (`mconfigformatjsonwithjackson`, `mconfigsourcefilesystem`) still export one `impl` package each. On the class path
 that can't be enforced; there the Javadoc marker is the warning. A `@Stability` annotation is planned for a later 0.9.x.
-
-0.9.1
-change detection fixed where several `Configuration` instances watch one source (known issue since 0.8.17);
-module settings handled the same way in every module; internal consolidation.
 
 0.9.2
 context facts: what mConfig finds out about its environment (host, zone, role).
@@ -45,22 +49,37 @@ secrets, entry flags and POLICY: `READ_ONLY` / `WRITE_ONLY` enforced, secret sou
 locations, as options (default in 0.9.10). Secret values wiped on close in all layers.
 
 0.9.6
-schema format: specified, with an `EDITION` marker, aligned with JSON Schema; allowlist for schema sources;
-the CLI commands `validate` and `propose-schema` complete.
+schema format: specified, with an `EDITION` marker, aligned with JSON Schema, and its published JSON Schema updated
+to match; `SCOPES` (the scopes an entry may be set in) enforced; allowlist for schema sources; the CLI commands
+`validate` and `propose-schema` complete.
 
 0.9.7
 new sources: command-line arguments (picocli), `.env` files; framework bridges; PKCS#11;
-Kubernetes RBAC role generator.
+Kubernetes RBAC role generator; a schema's `VERSION` checked as a semantic version.
 
 0.9.8, 0.9.9
-reserved for additions as they become ready, such as the first secrets providers (OS credential stores) and
-encrypted values.
+reserved for additions as they become ready, such as connectors to the OS credential stores, direct access to Java
+KeyStore / PKCS#12 files, and encrypted values.
 
 0.9.10
 the stricter options from 0.9.x become the default; items deprecated in 0.9.x are removed. Then: preparation for the
 1.0 API freeze.
 
 ## Released versions
+
+0.9.1
+change detection: changes in Vault, AWS Secrets Manager, the Kubernetes API, ZooKeeper and mounted Secret volumes
+reach running configurations, and every configuration reading a changed source is told after it has the new values
+(known issue of 0.9.0); an unavailable source keeps the values read before.
+writes: `put()` returns a `ConfigWriteResult` (where the value went, whether a higher layer hides it); new files are
+created where the platform expects them, and only where they can be kept.
+schemas: refused with a reason for wrong kinds of values and unenforced properties; `SCHEMA_STRICT_MODE` works;
+entries report their schema type. A published JSON Schema for mConfig schema files, so editors can check and complete
+them.
+the CLI checks schema files (`mconfig schema check`) and reads directories outside the normal search; unreadable
+configuration directories are reported. macOS search paths follow Apple's conventions (experimental).
+two changes incompatible with 0.9.0: `put()` (recompile; source unchanged) and the renamed interface for single
+secrets on request (module authors).
 
 0.9.0
 collects the incompatible changes of the 0.9 line, once, with a [migration guide](48_migrating_to_0_9.md).
@@ -74,7 +93,7 @@ incompatible: `ConfigLocation` becomes read-only and `ConfigSource` is removed; 
 exported (module authors use the public `config.spi` package); new module SPI (one module descriptor per module,
 storage providers and instances, secrets SPI), per-kind service files no longer read; deprecated settings removed;
 `mconfigloggingslf4j` under the common groupId `org.metabit.platform.support.config`.
-Secrets providers get their own small interface (`ConfigSecretsProvider` / `ConfigSecretsInstance`), replacing
+Secrets providers get their own small interface (`ConfigSecretsProvider` / `ConfigSecretsInstance`, renamed in 0.9.1), replacing
 `ConfigSecretsProviderInterface` and `addSecretsProvider()`. Within a scope, storages rank by storage category: secret
 stores above deployment sources (environment variables, Kubernetes ConfigMaps), these above local files;
 `mconfig modules` shows modules and the order in effect. A format or storage that can't be loaded (e.g. on too old a

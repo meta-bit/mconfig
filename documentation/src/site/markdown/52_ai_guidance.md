@@ -1,3 +1,6 @@
+---
+description: "Notes for AI code generators using mConfig: defaults in resources, built-in conversion and fallbacks, scopes for overrides, and test mode."
+---
 # 5.3 AI Guidance (Notes for Code-Generating Tools)
 
 We just know people will use code generators.
@@ -140,13 +143,17 @@ Related docs:
 
 ## Cloud and Secret Storages are Opt-in
 
-mConfig has storage modules for cloud-native and secret configuration. They are opt-in: neither
-`mConfigBasic` nor `mConfigStandard` includes them. They are storage modules, not secrets providers
-(`ConfigSecretsProvider` / `ConfigSecretsInstance`, added with `addSource(SourceSpec…)`; needs `mconfigsecrets`); mConfig ships no secrets provider. Do not generate `addSecretsProvider()` or `SECRETS_PROVIDER_*` settings: they are removed in 0.9.0.
+mConfig has connector modules for cloud-native configuration and secret stores (what users call secrets providers):
+Vault, AWS Secrets Manager, Kubernetes. They are how mConfig delivers secrets today, as storages (whole
+configurations). They are opt-in: neither `mConfigBasic` nor `mConfigStandard` includes them. The separate interface
+for single secrets on request, `ConfigSecretAccess` / `ConfigSecretAccessInstance` (since 0.9.1; added with
+`addSource(SourceSpec…)`; needs `mconfigsecrets`), has no implementation in mConfig yet, so do not generate code that
+assumes one (e.g. an ID "keychain"). Do not generate `ConfigSecretsProvider` (the 0.9.0 name),
+`addSecretsProvider()` or `SECRETS_PROVIDER_*` settings: they are renamed or removed.
 
 - **Vault (`mConfigSourceVault`)**: sources default to the `CLOUD` scope; `scope(...)` on the builder (`VaultSource.at(…).scope(…)`) places them elsewhere.
 - **AWS Secrets Manager (`mConfigSourceAwsSecretsManager`)**: same; `CLOUD` by default, `AwsSource.scope(...)` to change it.
-- **Kubernetes (`mConfigSourceKubernetes`, `mConfigSourceKubernetesFabric8`)**: ConfigMaps and Secrets through the API; since 0.9.0 the mounted volumes (`/etc/config`, `/etc/secrets` by default) go into the `SESSION` scope, like environment variables (storages from `mConfigSourceMountedSecrets`, which the Kubernetes modules bring along).
+- **Kubernetes (`mConfigSourceKubernetes`, `mConfigSourceKubernetesFabric8`)**: ConfigMaps and Secrets through the API; since 0.9.0 the mounted volumes (`/etc/config`, `/etc/secrets` by default) go into the `SESSION` scope, like environment variables (storages from `mConfigSourceMountedSecrets`, which the Kubernetes modules bring along). Mounted Secret volumes are read one file per key, every entry secret, no schema needed.
 
 An additional source registered at `POLICY` scope fails in productive mode unless `ALLOW_APPLICATION_POLICY_LOCATIONS` is set in code.
 

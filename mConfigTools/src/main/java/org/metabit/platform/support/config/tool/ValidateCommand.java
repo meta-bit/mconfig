@@ -129,7 +129,8 @@ public class ValidateCommand implements Callable<Integer>
                         System.out.print(OutputFormatter.toToml(data));
                         }
                     }
-                return (errors == 0 ? 0 : 1);
+                // a valid result from incomplete configuration says little about what the service sees
+                return OutputFormatter.reportIncompleteness(configFactory.getEvents(), ctx.format, ctx.showEvents, (errors == 0 ? 0 : 1));
                 }
             }
         catch (Exception e)

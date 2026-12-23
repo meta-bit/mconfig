@@ -5,6 +5,7 @@ import org.metabit.platform.support.config.ConfigFeature;
 import org.metabit.platform.support.config.ConfigLocation;
 import org.metabit.platform.support.config.interfaces.ConfigFactoryContext;
 import org.metabit.platform.support.config.interfaces.ConfigLoggingInterface;
+import org.metabit.platform.support.config.spi.LogSafe;
 
 import java.io.IOException;
 import java.nio.file.*;
@@ -110,9 +111,8 @@ public class FileChangeWatcher extends TimerTask
         // if (file.toFile().exists())
 
         Path parentDir = file.getParent();
-        // if the directory does not exist at all, we can't put a watch on it.
-        // it's not impossible, but much harder to handle. left for later.
-        if (!parentDir.toFile().exists())
+        // a directory that does not exist, or that we may not read, can't be watched; it is checked again later
+        if (!isWatchable(parentDir))
             {
             cantWatchThis.put(parentDir,file.toAbsolutePath());
             pathToLocationMap.put(file.toAbsolutePath(), location);
@@ -159,23 +159,18 @@ public class FileChangeWatcher extends TimerTask
      */
     public boolean hasChanged(final Path fileToCheck)
         {
-        if (!fileChangedFlags.containsKey(fileToCheck))
+        if (timer == null)
+            { run(); } // no background timer (UPDATE_CHECK_FREQUENCY_MS 0): take the watch events now (since 0.9.1)
+        Boolean flagEntry;
+        synchronized (this) // read and reset in one step; the timer thread sets flags under the same lock (since 0.9.1)
             {
-            if (fileToCheck.toFile().isDirectory()) // for directories
-                {
-                logger.warn("hasChanged called with a directory argument");
-                return false;
-                }
-            logger.warn("trying to check for changes on file "+fileToCheck+" which had not been registered for checking.");
-            return false;
+            flagEntry = fileChangedFlags.get(fileToCheck);
+            if (flagEntry != null)
+                { fileChangedFlags.put(fileToCheck, Boolean.FALSE); }
             }
-        else
-            {
-            // RRR - read, reset, return
-            boolean flagEntry = fileChangedFlags.get(fileToCheck); // read (with unboxing)
-            fileChangedFlags.put(fileToCheck, Boolean.FALSE); // reset
-            return flagEntry; // return
-            }
+        // not a watched file: a search directory, or one not read (yet). Changes there are reported by the watch
+        // itself (notifyLocationChanged), so "no change" is the answer; the change check asks every location (0.9.1).
+        return (flagEntry != null) && flagEntry;
         }
 
     //--------------------------------------------------------------------------
@@ -222,14 +217,27 @@ public class FileChangeWatcher extends TimerTask
      */
     public synchronized void addDirectory(final Path dir, final ConfigLocation location)
         {
-        if (!dir.toFile().exists())
+        if (!isWatchable(dir))
             {
-            cantWatchThis.put(dir, dir); // mark directory itself as something to watch later
+            cantWatchThis.put(dir, dir); // missing or not readable: mark the directory itself as something to watch later
             pathToLocationMap.put(dir, location);
             return;
             }
         addDirectory(dir);
         pathToLocationMap.put(dir, location);
+        }
+
+    /**
+     * whether a directory can be watched: it exists, and we may list and enter it.
+     * The operating system refuses a watch on a directory we may not read (Linux inotify: EACCES);
+     * such a directory waits like a missing one, and is watched once its permissions allow it.
+     *
+     * @param dir the directory
+     * @return true if a watch can be registered
+     */
+    static boolean isWatchable(final Path dir)
+        {
+        return Files.isDirectory(dir) && Files.isReadable(dir) && Files.isExecutable(dir);
         }
 
     // remove directory watches, and watch keys.
@@ -348,9 +356,9 @@ public class FileChangeWatcher extends TimerTask
             {
             Map.Entry<Path, Set<Path>> entry = it.next();
             Path dirPath = entry.getKey();
-            if (dirPath.toFile().exists()) // a directory we have been expecting has been created/found.
+            if (isWatchable(dirPath)) // a directory we have been expecting has been created, or has become readable.
                 {
-                logger.info("previously non-existing directory detected: "+dirPath);
+                logger.info("previously unavailable directory detected: "+LogSafe.text(dirPath));
                 Set<Path> files = entry.getValue();
                 synchronized (this)
                     {

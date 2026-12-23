@@ -1,0 +1,10 @@
+{
+  "my-app-config": {
+    "x-why": "a named schema wrapped in an object keyed by its name is not read; NAME and ENTRIES belong at the top (documentation 2.3 showed this form until 0.9.1)",
+    "NAME": "my-app-config",
+    "ENTRIES": [
+      { "KEY": "server/host", "TYPE": "STRING", "DEFAULT": "127.0.0.1" },
+      { "KEY": "server/port", "TYPE": "NUMBER", "DEFAULT": 8080 }
+    ]
+  }
+}

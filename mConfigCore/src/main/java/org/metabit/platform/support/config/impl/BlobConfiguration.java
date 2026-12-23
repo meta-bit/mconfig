@@ -379,20 +379,24 @@ so, for blobs, we need a corresponding getConfig() thing which calls correspondi
      *
      * @param bytes the blob content as a {@code byte[]}
      * @param scope a {@link ConfigScope} object
+     * @return where the blob was written
+     * @throws ConfigException {@code NOT_WRITEABLE} if it could not be written in that scope
      */
-    public void putBlob(final byte[] bytes, ConfigScope scope)
+    public ConfigWriteResult putBlob(final byte[] bytes, ConfigScope scope)
         {
-        this.putBlob(bytes, EnumSet.of(scope));
+        return this.putBlob(bytes, EnumSet.of(scope));
         }
 
     /**
-     * <p>putBlob.</p>
+     * writes the blob into the first writable existing blob of the most specific scope given, or creates one there.
      *
      * @param bytes  the blob content as a {@code byte[]}
      * @param scopes a {@link EnumSet} object
-     * @return true if successful, false on failure
+     * @return where the blob was written (since 0.9.1; before, true/false)
+     * @throws ConfigException {@code NOT_WRITEABLE} if it could not be written in any of the scopes (since 0.9.1;
+     *                         before, false was returned and ignored)
      */
-    public boolean putBlob(final byte[] bytes, EnumSet<ConfigScope> scopes)
+    public ConfigWriteResult putBlob(final byte[] bytes, EnumSet<ConfigScope> scopes)
         {
         checkClosed();
         for (ConfigScope scope : fromSpecificToGeneric)
@@ -411,14 +415,16 @@ so, for blobs, we need a corresponding getConfig() thing which calls correspondi
                 if (config.isFile())
                     {
                     try
-                            {
-                            Files.write(config.getFilePath(), bytes);
+                        {
+                        Files.write(config.getFilePath(), bytes);
                         logger.debug("successfully written BLOB");
                         }
                     catch (IOException e)
                         {
                         throw new ConfigException(e);
                         }
+                    // the first one written is the result; before 0.9.1 it went on, also creating a new file
+                    return new WriteResult(config.location, scope, false, shadowingBlobLocation(config), null);
                     }
                 else
                     {
@@ -445,12 +451,36 @@ so, for blobs, we need a corresponding getConfig() thing which calls correspondi
                         {
                         throw new ConfigException(e);
                         }
-                    return true;
+                    return new WriteResult(entry.getKey(), scope, true, shadowingBlobLocation(null, scope), null);
                     }
                 }
             }
         logger.debug("failed to write BLOB, no matching scope found");
-        return false;
+        throw new ConfigException(ConfigException.ConfigExceptionReason.NOT_WRITEABLE);
+        }
+
+    /** the blob reads return instead of {@code written}: the first one of a more specific scope, or null */
+    private ConfigLocation shadowingBlobLocation(BlobConfigInternal written)
+        {
+        return shadowingBlobLocation(written, written.getScope());
+        }
+
+    private ConfigLocation shadowingBlobLocation(BlobConfigInternal written, ConfigScope writtenScope)
+        {
+        for (ConfigScope scope : fromSpecificToGeneric)
+            {
+            for (BlobConfigInternal config : configs)
+                {
+                if (config.getScope() != scope)
+                    { continue; }
+                if (config == written)
+                    { return null; }
+                return config.location; // read first, as getBlob() does
+                }
+            if (scope == writtenScope)
+                { return null; } // nothing more specific; the written one is read first
+            }
+        return null;
         }
 
 

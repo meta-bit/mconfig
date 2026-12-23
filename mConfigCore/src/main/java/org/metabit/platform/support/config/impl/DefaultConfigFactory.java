@@ -76,6 +76,19 @@ public class DefaultConfigFactory implements ConfigFactoryInternal, BootstrapCon
         return 0;
         }
 
+    /**
+     * set up the factory-wide change distribution and checks, unless the context has them already.
+     *
+     * @param ctx the factory's context
+     */
+    protected static void installChangeTracking(ConfigFactoryInstanceContext ctx)
+        {
+        if (ctx.getSourceChangeNotifier() == null)
+            { ctx.setSourceChangeNotifier(new SourceChangeNotifier(ctx)); }
+        if (ctx.getSourceChangeChecker() == null)
+            { ctx.setSourceChangeChecker(new SourceChangeChecker(ctx)); }
+        }
+
     /** {@inheritDoc} */
     @Override
     public boolean initialize(ConfigFactoryInstanceContext ctx)
@@ -96,10 +109,7 @@ public class DefaultConfigFactory implements ConfigFactoryInternal, BootstrapCon
             this.events.addAll(oldEvents);
             }
         
-        if (ctx.getSourceChangeNotifier() == null)
-            {
-            ctx.setSourceChangeNotifier(new SourceChangeNotifier(ctx));
-            }
+        installChangeTracking(ctx);
 
         // work our way through the settings we handle
         final ConfigFactorySettings settings = ctx.getSettings();
@@ -335,6 +345,10 @@ public class DefaultConfigFactory implements ConfigFactoryInternal, BootstrapCon
         instantiatedConfigs.clear();
         uncachedConfigs.clear();
 
+        if (ctx.getSourceChangeChecker() != null)
+            {
+            ctx.getSourceChangeChecker().exit();
+            }
         if (ctx.getSourceChangeNotifier() != null)
             {
             ctx.getSourceChangeNotifier().exit();

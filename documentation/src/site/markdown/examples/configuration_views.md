@@ -1,3 +1,6 @@
+---
+description: "Create immutable Configuration views with ConfigUtil: in-memory overrides, key prefix remapping, Properties adaptation, and chaining."
+---
 # Immutable Configuration Views
 
 These utility methods in `ConfigUtil` create lightweight, immutable `Configuration` views for overrides, prefix remapping,

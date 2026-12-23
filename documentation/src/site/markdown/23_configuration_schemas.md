@@ -1,3 +1,6 @@
+---
+description: "Define type-safe configuration contracts, default values, mandatory keys, and regex or range validation rules with mConfig JSON schemas."
+---
 # 2.3 Configuration Schemas
 
 Configuration schemas define the contract for a set of configuration entries. 
@@ -27,13 +30,11 @@ Minimal example (single schema entry with a default):
 Named schema example (multiple entries):
 ```json
 {
-  "my-app-config": {
-    "NAME": "my-app-config",
-    "ENTRIES": [
-      { "KEY": "server/host", "TYPE": "STRING", "DEFAULT": "127.0.0.1" },
-      { "KEY": "server/port", "TYPE": "NUMBER", "DEFAULT": 8080 }
-    ]
-  }
+  "NAME": "my-app-config",
+  "ENTRIES": [
+    { "KEY": "server/host", "TYPE": "STRING", "DEFAULT": "127.0.0.1" },
+    { "KEY": "server/port", "TYPE": "NUMBER", "DEFAULT": 8080 }
+  ]
 }
 ```
 
@@ -56,7 +57,7 @@ Each entry in a schema (within the `ENTRIES` list) can have the following proper
 | Property         | Type    | Description                                                                                                                                                                                |
 |:-----------------|:--------|:-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `KEY`            | String  | The hierarchical path of the entry (e.g., `database/host`).                                                                                                                                |
-| `TYPE`           | String  | The data type: `STRING`, `NUMBER`, `BOOLEAN`, `BYTES`, `MULTIPLE_STRINGS`, `ENUM`, `ENUM_SET`, `URI`, `FILEPATH`, `DATE`, `TIME`, `DATETIME`.                                              |
+| `TYPE`           | String  | The data type: `STRING`, `NUMBER`, `BOOLEAN`, `BYTES`, `MULTIPLE_STRINGS`, `ENUM`, `ENUM_SET`, `URI`, `FILEPATH`, `DATE`, `TIME`, `DATETIME`, `DURATION`. (Optional, defaults to `STRING`) |
 | `DESCRIPTION`    | String  | Human-readable description or Resource Bundle key for localized description. (Optional)                                                                                                    |
 | `DEFAULT`        | (any)   | The default value used if no other value is provided. (Optional)                                                                                                                           |
 | `PATTERN`        | String  | A validation pattern (Regex, range specification, or enum list). (Optional)                                                                                                                |
@@ -64,13 +65,41 @@ Each entry in a schema (within the `ENTRIES` list) can have the following proper
 | `HIDDEN`         | Boolean | If `true`, the entry is hidden from automatic documentation. (Optional, defaults to `false`)                                                                                               |
 | `FLAGS`          | Array   | Declarative markers for the entry: `MANDATORY`, `READ_ONLY`, `WRITE_ONLY`, `SECRET`, `SENSITIVE`. Not all are enforced yet — see below.                                                    |
 | `ARITY`          | String  | The number of allowed occurrences (e.g., `1`, `0..1`, `1..*`). (Optional; see defaults below)                                                                                              |
-| `MANDATORY`      | Object  | (Optional) Block for future-proofing and strict requirements. Note this is the *block*, distinct from the `MANDATORY` entry in `FLAGS`. See below.                                         |
-| `AFTER`          | String  | (Optional) For temporal types, value must be after this (ISO format or `now`).                                                                                                             |
-| `BEFORE`         | String  | (Optional) For temporal types, value must be before this (ISO format or `now`).                                                                                                            |
-| `REQUIRE_OFFSET` | Boolean | (Optional) For `DATETIME`, requires an offset (e.g., `+02:00` or `Z`).                                                                                                                     |
+| `MANDATORY`      | Object  | (Optional) Block for future-proofing and strict requirements; holds the path checks and the temporal checks `AFTER`, `BEFORE`, `REQUIRE_OFFSET`. Note this is the *block*, distinct from the `MANDATORY` entry in `FLAGS`. See below. |
 | `ON_INVALID`     | String  | (Optional, since 0.9.0) `FALLBACK` or `FAIL`: what happens when a configured value fails validation. See [Invalid values](#invalid-values). Any other value fails the schema load.         |
 
-Property names are matched case-insensitively, so `"KEY"` and `"key"` are equivalent.
+Property names are matched case-insensitively, so `"KEY"` and `"key"` are equivalent. Upper case is the canonical
+form, used throughout this documentation and in the files mConfig writes.
+
+A property with a value of the wrong kind refuses the schema, naming the entry and the property (since 0.9.1):
+`SECRET` and `HIDDEN` take a JSON boolean only, so `"SECRET": "yes"` is refused instead of meaning `false` and leaving
+the value unprotected; `TYPE`, `FLAGS`, `WRITE_SCOPE` and `ON_INVALID` take one of their listed values; `ARITY` takes
+one of the forms below; `DEFAULT` takes a single value or a list of single values, not an object; `PATTERN` must
+compile where it is a regular expression (see [Validation Patterns](#2333-validation-patterns-pattern)); `NAME` is
+a string. Where a whole number is expected (`ARITY`, `MINARITY`, `MAXARITY`, `EDITION`), `2.0` counts as `2`, as
+in JSON itself; `2.5` is refused.
+
+`SCOPES`, a list of the scopes an entry may be set in, is not enforced yet: a value would be read from any scope. A
+schema using it is refused (since 0.9.1; before, it was accepted and had no effect), so it does not promise a
+restriction mConfig does not apply. Enforcing it is planned.
+
+#### The type of a value
+
+The `TYPE` an entry declares is the type of its value, wherever the value comes from (since 0.9.1). A `.properties`
+file or an environment variable stores every value as text; a value `true` of a key declared `BOOLEAN` is still a
+boolean: `ConfigEntry.getType()` answers `BOOLEAN`, the `mconfig` tool shows `Type: BOOLEAN`, and its JSON, YAML and
+TOML output carry `true`, not `"true"`. The type as stored stays visible: `ConfigEntry.getStorageType()` answers
+`STRING`, and `mconfig get` adds `Stored as: STRING` when the two differ (always with `-v`). An entry without
+`TYPE` declares `STRING`. Configurations without a schema keep the type their storage delivers.
+
+A `DEFAULT` is converted to the declared type when the schema is loaded: `"DEFAULT": 5` of a `NUMBER` is a number,
+a `BYTES` default is the bytes its text stands for (Base64, else hex). A `BYTES` value stored as text, such as a
+Base64 line in a `.properties` file, is decoded the same way when read, `getSecret()` included.
+
+A `DEFAULT` that does not match its own entry (a `NUMBER` with `"DEFAULT": "TBD"`, a value outside its `PATTERN`)
+is reported with a warning when the schema is loaded, and it is not used: reading the key then needs a configured
+value, and `validate()` / `validateAll()` report it as `VALUE_REJECTED`. From 0.9.10 such a schema is to be refused
+as a whole.
 
 #### Boolean values
 
@@ -151,10 +180,15 @@ Validation patterns depend on the `TYPE` of the entry:
         - `IS_FILE`: `true` (path must be a regular file)
         - `CAN_WRITE`: `true` (path must be writable)
 - **`DATE` / `TIME` / `DATETIME`**: Temporal types in ISO-8601 format.
-    - **Temporal Validation Flags**: Can be used directly or inside `MANDATORY`:
+    - **Temporal Validation Flags**: Placed inside the `MANDATORY` block (directly on the entry they are ignored,
+      with a WARNING):
         - `AFTER`: Value must be chronologically after this (e.g., `"2020-01-01"`, `"now"`).
         - `BEFORE`: Value must be chronologically before this.
         - `REQUIRE_OFFSET`: (For `DATETIME` only) If `true`, requires the presence of a time zone offset (e.g., `+05:00` or `Z`).
+
+Apart from the named formats (`port`, `email`, `size`, `duration`), the pattern of every type other than `ENUM` and
+`ENUM_SET` is a Java regular expression, and so is a `NUMBER` pattern that is neither an interval nor an alias. One
+that does not compile refuses the schema, with a reason naming the entry and `PATTERN` (since 0.9.1).
 
 <a id="invalid-values"></a>
 ### 2.3.3.4 Invalid values (`ON_INVALID`)
@@ -200,7 +234,10 @@ if (!rejected.isEmpty())
     }
 ```
 
-In JSON Schema files the property is `"x-mconfig-on-invalid"`.
+mConfig reads its schemas only in the format described on this page. Standard JSON Schema files
+([json-schema.org](https://json-schema.org)) are not loaded at run time; converting them to mConfig schemas (and
+back) with the `mconfig` tool is planned, through the module `mconfigformatjsonschema`. In that conversion, the
+JSON Schema property `"x-mconfig-on-invalid"` stands for `ON_INVALID`.
 
 > **Older versions:** mConfig before 0.9.0 ignores unknown schema properties, `ON_INVALID` included, without notice:
 > it falls back silently. Require 0.9.0 or later where `FAIL` matters.
@@ -230,6 +267,15 @@ schema.addSchemaEntry(entry);
 To ensure that future extensions to the schema format do not break older versions of the library, or conversely, that newer schemas can demand features that older versions must respect, mConfig uses a `MANDATORY` sub-item.
 
 If a schema entry contains a `MANDATORY` block, the library MUST understand all keys within that block. If any key inside `MANDATORY` is unknown to the current version of mConfig, the schema loading will fail with an `UNKNOWN_MANDATORY_FEATURE` error.
+
+The keys mConfig 0.9 understands in the block are the path checks `EXISTS`, `IS_DIRECTORY`, `IS_FILE` and
+`CAN_WRITE` (for `FILEPATH`, each `true` or `false`), and the temporal checks `AFTER`, `BEFORE` (strings) and
+`REQUIRE_OFFSET` (`true` or `false`); see [Validation Patterns](#2333-validation-patterns-pattern). A value of the
+wrong kind, such as `"EXISTS": "true"`, refuses the schema (since 0.9.1; before, it counted as `false` and the check
+did not happen). So does a check on a type it does not apply to, such as `EXISTS` on a `STRING` entry (or one without
+`TYPE`), or `REQUIRE_OFFSET` on a `DATE`: it used to be ignored. `"MANDATORY": true` refuses the schema too: the block is an object; for an entry that must be
+present, write `"FLAGS": ["MANDATORY"]`. Up to 0.9.0 the keys `SCHEME` and `REQUIRE_PATH` were accepted in the block
+but never checked; since 0.9.1 they are unknown and refuse the schema, as a key mConfig does not check must.
 
 **Example:**
 ```json
@@ -262,19 +308,36 @@ promises something mConfig would not do (protect a value marked with an unenforc
 `DEFAULT`) is not loaded either. Every problem of a file is named in one message, so a single test run or CI job
 finds them all.
 
+To check schema files before they ship, without starting the application, run
+`mconfig schema check <file|dir>…` (since 0.9.1): it reads them with the same rules and parser as mConfig at run
+time, lists each problem on its own line and ends with exit code 1 if a file would be refused (`--strict`: also for
+warnings). See [4.1 The mconfig tool](41_mconfig_tool.md#412-subcommands).
+
+Editors and JSON validators can check schema files while you write them, with the meta-schema (a JSON Schema,
+draft-07) at `https://meta-bit.github.io/mconfig/schemas/mconfig-schema.meta.json` (since 0.9.1; also in the
+`mconfigschema` JAR as `META-INF/mconfig/mconfig-schema.meta.json`). Every file it accepts, mConfig accepts too; it
+also flags what mConfig reads leniently, such as lower-case property names. It is listed in the
+[SchemaStore](https://www.schemastore.org/) catalog, so IntelliJ IDEA, VS Code and other editors using that catalog
+apply it to every `*.mconfig-schema.json` file on their own, without any setting. For other editors and validators,
+a named schema can point to it with `"$schema": "<URL>"` next to `NAME`; for the plain entry array, assign the
+meta-schema to `*.mconfig-schema.json` in the tool's settings. One limit: mConfig reads `PATTERN` as a Java
+regular expression, so a validator using JavaScript regular expressions may accept a rare pattern mConfig refuses;
+`mconfig schema check` has the final word.
+
 ## 2.3.6 Formats
 
 mConfig supports several JSON structures for defining schemas:
 
 ### 2.3.6.1 Named Schema Object
+`NAME`, `ENTRIES` and the other schema properties stand at the top of the file. Wrapped in a further object keyed by
+the name, as earlier versions of this page showed, the schema is not read: mConfig refuses the file as a schema without
+entries.
 ```json
 {
-  "my-app-config": {
-    "NAME": "my-app-config",
-    "ENTRIES": [
-      { "KEY": "port", "TYPE": "NUMBER", "DEFAULT": 8080 }
-    ]
-  }
+  "NAME": "my-app-config",
+  "ENTRIES": [
+    { "KEY": "port", "TYPE": "NUMBER", "DEFAULT": 8080 }
+  ]
 }
 ```
 

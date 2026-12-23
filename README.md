@@ -13,7 +13,7 @@
     "url": "https://www.java.com"
   },
   "operatingSystem": "Cross-platform",
-  "softwareVersion": "0.9.0",
+  "softwareVersion": "0.9.1",
   "url": "https://github.com/meta-bit/mconfig",
   "keywords": "mConfig, configuration-hierarchy, java-config, policy-based-configuration, zookeeper, i2c-embedded, cross-language-config, type-safe, architecture, configuration-hot-reload, kubernetes-configmap, environment-variables, config-schema, secret-redaction, windows-registry-group-policy, test-isolation",
   "author": {
@@ -301,6 +301,10 @@ from embedded I2C storage to cloud-native orchestration.
 * Modular Drop-in Support:
   mConfig implements Modular Directory Discovery, automatically layering .d fragments into the configuration stack without manual setup.
 * Multi-Format Support: comes with format modules for TOML, YAML, JSON5, JSON, INI, and Java Properties.¹
+* Comments Stay Intact: when your program or an operator changes a value, the comments in the file and the order
+  of its entries are kept (Java Properties, INI, TOML, YAML via SnakeYAML). `java.util.Properties` and data-binding
+  libraries lose both on the first write. Details and current limits:
+  [Comment Handling](documentation/src/site/markdown/24_comment_handling.md).
 * Type-Safe Config Schemas: Define your schema once. Includes validation, range-checking, and centralized defaults.
 * Secrets: entries marked `"SECRET": true` in the schema, or coming from a secret store, are returned as `SecretValue`,
   shown as `[REDACTED]` in logs and exports, and can be erased from memory after use.
@@ -317,7 +321,8 @@ from embedded I2C storage to cloud-native orchestration.
 
 ¹ parsing of TOML,YAML,JSON5,JSON can be done using mature external libraries,
 so using these formats will increase your application's footprint.
-For TOML, INI, and Java Properties formats, mConfig provides native modules, which are smaller and preserve comments.
+For TOML, INI, and Java Properties formats, mConfig provides native modules, which are smaller and keep comments;
+for YAML, the SnakeYAML module keeps them. The Jackson-based modules do not.
 
 **Java:** 11 or newer. The Jackson-based format modules (JSON, YAML, TOML via Jackson, JSON Schema) and everything
 that includes them, such as `mconfigstandard` and the CLI, need Java 17.
@@ -380,7 +385,9 @@ implementation 'org.metabit.platform.support.config:mconfigbasicbinary:${mconfig
 
 Best for: Modern cloud applications. Java 17.
 Everything in the Basic set, plus environment variables, the Windows registry, SLF4J logging,
-the POJO mapper, INI, and JSON/YAML/TOML via Jackson and YAML via SnakeYAML.
+the POJO mapper, INI, and JSON/YAML/TOML via Jackson. The Jackson modules do not keep comments when they write
+YAML or TOML files; to keep them, add the SnakeYAML and native TOML modules
+([Comment Handling](documentation/src/site/markdown/24_comment_handling.md#if-comments-matter-choosing-modules)).
 
 Not in either set, added as separate dependencies when needed: HashiCorp Vault, AWS Secrets Manager,
 Kubernetes (two variants), Apache ZooKeeper, and the JSON Schema reader.

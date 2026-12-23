@@ -1,3 +1,6 @@
+---
+description: "mConfig requirements (Java 8 for core, Java 11 for most modules), optional module dependencies, and the platform standards it follows."
+---
 # 5.4 Links
 ## 5.4.1 Requirements and Dependencies
 
@@ -21,6 +24,8 @@ Platform specific information was gathered from these sources:
   * [Microsoft Learn: KNOWNFOLDERID (Known Folders)](https://learn.microsoft.com/en-us/windows/win32/shell/knownfolderid) - defines `FOLDERID_RoamingAppData` (`%APPDATA%`), `FOLDERID_LocalAppData` (`%LOCALAPPDATA%`), and `FOLDERID_ProgramData` (`%ProgramData%`).
   * [Microsoft Learn: Structure of the Registry](https://learn.microsoft.com/en-us/windows/win32/sysinfo/structure-of-the-registry) - defines `HKEY_CURRENT_USER\Software` (user), `HKEY_LOCAL_MACHINE\Software` (host), and `Software\Policies` (GPO/policy).
 * MacOS
-  * [Apple Developer: File System Basics & Standard Directories](https://developer.apple.com/library/archive/documentation/FileManagement/Conceptual/FileSystemProgrammingGuide/FileSystemOverview/FileSystemOverview.html) - defines `~/Library/Application Support/`, `~/Library/Preferences/`, `/Library/Application Support/`, and `/Library/Preferences/`.
+  * [Apple Developer: File System Basics & Standard Directories](https://developer.apple.com/library/archive/documentation/FileManagement/Conceptual/FileSystemProgrammingGuide/FileSystemOverview/FileSystemOverview.html) - defines `~/Library/Application Support/`, `~/Library/Preferences/`, `/Library/Application Support/`, and `/Library/Preferences/`; [Table 1-3](https://developer.apple.com/library/archive/documentation/FileManagement/Conceptual/FileSystemProgrammingGuide/FileSystemOverview/FileSystemOverview.html#//apple_ref/doc/uid/TP40010672-CH2-SW1) names configuration files as Application Support content and asks apps not to create files in Preferences.
+  * [Apple Developer: macOS Library Directory Details](https://developer.apple.com/library/archive/documentation/FileManagement/Conceptual/FileSystemProgrammingGuide/MacOSXDirectories/MacOSXDirectories.html#//apple_ref/doc/uid/TP40010672-CH10-101001-BCIGBDJF) - Table A-1: what belongs in each `Library` subdirectory.
+  * [Homebrew: Formula Cookbook](https://docs.brew.sh/Formula-Cookbook) - configuration of installed packages in `$(brew --prefix)/etc` (`/opt/homebrew/etc` on Apple Silicon, `/usr/local/etc` on Intel).
 * Android
   * [Android Developers: Data and file storage overview](https://developer.android.com/training/data-storage) - defines app-specific internal storage (`Context.getFilesDir()` / `/data/data/<package>/files/`) and scoped external storage (`Context.getExternalFilesDir()`).

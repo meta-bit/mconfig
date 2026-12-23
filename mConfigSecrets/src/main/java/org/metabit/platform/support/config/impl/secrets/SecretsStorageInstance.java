@@ -20,13 +20,13 @@ import java.net.URISyntaxException;
 import java.util.*;
 
 /**
- * one {@link ConfigSecretsInstance} as a storage instance. The rules of the secrets SPI are enforced here, once for
- * every provider (MLIB-152 F1–F6):
+ * one {@link ConfigSecretAccessInstance} as a storage instance. The rules of the secrets SPI are enforced here, once for
+ * every secret access (MLIB-152 F1–F6):
  * <ul>
  * <li>lookups are per configuration: {@code lookup(configName, key)} (F1);</li>
  * <li>not writeable unless the instance says so; a write goes to {@code write()}, never dropped (F2);</li>
  * <li>one instance per spec, with its own parameters (rule D in core; F3);</li>
- * <li>locations name provider and instance ({@code getInstanceID()}, e.g. {@code keychain@login}); URI per instance and
+ * <li>locations name secret access and instance ({@code getInstanceID()}, e.g. {@code keychain@login}); URI per instance and
  * key (F4);</li>
  * <li>{@link #close()} closes the instance (F5);</li>
  * <li>a lookup or listing that fails is reported as {@code SOURCE_UNAVAILABLE}, never taken as "absent" or "empty"
@@ -37,15 +37,15 @@ import java.util.*;
  */
 final class SecretsStorageInstance implements ConfigStorageInstance
 {
-    static final String UNAVAILABLE = "SECRETS_PROVIDER_UNAVAILABLE";
+    static final String UNAVAILABLE = "SECRET_ACCESS_UNAVAILABLE";
 
-    private final ConfigSecretsProvider            provider;
-    private final StorageCategory                  category;
-    private final StorageInstanceSpec              spec;
-    private volatile ConfigSecretsInstance         opened;
-    private ConfigFactoryContext                   ctx;
+    private final ConfigSecretAccess provider;
+    private final StorageCategory    category;
+    private final    StorageInstanceSpec        spec;
+    private volatile ConfigSecretAccessInstance opened;
+    private          ConfigFactoryContext       ctx;
 
-    SecretsStorageInstance(ConfigSecretsProvider provider, StorageCategory category, StorageInstanceSpec spec)
+    SecretsStorageInstance(ConfigSecretAccess provider, StorageCategory category, StorageInstanceSpec spec)
         {
         this.provider = provider;
         this.category = category;
@@ -53,13 +53,13 @@ final class SecretsStorageInstance implements ConfigStorageInstance
         }
 
     @Override
-    public String getProviderID() { return provider.getProviderID(); }
+    public String getProviderID() { return provider.getAccessID(); }
 
     /** {@inheritDoc} The instance's own ID once open; before, provider ID and instance name. Never credentials. */
     @Override
     public String getInstanceID()
         {
-        ConfigSecretsInstance o = opened;
+        ConfigSecretAccessInstance o = opened;
         if (o != null)
             {
             try
@@ -73,7 +73,7 @@ final class SecretsStorageInstance implements ConfigStorageInstance
                 // a faulty backend: fall back to the provider's name for it
                 }
             }
-        return provider.getProviderID()+spec.getInstanceName().map(n->":"+n).orElse("");
+        return provider.getAccessID()+spec.getInstanceName().map(n->":"+n).orElse("");
         }
 
     @Override
@@ -84,7 +84,7 @@ final class SecretsStorageInstance implements ConfigStorageInstance
         }
 
     /**
-     * {@inheritDoc} One location, at the scope {@link ConfigSecretsProvider#defaultScope} gives for this instance
+     * {@inheritDoc} One location, at the scope {@link ConfigSecretAccess#defaultScope} gives for this instance
      * (by default from the category). The factory asks default instances only; added ones carry their own location.
      */
     @Override
@@ -95,7 +95,7 @@ final class SecretsStorageInstance implements ConfigStorageInstance
         try
             {
             scope = provider.defaultScope(spec, category);
-            why = "its provider gives no scope for category "+category;
+            why = "its secret access gives no scope for category "+category;
             }
         catch (RuntimeException e)
             {
@@ -105,7 +105,7 @@ final class SecretsStorageInstance implements ConfigStorageInstance
         if (scope == null)
             {
             if ((ctx != null) && (ctx.getLogger() != null))
-                { ctx.getLogger().warn("secrets provider "+LogSafe.text(getInstanceID())+": default instance not used, "+why
+                { ctx.getLogger().warn("secret access "+LogSafe.text(getInstanceID())+": default instance not used, "+why
                         +"; it is read only where the application adds it as a source"); }
             return List.of();
             }
@@ -121,13 +121,13 @@ final class SecretsStorageInstance implements ConfigStorageInstance
             if (opened == null) // not silently "no source" (F6)
                 {
                 EventRecorder.recordSourceUnavailable(ctx, null, UNAVAILABLE,
-                        "secrets provider "+LogSafe.text(getInstanceID())+" could not be opened: open() returned nothing");
+                        "secret access "+LogSafe.text(getInstanceID())+" could not be opened: open() returned nothing");
                 }
             }
         catch (ConfigCheckedException | RuntimeException e)
             {
             EventRecorder.recordSourceUnavailable(ctx, null, UNAVAILABLE,
-                    "secrets provider "+LogSafe.text(getInstanceID())+" could not be opened: "+describe(e));
+                    "secret access "+LogSafe.text(getInstanceID())+" could not be opened: "+describe(e));
             }
         }
 
@@ -135,7 +135,7 @@ final class SecretsStorageInstance implements ConfigStorageInstance
     public void close()
         {
         String id = getInstanceID(); // while still open: the backend's own ID
-        ConfigSecretsInstance o = opened;
+        ConfigSecretAccessInstance o = opened;
         opened = null; // layers stop reading (Layer.isOpen)
         if (o != null)
             {
@@ -144,7 +144,7 @@ final class SecretsStorageInstance implements ConfigStorageInstance
             catch (RuntimeException e)
                 {
                 if ((ctx != null) && (ctx.getLogger() != null))
-                    { ctx.getLogger().warn("secrets provider "+LogSafe.text(id)+": close() failed: "+describe(e)); }
+                    { ctx.getLogger().warn("secret access "+LogSafe.text(id)+": close() failed: "+describe(e)); }
                 }
             }
         }
@@ -152,7 +152,7 @@ final class SecretsStorageInstance implements ConfigStorageInstance
     @Override
     public void updateConfigurationLayers(String sanitizedConfigName, ConfigStorageLocation location, LayeredConfigurationInterface layeredCfg)
         {
-        ConfigSecretsInstance o = opened;
+        ConfigSecretAccessInstance o = opened;
         if ((o == null) || (location.getStorage() != this))
             { return; }
         layeredCfg.add(new Layer(o, sanitizedConfigName, location), location);
@@ -161,7 +161,7 @@ final class SecretsStorageInstance implements ConfigStorageInstance
     @Override
     public ConfigLayerInterface createConfigurationLayer(String sanitizedConfigName, ConfigStorageLocation location, ConfigSchema schema, LayeredConfigurationInterface layeredCfg)
         {
-        ConfigSecretsInstance o = opened;
+        ConfigSecretAccessInstance o = opened;
         if ((o == null) || !o.isWriteable() || (location.getStorage() != this))
             { return null; }
         return new Layer(o, sanitizedConfigName, location);
@@ -173,7 +173,7 @@ final class SecretsStorageInstance implements ConfigStorageInstance
     @Override
     public boolean isGenerallyWriteable()
         {
-        ConfigSecretsInstance o = opened;
+        ConfigSecretAccessInstance o = opened;
         return (o != null) && o.isWriteable();
         }
 
@@ -210,13 +210,13 @@ final class SecretsStorageInstance implements ConfigStorageInstance
     /** the secrets of one configuration in one instance; lookups go to the backend each time. */
     final class Layer implements ConfigLayerInterface
     {
-        private final ConfigSecretsInstance  instance;
-        private final String                 configName;
+        private final ConfigSecretAccessInstance instance;
+        private final String                     configName;
         private final ConfigStorageLocation  location;
         // a failing backend is reported once, and again only after it has answered in between
         private volatile boolean             failureReported = false;
 
-        Layer(ConfigSecretsInstance instance, String configName, ConfigStorageLocation location)
+        Layer(ConfigSecretAccessInstance instance, String configName, ConfigStorageLocation location)
             {
             this.instance = instance;
             this.configName = configName;
@@ -316,7 +316,7 @@ final class SecretsStorageInstance implements ConfigStorageInstance
                 { return; }
             failureReported = true;
             EventRecorder.recordSourceUnavailable(ctx, location, UNAVAILABLE,
-                    "secrets provider "+LogSafe.text(getInstanceID())+", configuration '"+LogSafe.text(configName)+"': "+what
+                    "secret access "+LogSafe.text(getInstanceID())+", configuration '"+LogSafe.text(configName)+"': "+what
                     +" (reported once until it answers again)");
             }
     }

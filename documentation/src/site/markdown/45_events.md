@@ -1,3 +1,6 @@
+---
+description: "Config events report what mConfig notices below exception level, such as unparsable files, unavailable sources and rejected values."
+---
 # Config Events
 
 Config Events provide a mechanism to record noteworthy occurrences
@@ -55,7 +58,7 @@ for (ConfigEvent ev : factory.getEvents()) {
 ## Example: Unavailable Sources
 
 When a source cannot be read (Vault or AWS Secrets Manager unreachable or refusing access, a Kubernetes
-API error, a failing secrets provider), mConfig logs a WARNING and records a `DISCOVERY/SOURCE_UNAVAILABLE`
+API error, a failing secret access), mConfig logs a WARNING and records a `DISCOVERY/SOURCE_UNAVAILABLE`
 event naming the location (since 0.8.16). Lower-precedence sources may then supply the value, so the event
 is the way to notice that a value did not come from where it should have. It counts as a failure for
 `FAILURES_ONLY`.
@@ -65,6 +68,24 @@ factory.getEvents().stream()
        .filter(ev -> ev.getKind() == ConfigEvent.Kind.SOURCE_UNAVAILABLE)
        .forEach(ev -> System.err.println(ev.getDetailCode()+": "+ev.getMessage()));
 ```
+
+## Example: Directories You May Not Read
+
+Each user sees the configuration their own permissions allow. A program running as another user than the
+service it inspects may therefore see a different, plausible looking configuration: a value from a lower scope, or
+a schema default, where the service reads a host-wide file. So that this does not go unnoticed, mConfig reports an
+existing search path it may not enter (and one hidden by a parent it may not enter) once, with a WARNING in the log
+and a `DISCOVERY/SKIPPED_PERMISSION_DENIED` event naming the location. It counts as a failure for `FAILURES_ONLY`
+(since 0.9.1). The directory stays in the search list: once its permissions allow reading, the file watcher picks
+it up without a restart. A directory you may enter but not list (`0711`) is not reported: its files are read by name.
+
+```java
+factory.getEvents().stream()
+       .filter(ev -> ev.getKind() == ConfigEvent.Kind.SKIPPED_PERMISSION_DENIED)
+       .forEach(ev -> System.err.println("incomplete: "+ev.getLocation()));
+```
+
+The `mconfig` tool prints these as warnings and ends with exit code 3 ([mconfig tool](41_mconfig_tool.md)).
 
 ## Example: Rejected Values
 
@@ -87,6 +108,34 @@ location changes. It counts as a failure for `FAILURES_ONLY`; with `OFF` only th
 ```java
 List<ConfigEvent> rejected = factory.validateAll();
 rejected.forEach(ev -> System.err.println(ev.getMessage()));
+```
+
+## Example: Writes That Do Not Take Effect
+
+A `put()` writes into the highest writable layer of the scope you name. If a layer ranking higher holds the same
+key, reads go on returning that layer's value. mConfig then logs the case and records a `WRITE/SHADOWED` event
+(since 0.9.1), naming where the value was written (`getLocation()`) and which location wins; never a value.
+
+| Where the winning value is                                  | Severity  | Recorded at `FAILURES_ONLY` |
+|:------------------------------------------------------------|:----------|:----------------------------|
+| the same scope, e.g. a read-only file ranking higher        | `WARNING` | yes                         |
+| a higher scope, e.g. `SESSION` (environment) over `USER`    | `INFO`    | no (from `NORMAL` on)       |
+
+The first case is almost always a surprise: the value is stored, but nobody will read it. The second is often
+intended, such as a user setting overridden for one session, so it is information only.
+
+| Event field / attribute | Content                                                         |
+|:------------------------|:----------------------------------------------------------------|
+| `getDetailCode()`       | `WRITE_SHADOWED`                                                |
+| `shadowingLocation`     | the location whose value reads return                           |
+| `shadowingScope`        | its scope                                                       |
+
+The caller gets the same answer directly from `put()`, which returns a `ConfigWriteResult` (since 0.9.1):
+
+```java
+ConfigWriteResult result = config.put("server/port", 8443, ConfigScope.HOST);
+if (!result.isEffective())
+    System.err.println("stored in "+result.getLocation()+", but "+result.getShadowingLocation()+" wins");
 ```
 
 ## Cleanup

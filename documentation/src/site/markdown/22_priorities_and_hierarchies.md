@@ -1,3 +1,6 @@
+---
+description: "How mConfig orders search lists, ranks storages within one scope by storage category, and distinguishes potential locations from active layers."
+---
 # 2.2 Priorities and Hierarchies
 
 

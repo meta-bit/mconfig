@@ -1,3 +1,6 @@
+---
+description: "Integrate mConfig into Maven, Gradle, or JPMS Java projects. Includes quick-start code, resource placement, and fat-JAR packaging."
+---
 # 1.3 Getting Started
 
 ## 1.3.1 Include the library in your project build
@@ -171,7 +174,8 @@ try (ConfigFactory factory = ConfigFactoryBuilder.create("myCompany", "myApp").b
 mConfig uses the Java Module System. The architecture is:
 
 - `mconfigbasic`: Recommended POM aggregator for most projects
-- `mconfigstandard`: Extended POM aggregator for advanced usage
+- `mconfigstandard`: Extended POM aggregator for advanced usage. Its Jackson modules drop comments when they write
+  YAML or TOML files; to keep them, see [2.4 Comment Handling](24_comment_handling.md#if-comments-matter-choosing-modules)
 - `metabit.mconfig.core`: Core functionality
 - `metabit.mconfig.util`: Utility functions
 - Additional modules (e.g. Formats and configuration sources)

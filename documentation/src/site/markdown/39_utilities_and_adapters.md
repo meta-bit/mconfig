@@ -1,3 +1,6 @@
+---
+description: "mConfigUtil adapters: wrap Properties, overlay overrides and remap key prefixes as Configuration views, plus scope-restricted reads."
+---
 # 3.9 Utilities and Adapters
 
 The `mConfigUtil` module provides specialized `Configuration` implementations (adapters) and static utility methods to bridge existing Java structures with the `mConfig` ecosystem.

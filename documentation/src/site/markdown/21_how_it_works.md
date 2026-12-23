@@ -1,3 +1,6 @@
+---
+description: "Deep dive into mConfig internals: self-configuration, 2-phase bootstrapping, storage categories, OS search paths, and validation flow."
+---
 # 2.1 How it Works
 
 To get library operation started, we need a lot of preparation and settings.
@@ -118,8 +121,8 @@ without breaking existing modules.
 ### Filesystem search paths (FileConfigStorage)
 
 The lists below show the default candidate search paths *as considered for the search list*.
-Earlier entries are preferred for **creation**; later entries override earlier ones
-within the same scope. `SUB_PATH` (if set) is appended to the application paths.
+Later entries override earlier ones within the same scope. Where a new file goes is described in
+[Where new files are created](#where-new-files-are-created). `SUB_PATH` (if set) is appended to the application paths.
 `ADDITIONAL_*_DIRECTORIES` are prepended to their scope lists.
 
 > **Candidate Search List & Dynamic Discovery**: `getSearchList()` contains all candidate `ConfigLocation`s considered by active storage providers (e.g., standard OS directories). Candidate directories are retained in the search list even if they do not exist on disk at initialization time. When a missing directory or configuration file is created later while the application runs, background change checkers detect it and dynamically attach it to active configurations. Conversely, `configuration.getSourceLocations()` lists only the locations that currently exist and contributed active data layers.
@@ -141,7 +144,8 @@ HOST scope:
 - `/etc/<app>/<subPath>`: the traditional place of distribution-packaged software (`/etc/nginx/`). Lowest in HOST,
   so every location below overrides it; read so that existing installations keep working (read in 0.8.0 to 0.8.9,
   not in 0.8.12 to 0.8.17, again since 0.9.0).
-- `$XDG_CONFIG_DIRS` (default `/etc/xdg`), each entry: `<dir>/<app>`
+- `$XDG_CONFIG_DIRS` (default `/etc/xdg`), each entry: `<dir>/<app>/<subPath>`; the first entry ranks highest, as
+  the XDG specification says (since 0.9.1; before, the last entry won)
 - `/etc/opt/[<company>/]<app>/<subPath>`
 - `/etc/opt/<app>/<subPath>`
 - `/usr/local/etc/<app>/<subPath>`
@@ -176,21 +180,32 @@ HOST scope:
 
 **macOS (experimental)**
 
+Lowest first within each scope (since 0.9.1). Apple's place for an application's configuration files is
+Application Support; command-line tools commonly follow the Unix conventions (`~/.config`, Homebrew's `etc`).
+
 USER scope:
-- `$XDG_CONFIG_HOME/[<company>/]<app>/<subPath>` (if set)
+- `~/Library/Preferences/[<company>/]<app>/<subPath>` (read only, see below)
+- `$XDG_CONFIG_HOME/[<company>/]<app>/<subPath>` if `XDG_CONFIG_HOME` is set (an absolute path), otherwise
+  `~/.config/[<company>/]<app>/<subPath>`
 - `~/Library/Application Support/[<company>/]<app>/<subPath>`
-- `~/Library/Preferences/[<company>/]<app>/<subPath>`
 - `~/.<app>/<subPath>`
 
 HOST scope:
+- `/Library/Preferences/[<company>/]<app>/<subPath>` (read only, see below)
 - `/Library/Application Support/[<company>/]<app>/<subPath>`
-- `/Library/Preferences/[<company>/]<app>/<subPath>`
+- `/usr/local/etc/<app>/<subPath>` (Homebrew on Intel)
+- `/opt/homebrew/etc/<app>/<subPath>` (Homebrew on Apple Silicon)
 
-APPLICATION scope (`<appDir>`: the directory of the mConfig filesystem module's JAR):
-- `<appDir>/.config`
-- `<appDir>`
+APPLICATION scope (`<appDir>`: the directory of the mConfig filesystem module's JAR), laid out as on Windows; not
+searched when the JAR lies inside an application bundle (`<name>.app/Contents/...`), whose resources are the shipped
+defaults and whose configuration belongs in Application Support:
+- `<appDir>/.config/<app>/<subPath>`
+- `<appDir>/<app>/<subPath>`
 
-These two carry no application name, unlike their Windows counterparts; this is under review.
+The Preferences directories belong to macOS's preferences interface (`NSUserDefaults`, CFPreferences); Apple asks
+applications not to create files there. mConfig reads files found in the directories above, but never creates
+one there. Reading them as plain directories will be replaced by reading the preference domains (property lists)
+in a later release.
 
 SESSION scope:
 - `$PWD/.config/<app>/<subPath>`
@@ -217,6 +232,35 @@ USER scope:
 
 HOST scope:
 - `$PWD/.config/<app>/<subPath>`
+
+### Where new files are created
+
+A write goes into an existing file of the scope whenever it can: the highest-ranked writable one holding the key,
+otherwise the highest-ranked writable one. Only when there is none does mConfig create a file (since 0.9.1):
+
+1. in the place the platform's conventions name for new configuration files of that scope, if it can be used;
+2. otherwise in the highest-ranked writable location of the scope.
+
+| Platform | USER                                                                                                  | HOST                                                    |
+|:---------|:------------------------------------------------------------------------------------------------------|:--------------------------------------------------------|
+| Linux    | `$XDG_CONFIG_HOME/<company>/<app>/`, else `~/.config/<company>/<app>/`                                  | `/etc/opt/<company>/<app>/` (setting: `/etc/<app>/`)    |
+| macOS    | `$XDG_CONFIG_HOME/<company>/<app>/` if set, else `~/Library/Application Support/<company>/<app>/`      | `/Library/Application Support/<company>/<app>/`         |
+| Windows  | `%AppData%\<company>\<app>\`                                                                          | `%ProgramData%\<company>\<app>\`                        |
+
+A directory that does not exist can only be used with `CREATE_MISSING_PATHS`; a directory that already holds a file
+of the configuration which may not be written is skipped. Other scopes have no preferred place.
+
+**Why not `/etc/<app>/` or `/etc/xdg/<app>/` on Linux?** Many administrators expect a program's system-wide
+configuration in `/etc/<app>/`, and XDG users in `/etc/xdg/<app>/`. mConfig reads both, so files placed there keep
+working. It creates new HOST files in `/etc/opt/<company>/<app>/` by default because the company name avoids
+collisions between programs of the same name from different vendors, and because that location ranks above
+`/etc/<app>/`, so the value written is the one read. XDG defines a write location only for the user
+(`XDG_CONFIG_HOME`); `XDG_CONFIG_DIRS` is a list of places to search. To create new HOST files in `/etc/<app>/`, set
+`FILE_HOST_CREATE_LOCATION=ETC` ([Config Features](25_config_features.md)); this changes only where new files go,
+not which file wins when reading.
+
+Before 0.9.1 a new file went into the *lowest*-ranked writable location of the scope, so on Linux a new HOST file
+landed in `/etc/<app>/` whenever that directory existed.
 
 
 ## The Process

@@ -148,5 +148,17 @@ public interface ConfigStorageInstance extends AutoCloseable
      * @return true if it is a test directory, preferred for writing in test mode
      */
     default boolean isPreferredTestLocation(ConfigStorageLocation location) { return false; }
+
+    /**
+     * Where new configurations of a scope are best created. When a write needs a new configuration, mConfig tries the
+     * preferred locations of the scope first, then the other writable ones, highest-ranked first. A storage marks the
+     * place its platform's conventions name for new files (for example {@code ~/.config/<company>/<app>} on Linux),
+     * which need not be the highest-ranked one.
+     *
+     * @param location a search location of this instance
+     * @return true if new configurations of its scope are best created here
+     * @since 0.9.1
+     */
+    default boolean isPreferredCreationLocation(ConfigStorageLocation location) { return false; }
 }
 //___EOF___

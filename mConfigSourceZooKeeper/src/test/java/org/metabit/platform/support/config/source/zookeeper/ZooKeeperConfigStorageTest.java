@@ -161,11 +161,13 @@ public class ZooKeeperConfigStorageTest
         }
     }
 
-    /*
+    /**
+     * a node changed in ZooKeeper reaches a running configuration, and its subscribers are told once (MLIB-129;
+     * this test was disabled, as nothing was read again before 0.9.1).
+     */
     @Test
     void testZooKeeperUpdatePropagation() throws Exception
     {
-        // Create a temporary zookeeper.json in a SCOPED directory
         Path tempBaseDir = Files.createTempDirectory("mconfig-zk-update-test");
         Path userConfigDir = tempBaseDir.resolve("USER");
         Files.createDirectories(userConfigDir);
@@ -178,41 +180,31 @@ public class ZooKeeperConfigStorageTest
 
         ConfigFactoryBuilder builder = ConfigFactoryBuilder.create("metabit", "test-app");
         builder.setTestMode(true);
-        // Set update check frequency to a low value for faster test
-        builder.setFeature(org.metabit.platform.support.config.ConfigFeature.UPDATE_CHECK_FREQUENCY_MS, 100);
-        builder.setTestConfigPaths(org.metabit.platform.support.config.ConfigScope.USER, java.util.Collections.singletonList(userConfigDir.toString()));
+        builder.setFeature(ZooKeeperFeatures.BYPASS_TEST, true);
+        builder.setFeature(ConfigFeature.UPDATE_CHECK_FREQUENCY_MS, 100);
+        builder.setTestConfigPaths(ConfigScope.USER, java.util.Collections.singletonList(userConfigDir.toString()));
 
         try (ConfigFactory factory = builder.build())
         {
             Configuration config = factory.getConfig("test-config");
-            assertNotNull(config);
             assertEquals("ZKTestApp", config.getString("app/name"));
+            java.util.List<String> told = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+            config.subscribeToUpdates("app/name", loc -> told.add(config.getString("app/name")));
+            Thread.sleep(500); // the cache's initial load is no change
 
-            // Update in ZK
             String newContent = "{\n  \"app\": {\n    \"name\": \"ZKTestAppUpdated\",\n    \"version\": \"1.1\"\n  }\n}";
-            long startTime = System.currentTimeMillis();
             client.setData().forPath("/mconfig-test/cluster/test-config", newContent.getBytes(StandardCharsets.UTF_8));
 
-            // Wait for propagation
-            boolean updated = false;
-            long propagationTime = -1;
-            for (int i = 0; i < 80; i++)
+            String seen = config.getString("app/name");
+            long deadline = System.currentTimeMillis()+10_000;
+            while (!"ZKTestAppUpdated".equals(seen) && System.currentTimeMillis() < deadline)
             {
-                String currentName = config.getString("app/name");
-                System.out.println("[DEBUG_LOG] Iteration " + i + ": app/name = " + currentName);
-                if ("ZKTestAppUpdated".equals(currentName))
-                {
-                    propagationTime = System.currentTimeMillis() - startTime;
-                    updated = true;
-                    break;
-                }
-                Thread.sleep(100);
+                Thread.sleep(50);
+                seen = config.getString("app/name");
             }
-
-            assertTrue(updated, "Configuration should have been updated");
-            System.out.println("ZooKeeper propagation took " + propagationTime + " ms");
+            assertEquals("ZKTestAppUpdated", seen, "the changed node arrives");
+            Thread.sleep(500);
+            assertEquals(java.util.List.of("ZKTestAppUpdated"), told, "told once, with the new value readable");
         }
     }
-
-     */
 }

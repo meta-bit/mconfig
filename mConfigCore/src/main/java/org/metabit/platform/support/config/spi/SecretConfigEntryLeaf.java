@@ -1,6 +1,7 @@
 package org.metabit.platform.support.config.spi;
 
 import org.metabit.platform.support.config.ConfigCheckedException;
+import org.metabit.platform.support.config.ConfigEntry;
 import org.metabit.platform.support.config.ConfigEntryType;
 import org.metabit.platform.support.config.interfaces.SecretType;
 import org.metabit.platform.support.config.interfaces.SecretValue;
@@ -203,6 +204,26 @@ public class SecretConfigEntryLeaf extends AbstractConfigEntry implements Secret
         }
 
 
+
+    /**
+     * the entry a layer that keeps its entries (in memory) hands out: for a secret entry of this class, a copy holding
+     * its own copy of the secret value, so a reader's {@code erase()} after {@code getSecret()} leaves the stored value
+     * intact, as with storages that create entries anew on every read; any other entry as it is. A write through the
+     * copy replaces the stored entry ({@code writeBack()} stores the entry written). The copied value has the bytes
+     * and the secret type of the original, not its metadata.
+     *
+     * @param stored the entry as the layer keeps it; may be null
+     * @return the entry to hand out
+     * @since 0.9.1
+     */
+    public static ConfigEntry forReader(ConfigEntry stored)
+        {
+        if (stored == null || stored.getClass() != SecretConfigEntryLeaf.class) // subclasses may add behaviour a copy loses
+            { return stored; }
+        SecretConfigEntryLeaf leaf = (SecretConfigEntryLeaf) stored;
+        SecretValue value = leaf.secretValue;
+        return new SecretConfigEntryLeaf(leaf.key, new BasicSecretValue(value.getValue(), value.getType()), leaf.meta); // the constructor copies
+        }
 
     @Override
     public String toString()

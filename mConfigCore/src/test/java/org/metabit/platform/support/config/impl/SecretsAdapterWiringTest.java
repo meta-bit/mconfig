@@ -8,7 +8,7 @@ import org.metabit.platform.support.config.SourceSpec;
 import org.metabit.platform.support.config.StorageInstanceSpec;
 import org.metabit.platform.support.config.interfaces.ConfigModuleDescriptor;
 import org.metabit.platform.support.config.interfaces.ConfigSecretsAdapter;
-import org.metabit.platform.support.config.interfaces.ConfigSecretsProvider;
+import org.metabit.platform.support.config.interfaces.ConfigSecretAccess;
 import org.metabit.platform.support.config.interfaces.StorageCategory;
 
 import java.util.ArrayList;
@@ -19,7 +19,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * MLIB-152 / MLIB-170, cut line 2 (2026-12-03): core turns secrets providers into storage providers through the secrets
+ * MLIB-152 / MLIB-170, cut line 2 (2026-12-03): core turns secret accesses into storage providers through the secrets
  * adapter, and refuses them without one.
  */
 class SecretsAdapterWiringTest
@@ -28,12 +28,12 @@ class SecretsAdapterWiringTest
 
     private final List<String>          log      = new ArrayList<>();
     private final List<StorageCategory> adapted  = new ArrayList<>();
-    private final ConfigSecretsProvider provider = secretsProvider(ID);
+    private final ConfigSecretAccess    provider = secretAccess(ID);
 
-    private static ConfigSecretsProvider secretsProvider(String id)
+    private static ConfigSecretAccess secretAccess(String id)
         {
-        ConfigSecretsProvider p = mock(ConfigSecretsProvider.class);
-        when(p.getProviderID()).thenReturn(id);
+        ConfigSecretAccess p = mock(ConfigSecretAccess.class);
+        when(p.getAccessID()).thenReturn(id);
         return p;
         }
 
@@ -41,7 +41,7 @@ class SecretsAdapterWiringTest
     private final ConfigSecretsAdapter adapter = (p, category)->
         {
         adapted.add(category);
-        return new RecordingProvider(p.getProviderID(), log);
+        return new RecordingProvider(p.getAccessID(), log);
         };
 
     private DefaultConfigFactoryBuilder builder(boolean withAdapter)
@@ -49,7 +49,7 @@ class SecretsAdapterWiringTest
         DefaultConfigFactoryBuilder b = new DefaultConfigFactoryBuilder("ACME", "secretsWiringApp");
         b.setTestMode(true);
         b.additionalModulesForTest.add(()->ConfigModuleDescriptor.builder("sw-provider-module")
-                .secretsProvider(ID, StorageCategory.SECRET_STORE_LOCAL, ()->provider)
+                .secretAccess(ID, StorageCategory.SECRET_STORE_LOCAL, ()->provider)
                 .build());
         if (withAdapter)
             {
@@ -99,12 +99,12 @@ class SecretsAdapterWiringTest
         }
 
     @Test
-    void aSecretsProviderWithAStorageIDIsRefused()
+    void aSecretAccessWithAStorageIDIsRefused()
         {
         DefaultConfigFactoryBuilder b = builder(true);
         b.additionalModulesForTest.add(()->ConfigModuleDescriptor.builder("sw-clash-module")
                 .storage("sw-clash", StorageCategory.SHARED, ()->new RecordingProvider("sw-clash", new ArrayList<>()))
-                .secretsProvider("sw-clash", StorageCategory.SECRET_STORE_LOCAL, ()->secretsProvider("sw-clash"))
+                .secretAccess("sw-clash", StorageCategory.SECRET_STORE_LOCAL, ()->secretAccess("sw-clash"))
                 .build());
         try (ConfigFactory factory = b.build())
             {

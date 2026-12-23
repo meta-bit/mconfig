@@ -3,7 +3,6 @@ package org.metabit.platform.support.config.schema;
 import org.metabit.platform.support.config.ConfigEntry;
 import org.metabit.platform.support.config.interfaces.ConfigEntrySpecification;
 import org.metabit.platform.support.config.interfaces.DefaultsSink;
-import org.metabit.platform.support.config.interfaces.ConfigFactoryContext;
 
 import java.util.Collections;
 import java.util.Set;
@@ -38,12 +37,6 @@ public final class NullConfigSchema implements ConfigSchema
 
     @Override
     public void addSchemaEntry(ConfigSchemaEntry entry)
-    {
-        // No-op for permissive scheme
-    }
-
-    @Override
-    public void init(ConfigFactoryContext ctx)
     {
         // No-op for permissive scheme
     }

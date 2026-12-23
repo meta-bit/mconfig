@@ -1,0 +1,4 @@
+[
+  { "KEY": "network/timeout", "TYPE": "NUMBER", "MANDATORY": { "UNIT": "milliseconds" },
+    "x-why": "a requirement in the MANDATORY block this reader does not know (documentation 2.3, future-proofing)" }
+]

@@ -1,3 +1,6 @@
+---
+description: "mConfig's security model for secrets: what it guards against (accidental disclosure) and what not, SECRET vs. SENSITIVE, where values may appear."
+---
 # Security Model
 
 The mConfig modules function as a library, 
@@ -84,7 +87,7 @@ Kubernetes section). A comparison of how other libraries read secret directories
 
 With the storages shipped with mConfig, each `getSecret()` returns a new copy, so wiping it with
 `erase()` after use affects only the application's copy, never the stored value. A third-party
-secrets provider (see [Where secrets come from](35_handling_secrets.md#356-where-secrets-come-from))
+connector or secret access (see [Where secrets come from](35_handling_secrets.md#356-where-secrets-come-from))
 should do the same.
 
 # Secret and Sensitive

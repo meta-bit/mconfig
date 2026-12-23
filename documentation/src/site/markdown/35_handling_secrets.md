@@ -1,3 +1,6 @@
+---
+description: "Read passwords, keys and tokens with getSecret() and SecretValue, mark secrets in schemas, choose storages, and keep secrets out of exports."
+---
 # 3.5 Handling Secrets
 
 mConfig provides a secure way to handle sensitive information like passwords and keys.
@@ -139,54 +142,63 @@ PrivateKey privKey = kf.generatePrivate(new PKCS8EncodedKeySpec(keyBytes));
 ## 3.5.6 Where secrets come from
 
 A secret is either marked in the schema (`"SECRET": true`) for an entry from any storage, or
-delivered by a source that knows it is secret. For the second case there are two routes.
+delivered by a source that knows it is secret.
 
-**1. Secret-aware storage modules.** This is the route in use today. Vault
+The second kind comes from a **secret store** (often called a *secrets provider*): an external system that keeps
+secrets and controls access to them, such as Vault, AWS Secrets Manager or Kubernetes. mConfig reaches it through a
+**connector** module: the secret store guards the secret, and mConfig asks it over its protocol (*mediated access*).
+With *direct access*, mConfig reads the secret itself, with no external system, library or protocol in between:
+mounted Kubernetes Secret volumes today, Java KeyStore / PKCS#12 files and encrypted values later in 0.9.x.
+Technically there are two ways a module delivers secrets.
+
+**1. Whole configurations, as a storage.** This is how mConfig's connectors work today. Vault
 (`mconfigsourcevault`), AWS Secrets Manager (`mconfigsourceawssecretsmanager`) and Kubernetes
-(`mconfigsourcekubernetes`, `mconfigsourcekubernetesfabric8`) are storages like the filesystem one:
+(`mconfigsourcekubernetes`, `mconfigsourcekubernetesfabric8`; Secrets through the API and as mounted volumes, see
+[above](#kubernetes-mount-secrets-as-volumes-not-as-environment-variables)) are storages like the filesystem one:
 add the module, configure it in its bootstrap configuration (`vault.properties`, `aws.properties`,
 …; see each module's README), and its entries take part in the scope hierarchy. Entries from
-Vault, AWS Secrets Manager and Kubernetes Secrets arrive marked secret; Kubernetes ConfigMaps do
-not.
+Vault, AWS Secrets Manager and Kubernetes Secrets, read through the API or mounted, arrive marked secret; Kubernetes
+ConfigMaps do not.
 
 - They are **opt-in**: neither `mconfigbasic` nor `mconfigstandard` contains them. Add the
-  dependency explicitly.
+  dependency explicitly (the Kubernetes modules bring `mconfigsourcemountedsecrets`, for the mounted volumes, along).
 - Vault and AWS Secrets Manager sources default to the `CLOUD` scope. Their source builders take
   another scope (`VaultSource.configured().path(...).scope(...)`, then `addSource(...)`).
 - **POLICY**: a source the application registers at `POLICY` scope fails in productive mode unless
   `ALLOW_APPLICATION_POLICY_LOCATIONS` is set in code. See
   [POLICY locations registered by the application](25_config_features.md#policy-locations-registered-by-the-application).
 
-**2. Secrets providers.** Core defines the extension point `ConfigSecretsProvider`; its instances (one per
-connection, account or keyring) implement `ConfigSecretsInstance`. It is meant for backends that hand out individual
-secrets on request, such as an OS credential store, a KMS or an HSM. **mConfig ships no provider**; the interface is
-for your own or third-party implementations.
-- A module announces its provider in its descriptor (`.secretsProvider(id, category, supplier)`) and depends on
-  `mconfigsecrets` (part of `mconfigbasic`). `mConfigSecrets` presents each provider as a storage provider, so its
-  instances start, share, rank within a scope by category, report events and close with the factory like those of
-  any storage. Without `mConfigSecrets` on the class path a provider is refused with a WARNING and a
+**2. Single secrets on request, as a secret access.** Core defines the interface `ConfigSecretAccess` (since 0.9.1;
+`ConfigSecretsProvider` in 0.9.0); its instances (one per connection, account, keyring or key store file) implement
+`ConfigSecretAccessInstance`. It suits places that hand out individual secrets on request: an OS credential store, a
+KMS or an HSM (mediated), or a key store file (direct). No module of mConfig uses it yet; the first are planned for
+0.9.8/0.9.9 (OS credential stores, Java KeyStore / PKCS#12). Until then it is for your own or third-party
+implementations.
+- A module announces its secret access in its descriptor (`.secretAccess(id, category, supplier)`) and depends on
+  `mconfigsecrets` (part of `mconfigbasic`). `mConfigSecrets` presents each secret access as a storage provider, so
+  its instances start, share, rank within a scope by category, report events and close with the factory like those of
+  any storage. Without `mConfigSecrets` on the class path a secret access is refused with a WARNING and a
   `SOURCE_UNAVAILABLE` event (detail code `SECRETS_ADAPTER_MISSING`).
 - An application adds an instance with
-  `builder.addSource(SourceSpec.of(scope, StorageInstanceSpec.builder("<providerID>").parameter(...).build(), null))`
-  (the handle is not used for secrets providers), or takes the default instances the provider offers. Credentials in
+  `builder.addSource(SourceSpec.of(scope, StorageInstanceSpec.builder("<accessID>").parameter(...).build(), null))`
+  (the handle is not used for a secret access), or takes the default instances the module offers. Credentials in
   the spec are passed as `SecretValue`; the factory erases them at close.
 - A default instance is read at one scope, taken from the category the module declares: `SECRET_STORE_LOCAL` (an OS
-  credential store) at `USER`, `SECRET_STORE_SHARED` (a remote secret manager) at `CLOUD`. A provider may choose
+  credential store) at `USER`, `SECRET_STORE_SHARED` (a remote secret manager) at `CLOUD`. A secret access may choose
   another scope, per instance, by overriding `defaultScope(spec, category)`. For any other category a default
   instance gets no location (WARNING) and is read only where the application adds it. Setting the scope in the
   bootstrap configuration is planned for 0.9.3.
 - Lookups are per configuration name (`lookup(configName, key)`). "Absent" (null) and "unavailable" (an exception)
   are different results; a failed lookup or listing is reported as `SOURCE_UNAVAILABLE` (detail code
-  `SECRETS_PROVIDER_UNAVAILABLE`), not treated as absent. Whether lower layers then supply the value is a policy;
-  failing closed is planned for 0.9.5.
+  `SECRET_ACCESS_UNAVAILABLE`; `SECRETS_PROVIDER_UNAVAILABLE` in 0.9.0), not treated as absent. Whether lower layers
+  then supply the value is a policy; failing closed is planned for 0.9.5.
 - Instances are read-only unless they say otherwise: writing to one that is not writeable gives `NOT_WRITEABLE`.
-  Locations name provider and instance (`keychain@login`, URI `mconfig-secrets:/<instance>/<key>`).
-- A provider should return a new `SecretValue` per request, so that `erase()` by the caller does not wipe its
+  Locations name secret access and instance (`keychain@login`, URI `mconfig-secrets:/<instance>/<key>`).
+- An instance should return a new `SecretValue` per request, so that `erase()` by the caller does not wipe its
   stored value.
 - Planned for later 0.9.x: a `getKey()` handle and references to secrets.
 
 The earlier interface `ConfigSecretsProviderInterface`, `addSecretsProvider()`, `setSecretsProviderConfig()` and the
 settings `SECRETS_PROVIDER_ID`, `SECRETS_PROVIDER_CONFIG` and `ADDITIONAL_SECRETS_PROVIDERS` are removed in 0.9.0
-(see [Migrating to 0.9](48_migrating_to_0_9.md)). Vault and AWS Secrets Manager are storage modules, not secrets
-providers. Rule for module authors: whole configurations go into the storage SPI, single secrets on request into the
-secrets SPI.
+(see [Migrating to 0.9](48_migrating_to_0_9.md)). Rule for module authors: whole configurations go into the storage
+SPI, single secrets on request into the secret access interface; either can serve direct or mediated access.

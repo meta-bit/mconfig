@@ -105,5 +105,32 @@ public class ConfigIOUtil
         java.util.Arrays.fill(byteBuffer, (byte) 0); // may hold key material
         return resultBytes;
         }
+
+    /**
+     * the bytes a text stands for, where binary data is stored as text (a {@code .properties} value, an environment
+     * variable): Base64 first, then hex ({@link #hexDecode(String)}), else the text's UTF-8 bytes.
+     * The rules of {@code Configuration.getBytes()}; also used where a schema declares BYTES for a text value.
+     *
+     * @param text the text; may be null
+     * @return the bytes; null for null
+     * @since 0.9.1
+     */
+    public static byte[] decodeBinaryText(String text)
+        {
+        if (text == null)
+            { return null; }
+        try
+            {
+            return java.util.Base64.getDecoder().decode(text);
+            }
+        catch (IllegalArgumentException ignored)
+            {
+            // not Base64; try hex
+            }
+        byte[] hex = hexDecode(text);
+        if (hex != null)
+            { return hex; }
+        return text.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        }
 }
 //___EOF___

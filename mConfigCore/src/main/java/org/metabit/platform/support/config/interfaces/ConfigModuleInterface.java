@@ -5,7 +5,7 @@ package org.metabit.platform.support.config.interfaces;
  * <p>
  * A module announces itself by returning its {@link ConfigModuleDescriptor}: its ID, the capabilities it takes,
  * the features (mConfig settings) it defines, and its contributions: storages, formats, loggers, factory hooks,
- * schema providers and factories, secrets providers. The factory builder loads all modules through
+ * schema providers and factories, secret accesses. The factory builder loads all modules through
  * {@link java.util.ServiceLoader} at the start of {@code build()}, checks the descriptors and registers the
  * features, before runtime settings and the component's {@code mconfig.properties} are applied. So a module feature
  * set there is recognised and its setting level checked, whether or not the module's classes have been loaded yet.

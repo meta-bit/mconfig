@@ -20,7 +20,8 @@ public class PerfTests
     private static final String APPLICATION_NAME = "perfapp";
     private static final String CONFIG_NAME      = "app";
     private static final int    LOOP_COUNT       = 10000;
-    private static final String SCHEME_JSON      = "[{\"name\":\"app\",\"entries\":[{\"key\":\"name\",\"type\":\"string\"},{\"key\":\"version\",\"type\":\"number\"},{\"key\":\"counter\",\"type\":\"number\"}]}]";
+    // the plain array form; the former [{"name":..., "entries":[...]}] was one entry without KEY, so no schema at all
+    private static final String SCHEME_JSON      = "[{\"KEY\":\"name\",\"TYPE\":\"STRING\"},{\"KEY\":\"version\",\"TYPE\":\"NUMBER\"},{\"KEY\":\"counter\",\"TYPE\":\"NUMBER\"}]";
 
     private void deleteTempDir(Path tempDir)
         {

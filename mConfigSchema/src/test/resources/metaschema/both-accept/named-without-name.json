@@ -1,0 +1,7 @@
+{
+  "x-why": "NAME is optional: without it, the schema applies to the configuration named like the file",
+  "VERSION": "1",
+  "ENTRIES": [
+    { "KEY": "server/port", "TYPE": "NUMBER" }
+  ]
+}

@@ -1,3 +1,6 @@
+---
+description: "Everyday mConfig use: ship defaults in schemas or JAR resources, find and apply configuration schemas, add runtime values, write values back."
+---
 # 1.4 Regular Use
 
 ## 1.4.1 Providing a default configuration (PRODUCT scope)
@@ -21,8 +24,8 @@ While it is possible to omit the company name, it is not recommended.
 Some environments may use no company name by convention, but developing multi-platform,
 
 
-ConfigSchema defaults are always part of the PRODUCT scope default layer. If you want schemas
-to *replace* existing defaults rather than merge them, use `SCHEMA_RESETS_DEFAULTS`.
+ConfigSchema defaults are always part of the PRODUCT scope default layer. Giving a configuration another schema
+(`setConfigSchema()`) replaces the defaults of the previous one; they are not merged.
 
 **Note:** JAR defaults are active when running from a JAR, but during development
 the JAR source still reads resources from the classpath, so the same paths work in IDE runs.

@@ -1,5 +1,6 @@
 site_name: mConfig Documentation
 site_url: https://meta-bit.github.io/mconfig/
+site_description: Modular Java library for unified, portable configuration management across OS paths, formats (JSON, YAML, TOML), and secret stores.
 docs_dir: src/site/markdown
 site_dir: target/mkdocs
 use_directory_urls: false
@@ -7,6 +8,9 @@ use_directory_urls: false
 theme:
 #  name: material
   name: readthedocs
+# overrides/main.html writes each page's front-matter "description" into <meta name="description">;
+# readthedocs alone writes only site_description, and only on the home page
+  custom_dir: overrides
   features:
     - navigation.footer
 

@@ -337,8 +337,8 @@ public class DefaultConfigFactoryBuilder implements ConfigFactoryBuilder
             }
 
         List<ContributionLoader.Created<ConfigStorageProvider>> createdStorages = new ArrayList<>(contributions.create(acceptedModules, ContributionKind.STORAGE, ConfigStorageProvider.class));
-        // secrets providers take part as storages, through the secrets adapter of mConfigSecrets (MLIB-152, 2026-12-03)
-        createdStorages.addAll(adaptSecretsProviders(acceptedModules, createdStorages, contributions));
+        // secret accesses take part as storages, through the secrets adapter of mConfigSecrets (MLIB-152, 2026-12-03)
+        createdStorages.addAll(adaptSecretAccess(acceptedModules, createdStorages, contributions));
         // rank within a scope: explicit STORAGE_TYPE_PRIORITIES first, then category, then storage ID (MLIB-169)
         Map<String, StorageCategory> storageCategories = new HashMap<>();
         for (ContributionLoader.Created<ConfigStorageProvider> c : createdStorages)
@@ -427,7 +427,7 @@ public class DefaultConfigFactoryBuilder implements ConfigFactoryBuilder
         // perform post-initialization for all providers found,
         // providing the now fully functional configFactory for self-configuration.
         // order:
-        // 1. storage (secrets providers included: they are storages through the secrets adapter)
+        // 1. storage (secret accesses included: they are storages through the secrets adapter)
         // 2. factory hook
         // 3. logger
         // Each of which may want to use/build upon functionality by the previous ones.
@@ -654,27 +654,27 @@ public class DefaultConfigFactoryBuilder implements ConfigFactoryBuilder
      * by STORAGE_TYPE_PRIORITIES when STORAGE_TYPE_ALLOW_ALL_STORAGES is false, and those whose test() refuses.
      * IDs were checked when the contributions were created.
      */
-    /** detail code of the event for a secrets provider without the secrets adapter */
+    /** detail code of the event for a secret access without the secrets adapter */
     static final String SECRETS_ADAPTER_MISSING = "SECRETS_ADAPTER_MISSING";
 
     /**
-     * the secrets providers as storage providers, through the secrets adapter ({@code mConfigSecrets}). Without an
-     * adapter each provider is refused (WARNING, {@code SOURCE_UNAVAILABLE} with {@link #SECRETS_ADAPTER_MISSING}); with
-     * several, the first is used. A provider whose ID a storage has already is refused; from here on, the providers
-     * go the storages' way (DISABLED_MODULE_IDS, allow list, test(), rank, instances).
+     * the secret accesses as storage providers, through the secrets adapter ({@code mConfigSecrets}). Without an
+     * adapter each secret access is refused (WARNING, {@code SOURCE_UNAVAILABLE} with {@link #SECRETS_ADAPTER_MISSING});
+     * with several adapters, the first is used. A secret access whose ID a storage has already is refused; from here on,
+     * the secret accesses go the storages' way (DISABLED_MODULE_IDS, allow list, test(), rank, instances).
      */
-    private static List<ContributionLoader.Created<ConfigStorageProvider>> adaptSecretsProviders(List<ModuleLoader.LoadedModule> modules,
-            List<ContributionLoader.Created<ConfigStorageProvider>> storages, ContributionLoader contributions)
+    private static List<ContributionLoader.Created<ConfigStorageProvider>> adaptSecretAccess(List<ModuleLoader.LoadedModule> modules,
+                                                                                             List<ContributionLoader.Created<ConfigStorageProvider>> storages, ContributionLoader contributions)
         {
         List<ContributionLoader.Created<ConfigStorageProvider>> result = new ArrayList<>();
-        List<ContributionLoader.Created<ConfigSecretsProvider>> providers = contributions.create(modules, ContributionKind.SECRETS_PROVIDER, ConfigSecretsProvider.class);
+        List<ContributionLoader.Created<ConfigSecretAccess>> providers = contributions.create(modules, ContributionKind.SECRET_ACCESS, ConfigSecretAccess.class);
         if (providers.isEmpty())
             { return result; }
         List<ContributionLoader.Created<ConfigSecretsAdapter>> adapters = contributions.create(modules, ContributionKind.SECRETS_ADAPTER, ConfigSecretsAdapter.class);
         if (adapters.isEmpty())
             {
-            for (ContributionLoader.Created<ConfigSecretsProvider> p : providers)
-                { contributions.refuseCreated(p, SECRETS_ADAPTER_MISSING, "a secrets provider needs the secrets adapter; add the dependency org.metabit.platform.support.config:mconfigsecrets"
+            for (ContributionLoader.Created<ConfigSecretAccess> p : providers)
+                { contributions.refuseCreated(p, SECRETS_ADAPTER_MISSING, "a secret access needs the secrets adapter; add the dependency org.metabit.platform.support.config:mconfigsecrets"
                         +" (or, if it is there, take module \"secrets\" out of DISABLED_MODULE_IDS)"); }
             return result;
             }
@@ -684,7 +684,7 @@ public class DefaultConfigFactoryBuilder implements ConfigFactoryBuilder
         Set<String> storageIDs = new HashSet<>();
         for (ContributionLoader.Created<ConfigStorageProvider> s : storages)
             { storageIDs.add(s.contribution.getId()); }
-        for (ContributionLoader.Created<ConfigSecretsProvider> p : providers)
+        for (ContributionLoader.Created<ConfigSecretAccess> p : providers)
             {
             String id = p.contribution.getId();
             if (storageIDs.contains(id))

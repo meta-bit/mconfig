@@ -10,7 +10,7 @@ import org.metabit.platform.support.config.interfaces.FactorySettings;
  * <p>
  * POLICY is meant for administrator-controlled locations, which the storages derive from the operating
  * system (e.g. {@code /etc}, the Windows registry policy keys). Locations that the application registers
- * itself (directory settings with a {@code POLICY:} prefix, a secrets provider with scope POLICY,
+ * itself (directory settings with a {@code POLICY:} prefix, a secret access instance with scope POLICY,
  * {@code ConfigFactoryBuilder.addSource()}) must not silently become POLICY in productive mode.
  * They are allowed in test mode, or with {@link ConfigFeature#ALLOW_APPLICATION_POLICY_LOCATIONS}, which only code can set.
  * <p>

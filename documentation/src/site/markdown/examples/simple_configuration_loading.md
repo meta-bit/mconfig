@@ -1,3 +1,6 @@
+---
+description: "Minimal mConfig example: create a factory, read typed values from a configuration, ship defaults in resources, and add a schema."
+---
 # Simple Configuration Loading
 
 This example shows the minimal setup for loading a configuration and reading a few values.

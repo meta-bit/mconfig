@@ -37,6 +37,23 @@ public final class ConfigStorageLocations
         { return new ConfigLocationImpl(scope, storage, format, handle); }
 
     /**
+     * A search location that is read, but never written to, even where its storage could write: its
+     * {@link ConfigStorageLocation#isWriteable()} and that of every location found through it is false, and no
+     * configuration is created there. For places an operating system reserves to its own interfaces (the
+     * Preferences directories on macOS), or that are meant to stay as deployed.
+     *
+     * @param scope   scope of the location; not null.
+     * @param storage the storage instance the location belongs to; not null.
+     * @param format  the format used at the location; may be null.
+     * @param handle  the storage's own handle for the place; may be null.
+     * @return the location.
+     * @throws org.metabit.platform.support.config.ConfigException {@code ARGUMENT_INVALID} if scope or storage is null.
+     * @since 0.9.1
+     */
+    public static ConfigStorageLocation readOnly(ConfigScope scope, ConfigStorageInstance storage, ConfigFormatInterface format, Object handle)
+        { return new ConfigLocationImpl(scope, storage, format, handle, true); }
+
+    /**
      * A location for a file outside any factory, e.g. one a tool exports to or imports from. It belongs to no search
      * list and has no change checks; its storage only supports what a format needs to create, read and write the
      * file through the location ({@code createFile(path, location)}, {@code readStream(stream, location.child(format,

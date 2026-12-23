@@ -2,6 +2,255 @@
 
 Condensed per release. Behaviour changes are listed one by one; check them before upgrading.
 
+### 0.9.1
+
+**New**
+
+* **`mconfig schema check <file|dir>…` checks schema files before they ship.** It reads them with the same rules and
+  parser mConfig uses at run time, without starting an application: each problem on its own line (JSON syntax
+  errors with line and column), then the warnings (unknown keys, a `DEFAULT` that does not fit its `TYPE`).
+  Directories are searched for `*.mconfig-schema.json`. Exit code 0 if every file would be loaded, 1 if one would be
+  refused, 2 if a path does not exist; `--strict` fails on warnings too, `-f JSON` for CI. For a file that mentions
+  `SECRET`, a syntax error comes without the parser's text, which may quote a value. Documentation: "4.1.2
+  Subcommands". For code: `ConfigSchemaException.getProblems()` lists the reasons a schema was refused one by one.
+* **`mconfig` reads directories outside the normal search.** `-P [SCOPE:]DIR` adds a directory (a temporary one, a
+  copy from a support case), RUNTIME scope unless one is given; with `--exclusive` only the given directories are
+  read, without standard directories, environment variables or bundled files. A file can stand in place of the
+  vector: `mconfig show /tmp/case/network.yaml` reads that file's directory only, with `network` as the
+  configuration. `%SCOPE` at the end of the vector is short for `-S` (`...@port%HOST`). Documentation: "4.1.3" and
+  "4.1.4".
+* **`NO_DEFAULT_DIRECTORIES` works** (it had no effect): the filesystem storage then searches only the directories
+  in `ADDITIONAL_RUNTIME_DIRECTORIES` / `ADDITIONAL_USER_DIRECTORIES`. Code only, since it also leaves out the
+  POLICY directories.
+
+**Fixed**
+
+* **JSON syntax errors name the right line.** Errors in schema files (and other JSON mConfig parses itself, such as
+  AWS and Kubernetes responses) gave a line number one too low; the message also ran text and position together
+  (`must be strings2:34`, now `must be strings at 2:34`).
+
+* **A configuration directory you may not read no longer goes unnoticed.** A program running with fewer rights than
+  the service it inspects, such as `mconfig` run by an operator while the service runs as root, silently showed a
+  plausible but different value: one from a lower scope, or the schema default. Now mConfig logs a warning for each
+  such directory and records a `SKIPPED_PERMISSION_DENIED` event, also at the default `EVENTS_DETAIL_LEVEL`
+  (`FAILURES_ONLY`); the same for a directory hidden by a parent you may not enter. The directory stays in the
+  search list, so once its permissions allow reading, its files are read without a restart. *Behaviour changes:*
+  `factory.getEvents()` can now contain this event at the default level; a directory you may enter but not list
+  (`0711`) used to be ignored and is now read (its files by name), without a warning.
+* **`mconfig` says when its result may be incomplete.** Every command warns on stderr about directories it may not
+  read; `search-paths` lists them marked `(unreadable)` (`"readable": false` in JSON, YAML and TOML, a `Readable`
+  column in CSV) and shows the subdirectory in its heading. `get`, `show`, `list`, `search-paths` and `validate` then
+  end with the new exit code 3 instead of 0. Documentation: "4.1.7 Directories You May Not Read, and Exit Codes".
+* **An entry reports the type its schema declares.** `ConfigEntry.getType()` answered the storage's type: STRING for
+  every value from a `.properties` file or an environment variable and for every schema default, although its
+  documentation promised the schema's type. `mconfig get` therefore showed `Type: STRING` for booleans and numbers,
+  and `-f JSON` gave `"true"` and `"5"` instead of `true` and `5`. Now `getType()` answers the declared type, the new
+  `ConfigEntry.getStorageType()` answers the stored one, and `mconfig get` shows both where they differ
+  (`Stored as:`). An entry without `TYPE` declares STRING. *Behaviour changes:* code that switched on `getType()`
+  sees the declared type for entries a schema covers; schema checks still look at the stored type, so what is
+  accepted or rejected is unchanged.
+* **Schema defaults are typed when the schema is loaded**: `"DEFAULT": 5` of a NUMBER is a number, a BYTES default
+  is the bytes its Base64 or hex text stands for (`getString()` of a BYTES value held as bytes gives Base64). A
+  default that does not match its own TYPE or PATTERN is now named in a warning at load; as before, it is not used
+  and `validate()` reports it. Their location is named after the configuration (`schema-defaults:/<config>`)
+  instead of an internal object name that changed on every run.
+* **BYTES values stored as text are decoded when read**, also by `getSecret()`: a key declared
+  `"TYPE": "BYTES", "SECRET": true` with a Base64 line in a `.properties` file gives the key's bytes, no longer the
+  bytes of its Base64 text. *Check this if you read such keys and decoded them yourself.*
+* **A schema entry without `TYPE` no longer fails when its key is read** (it threw a `NullPointerException`); it is
+  checked as STRING.
+* **`mconfig show` no longer stops at a key without a valid value**; the key is left out, the library warns about the
+  rejected value.
+* **Linux: the `XDG_CONFIG_DIRS` directories (default `/etc/xdg/<app>`) now respect the subdirectory** of a
+  `company:app:sub:config` lookup, like every other location; before, files there were found for the subdirectory's
+  configurations too.
+* **Linux: the first `XDG_CONFIG_DIRS` entry now ranks highest**, as the XDG specification says; mConfig let the last
+  one win. This matters only when the variable lists two or more directories, as Ubuntu desktop sessions do
+  (`/etc/xdg/xdg-ubuntu:/etc/xdg`). *Behaviour change:* if the same key is set in two of these directories, the value
+  from the earlier-listed one is now used.
+* **A configuration file written or changed while the program runs keeps its rank.** A file created by `put()`, or
+  a file changed on disk and read anew, was placed above every other file of its scope until the next restart; after
+  the restart the file's usual rank applied, so the program could read a different value than before. A changed file
+  also left its previous content in place, below the new one. Now such a file ranks as at start-up, in the running
+  program and after a restart.
+* **Test mode: your own test directories override the bundled test resources.** Directories given with
+  `setTestConfigPaths()` or `TESTMODE_DIRECTORIES` ranked below `src/test/resources/config/<SCOPE>`, although they
+  are meant as overrides; a `put()` could then write into a bundled test file in your source tree. Now they rank
+  highest in their scope, the first one listed highest, and a `put()` at their scope writes only into them, also for
+  a key a bundled test file holds. *Behaviour change (tests only):* where a test directory and a
+  bundled test file hold the same key, the test directory's value is now used.
+* **A write that does not take effect is reported.** When a layer ranking higher than the one written to holds the
+  same key, reads keep returning that layer's value; the write succeeded, and nothing said so. Now mConfig logs it and
+  records a `WRITE/SHADOWED` event naming both locations, never a value: a WARNING when the winning layer is in the
+  same scope (typically a read-only file), also at the default `EVENTS_DETAIL_LEVEL`; INFO when it is a higher scope.
+  New constant `ConfigEvent.Kind.SHADOWED`.
+* **New files go where the platform expects them.** When a write needs a new file, mConfig now creates it in the
+  place the platform's conventions name for that scope: on Linux `~/.config/<company>/<app>/` (or
+  `$XDG_CONFIG_HOME`) and `/etc/opt/<company>/<app>/`, on macOS Application Support, on Windows `%AppData%` and
+  `%ProgramData%`; if that place cannot be used, in the highest-ranked writable location of the scope. Before, the
+  *lowest*-ranked writable location was used, so on Linux a new HOST file landed in the legacy `/etc/<app>/` whenever
+  it existed. New setting `FILE_HOST_CREATE_LOCATION=ETC` creates new Linux HOST files in `/etc/<app>/` instead; the
+  read order is not changed. *Behaviour change:* new files may be created in another directory than before; existing
+  files are written where they are. Documentation: "2.1 How it works", "Where new files are created".
+* **No second file next to a read-only one.** A write that needed a new file could create one in another format
+  (`app.ini`) beside an existing read-only `app.properties` in the same directory, or read the read-only file a second
+  time as if it had been created. Now such a directory is skipped and the next location is tried.
+* **Writes go only where they can be kept.** Whether an existing file could be written to was left to its format, and
+  most formats did not ask whether the place may be written to. So a `put` could change a value that could never be
+  saved, and the change was lost at the next start. Now mConfig writes into an existing configuration only if its
+  format can write the content back *and* its location may be written to. *Behaviour changes:* a `put` is refused
+  (`ConfigException`, reason `NOT_WRITEABLE`) instead of changing a value in memory only for
+  * a JSON or YAML file bundled in the JAR (PRODUCT scope);
+  * the Windows registry, both modules;
+  * a file in a macOS `Library/Preferences` directory (read-only since this release), which was written to before.
+
+  `findWriteTarget()` and `isWriteable()` of a configuration agree with this, and `mconfig list` shows a file in a
+  read-only location as not writeable.
+* **`SCHEMA_STRICT_MODE` works.** It had no effect: keys a schema does not declare were read as if it were off. Now,
+  in a configuration that has a schema, reading such a key finds no value (a `VALUE_REJECTED` event, reason
+  `UNDEFINED_KEY`) and writing one fails with `INPUT_INVALID`; configurations without a schema are not affected.
+  *Behaviour change:* if you set it, undeclared keys are now refused, including in the bootstrap configurations of
+  modules (`vault.properties`, …) that declare a schema.
+* **Giving a configuration another schema replaces the previous schema's defaults**; they stayed and mixed with the
+  new ones. `SCHEMA_RESETS_DEFAULTS`, meant to choose this, never had an effect; it is deprecated and goes in 0.9.10.
+  `ConfigSchema.init()` was never called; it is deprecated too and does nothing now.
+* **A refused schema says why.** When a schema was refused with an unexpected error, for example an unknown feature
+  in a `MANDATORY` block, the message was only "No ConfigSchemaFactory found that can parse the provided JSON". Now
+  the actual refusal is the exception's cause.
+* **A schema entry without `KEY` refuses the schema**, like a mistyped property; it was a warning, and the entry
+  applied to nothing. This also catches the shape `[ { "NAME": ..., "ENTRIES": [ ... ] } ]`, which was read as one such
+  entry, so the whole schema silently did nothing. The refusal names the entry's properties. *Behaviour change:* a
+  schema that loaded with that warning is now refused; write it as an array of entries, or as an object with `NAME`
+  and `ENTRIES` (2.3 Configuration Schemas).
+* **A schema property with a value of the wrong kind refuses the schema, with a reason.** `"SECRET": "yes"` meant
+  `false`, so the value was not protected and nothing said so; `"MANDATORY": true` was ignored, so the entry was not
+  mandatory; `"EXISTS": "true"` in a `MANDATORY` block switched the check off. Other wrong kinds ended in a Java
+  message such as "class java.lang.String cannot be cast to class java.lang.Number" or "No enum constant". Now
+  `SECRET` and `HIDDEN` take `true` or `false` only, `TYPE`, `FLAGS`, `WRITE_SCOPE` and `ON_INVALID` one of their
+  values, `MINARITY`/`MAXARITY` an integer, `ARITY` a number or a range such as `1..*`, and the reason names entry,
+  property and what is allowed. `mconfig schema check` shows it, also for files that mention `SECRET`. A `DEFAULT`
+  given as an object (stored as the text `{x=1}`) is refused as well; inside a list, objects and lists were dropped
+  without a word. A `PATTERN` that does not compile as a regular expression, and a `NAME` that is not a string, are
+  refused with such a reason too (they ended in Java's own message). Where a whole number is expected, `2.0` counts
+  as `2`, as in JSON itself.
+  *Behaviour change:* a schema with such a value is refused instead of loading with the value misread.
+* **Meta-schema for schema files.** `mconfigschema` contains `META-INF/mconfig/mconfig-schema.meta.json`, a JSON
+  Schema (draft-07) for `.mconfig-schema.json` files in their canonical form, for editors and CI checks. Every file it
+  accepts, mConfig accepts too; the build checks this. It flags what mConfig reads leniently, such as lower-case
+  property names. One limit: mConfig reads `PATTERN` as a Java regular expression, so a validator using JavaScript
+  regular expressions may accept a rare pattern that mConfig refuses. It is published at
+  `https://meta-bit.github.io/mconfig/schemas/mconfig-schema.meta.json` and listed in the SchemaStore catalog, so
+  IntelliJ IDEA, VS Code and other editors using that catalog check and complete `*.mconfig-schema.json` files
+  without any setting.
+* **JSON numbers with a large exponent keep it.** mConfig's own JSON reader (schema files; AWS and Kubernetes
+  responses) read a number with an exponent beyond ±307, such as `1e400`, as `1`.
+* **A check in a `MANDATORY` block on a type it does not apply to refuses the schema**, such as `EXISTS` on a
+  `STRING` entry or `REQUIRE_OFFSET` on a `DATE`; it was ignored, so the requirement was never checked.
+* **`SCOPES` in a schema entry refuses the schema** as not enforced yet. It was read, but never applied: the value
+  was taken from any scope. Enforcing it is planned.
+* **`SCHEME` and `REQUIRE_PATH` in a `MANDATORY` block refuse the schema** (`UNKNOWN_MANDATORY_FEATURE`). They were
+  accepted, but nothing checked them, while the block promises that every requirement in it is met. The temporal
+  checks `AFTER`, `BEFORE` and `REQUIRE_OFFSET` work inside the block only; the documentation said they worked directly
+  on the entry too, where they are ignored with a warning.
+* **JSON Schema (`mconfigformatjsonschema`) accepts numbers and booleans from text formats.** A value from a
+  `.properties` or INI file or an environment variable is text, and a JSON Schema `"type": "integer"`, `"number"` or
+  `"boolean"` rejected every such value, so the key fell back to its default or had none. Now such text is checked as
+  the number or boolean it stands for (`5`, `0.5`, `true`, `yes`), including `minimum`/`maximum`; text that is neither
+  is still rejected. A key whose type admits strings (`["integer", "string"]`) is checked as text, as before.
+* **`getSecret()` keeps a secret store's value intact when a schema covers the key.** A secret from Vault, AWS
+  Secrets Manager, Kubernetes or a secret access came back as `PLAIN_TEXT`, copied through a `String`, as soon as a
+  schema named its key, also with `"SECRET": true`. Now it comes back as the store delivered it, with its secret type
+  (a `PRIVATE_KEY` stays one) and without the copy; a schema `"TYPE": "BYTES"` over a key the store keeps as Base64
+  text still gives the decoded bytes. A secret kept in memory (written at RUNTIME or SESSION) is handed out as a copy,
+  so calling `erase()` after use, as recommended, no longer wipes the stored value for later reads. *Behaviour change:* for a mounted Kubernetes Secret file under a schema,
+  `getSecret().getValue()` now gives the file's bytes exactly, a trailing line break included, as without a schema;
+  `getChars()` drops it, as documented.
+* **Changes in Vault, AWS Secrets Manager, the Kubernetes API and ZooKeeper reach running configurations.** These
+  storages noticed changes (by polling or a watch), but the configuration was never read again, so new values,
+  rotated secrets included, arrived only after a restart; hot reload worked for files only. Now a noticed change is
+  read anew. If reading anew fails (server unreachable, an error status), the values read before stay in use and a
+  `SOURCE_UNAVAILABLE` event says so; mConfig tries again later. "Not found" and "access refused" are answers: those
+  values go. *Behaviour change:* Vault and AWS Secrets Manager now read each secret path every `pollIntervalMs`
+  (defaults 60 s and 5 min); each read is a call to the service. Set the interval to what you want to pay for, or 0.
+* **Every configuration reading a changed source is told, after it has the new values.** Where several
+  `Configuration` instances read one source (the same configuration opened with different schemas), only the first
+  to check was told and re-read it. Subscribers (`subscribeToUpdates`) were sometimes told before the new values were
+  read; entry subscribers were one change behind, reading the old value. Now every instance reads the change, and
+  subscribers are told afterwards, once per changed layer, and only when a value actually differs; a configuration
+  file created after subscribing, or a layer `put()` creates, tells them too. For the comparison mConfig keeps a
+  keyed hash of each value while anyone is subscribed, no longer the values themselves (secrets were kept as text).
+  One background thread per factory checks for changes, instead of one per configuration; a closed configuration
+  leaves no thread behind.
+* **Kubernetes watches no longer go quiet.** A watch the API server ends (after its timeout, typically 30 to 60
+  minutes, or on an error) is started anew after the resource is read again, so changes made meanwhile arrive;
+  before, nothing was watched until the configuration was opened again. The start of a watch no longer counts as a
+  change, and only the event type counts (before, the word "ADDED" in a value did). Changes are noticed per
+  ConfigMap or Secret; one change could be taken by another resource's configuration before. A rotated mounted
+  Secret volume is noticed too, without reading the files' contents for the check.
+* **`UPDATE_CHECK_FREQUENCY_MS = 0` sees changed files.** This setting means "check on every read"; changed files
+  were never seen in it.
+* **Test mode: writing a key several times no longer loses values.** Each `put()` at a scope created one more layer
+  in the test location; a later re-read of the location then found only the newest, empty one.
+* **Windows registry:** it reported a change at every check, which had no effect but would now mean reading the
+  registry at every interval. It reports none; registry changes are read at the next start, as before.
+
+**Changed (macOS, experimental)**
+
+* **macOS search paths follow Apple's and the command-line conventions** (behaviour change for existing macOS
+  setups). New: `~/.config/[<company>/]<app>/` also without `XDG_CONFIG_HOME`, as the documentation already said;
+  Homebrew's `/usr/local/etc/<app>/` and `/opt/homebrew/etc/<app>/` at HOST scope. The locations next to the JAR
+  (APPLICATION) are laid out as on Windows, `<appDir>/[.config/]<app>/<sub>`, and are not searched inside an `.app`
+  bundle. The `Library/Preferences` directories are still read, but now rank lowest in their scope and mConfig no
+  longer creates files there: they belong to macOS's preferences interface, and Apple asks applications not to
+  create files in them. *Why:* Application Support is Apple's place for configuration files; Preferences is not.
+  Documentation: "2.1 How it works", macOS.
+
+**Changed: `put()` tells what it did** (incompatible with 0.9.0 for compiled code; your source compiles unchanged)
+
+* **`put()` returns a `ConfigWriteResult`**: where the value was written (`getLocation()`, `getScope()`), whether a
+  file was created for it (`isCreated()`), and whether reads now return it (`isEffective()`); if not, which location
+  wins (`getShadowingLocation()`), and the events of the write. All `put` variants of `Configuration`, and
+  `ConfigCursor.put`. *Why:* a write could succeed and still not take effect, and the caller had no way to see it
+  short of reading back and comparing; for a configuration library, "where did my value go" is the question after
+  every write. *Why now and not at 1.0:* a separate method now and a changed `put()` later would mean two changes
+  for everyone. *Upgrading:* recompile code that calls `put()`, also libraries built against 0.9.0 (otherwise
+  `NoSuchMethodError` at the first write); own `Configuration` implementations and wrappers return the result.
+  "4.8 Migrating to 0.9", "Changes in 0.9.1".
+* `mconfig set` warns on stderr when the value written is not the one read, naming the location that wins.
+* *Behaviour changes:* `put(key, value, scopes)` with an empty set of scopes, and a `null` value written to a BLOB
+  configuration, throw `ConfigException` (`ARGUMENT_INVALID`) instead of doing nothing silently. A BLOB write goes
+  into the first writable blob of its scope only (it went on to create another file in the same scope), and throws
+  `NOT_WRITEABLE` when nothing could be written (it reported nothing).
+
+**For module authors**
+
+* **New: preferred creation locations.** `ConfigStorageInstance.isPreferredCreationLocation(location)` (default false)
+  marks the search location where new configurations of its scope are best created; mConfig tries those first, then
+  the other writable locations of the scope, highest-ranked first. The filesystem storage marks the platform's places
+  ("Where new files are created").
+* **New: read-only search locations.** `ConfigStorageLocations.readOnly(scope, storage, format, handle)` makes a
+  location that is read, but where no configuration is created and which is never named as a write target, even if
+  its storage could write. `ConfigLocation.isWriteable()` is false for it and for every location found through it.
+  `isWriteable()` of other locations now asks the storage when called rather than when the location was made, so a
+  storage that becomes writeable later (a secret store once opened) is reflected. The filesystem storage uses this for
+  the macOS Preferences directories.
+* **A layer's `isWriteable()` answers only for its format**: whether the format can write this content back (false,
+  for example, for a JSON document whose root is an array). Whether the place may be written to is the location's
+  `isWriteable()`; mConfig combines both before every write. Formats need not copy the location's answer into their
+  layers; the TOML and INI formats no longer do. A storage that lists configurations should report one in a
+  read-only location as not writeable.
+* **Renamed: the interface for single secrets on request** (incompatible with 0.9.0, without a deprecation period).
+  `ConfigSecretsProvider` is now `ConfigSecretAccess` (`getProviderID()` → `getAccessID()`), `ConfigSecretsInstance`
+  is now `ConfigSecretAccessInstance`, the descriptor method `.secretsProvider(…)` is `.secretAccess(…)`
+  (`ContributionKind.SECRET_ACCESS`), and the event detail code `SECRETS_PROVIDER_UNAVAILABLE` is
+  `SECRET_ACCESS_UNAVAILABLE`. Methods and behaviour are unchanged. *Why:* "secrets provider" commonly means any
+  integration that supplies secrets, Vault included; using it for this one interface made the documentation say that
+  mConfig has no secrets provider, while it reads secrets from Vault, AWS Secrets Manager and Kubernetes. *Why without
+  deprecation:* the interface is marked *evolving*, and no implementation outside mConfig for this interface is known; 
+  if you have one, rename the types and the descriptor call. The documentation now says *secret store* for the external system,
+  *connector* for the module that reaches it, and *direct* or *mediated access* for whether an external system sits
+  between mConfig and the secret (Glossary).
+
 ### 0.9.0
 
 0.9.0 is the base of the 0.9 line. It contains every incompatible change planned for 0.9, so that 0.9.1 and later

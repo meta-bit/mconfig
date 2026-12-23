@@ -46,9 +46,14 @@ public interface ConfigLayerInterface extends Comparable<ConfigLayerInterface>
     // void        putEntry/createEntry.
 
     /**
-     * <p>isWriteable.</p>
+     * Whether this layer's format can write its content back, e.g. false for a JSON document whose root is an array.
+     * <p>
+     * This does not say whether the place may be written to; that is the location's {@link
+     * org.metabit.platform.support.config.ConfigLocation#isWriteable()}, which knows read-only marks and the
+     * storage. A layer is a write target only if both are true; mConfig decides that centrally (since 0.9.1). A format
+     * need not, and should not, copy the location's answer into its layer.
      *
-     * @return a boolean
+     * @return true if the format can write this layer's content back.
      */
     boolean isWriteable();
 

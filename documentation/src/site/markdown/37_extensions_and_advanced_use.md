@@ -1,3 +1,6 @@
+---
+description: "Extend mConfig with your own settings via ConfigFeatureBase, write custom extensions, and control data types, schema formats and priorities."
+---
 # 3.7 Extensions and Advanced Use
 
 ## 3.7.1 Extensions and Advanced Features

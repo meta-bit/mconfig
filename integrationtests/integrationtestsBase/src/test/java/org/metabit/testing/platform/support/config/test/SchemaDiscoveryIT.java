@@ -2,47 +2,43 @@ package org.metabit.testing.platform.support.config.test;
 
 import org.junit.jupiter.api.Test;
 import org.metabit.platform.support.config.*;
-import org.metabit.platform.support.config.schema.provider.ConfigSchemaProvider;
+import org.metabit.platform.support.config.interfaces.ConfigModuleDescriptor.ContributionKind;
 
-import java.util.*;
+import java.util.List;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+/**
+ * schema discovery on the class path, as an application sees it: the modules on the class path contribute their schema
+ * providers through their module descriptors (since 0.9.0; before, through {@code META-INF/services}), and a schema
+ * next to the configuration's defaults applies. Runs with failsafe, after packaging.
+ */
 public class SchemaDiscoveryIT
 {
     @Test
-    void testSchemaProvidersAreDiscovered()
+    void classpathAndFilesystemSchemaProvidersAreContributed() throws ConfigCheckedException
         {
-        ServiceLoader<ConfigSchemaProvider> loader = ServiceLoader.load(ConfigSchemaProvider.class, ConfigSchemaProvider.class.getClassLoader());
-        List<String> discoveredProviders = new ArrayList<>();
-        for (ConfigSchemaProvider provider : loader)
+        try (ConfigFactory factory = ConfigFactoryBuilder.create("metabit", "mConfigIT").setTestMode(true).build())
             {
-            discoveredProviders.add(provider.getClass().getName());
+            List<String> accepted = ConfigFactoryDiagnostics.of(factory).getDecisions().stream()
+                    .filter(d -> d.getKind() == ContributionKind.SCHEMA_PROVIDER && d.isAccepted())
+                    .map(ModuleReport.Decision::getContributionID)
+                    .collect(Collectors.toList());
+            assertTrue(accepted.contains("classpath"), "schema providers: " + accepted);
+            assertTrue(accepted.contains("files"), "schema providers: " + accepted);
             }
-
-        assertTrue(discoveredProviders.contains("org.metabit.platform.support.config.source.hardcoded.provider.ClasspathConfigSchemaProvider"),
-                "ClasspathConfigSchemaProvider should be discovered");
-        assertTrue(discoveredProviders.contains("org.metabit.platform.support.config.impl.source.filesystem.FilesystemConfigSchemaProvider"),
-                "FilesystemConfigSchemaProvider should be discovered");
         }
 
+    /** {@code .config/metabit/mConfigIT/testconfig.mconfig-schema.json} on the test class path; no configuration file. */
     @Test
-    void testSchemaDiscoveryInFactory() throws ConfigCheckedException
+    void schemaOnTheClassPathApplies() throws ConfigCheckedException
         {
-        // This test verifies that DefaultConfigFactory correctly uses discovered providers
-        try (ConfigFactory factory = ConfigFactoryBuilder.create("metabit", "mConfigIT")
-                .setFeature(ConfigFeature.TEST_MODE, true)
-                .build())
+        try (ConfigFactory factory = ConfigFactoryBuilder.create("metabit", "mConfigIT").setTestMode(true).build())
             {
-            // If discovery worked, both providers should have been called.
-            // We can't easily check internal state, but if they failed or weren't found,
-            // we'd have seen it in the logs (DefaultConfigFactory catches and logs failures).
-            
-            // We can check if ANY schema was registered. 
-            // In test mode, ClasspathConfigSchemaProvider should find schemas in .config/
-            
             Configuration config = factory.getConfig("testconfig");
-            assertNotNull(config);
+            assertEquals(8080, config.getInteger("server/port"), "the schema DEFAULT");
             }
         }
 }
+//___EOF___

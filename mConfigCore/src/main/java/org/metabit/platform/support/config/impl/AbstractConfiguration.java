@@ -11,7 +11,6 @@ import org.metabit.platform.support.config.schema.ConfigSchema;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
-import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 /**
@@ -120,17 +119,7 @@ public abstract class AbstractConfiguration implements Configuration
                 case BYTES:
                     return entry.getValueAsBytes();
                 case STRING:
-                    String tmpString = entry.getValueAsString();
-                    try
-                        {
-                        return Base64.getDecoder().decode(tmpString);
-                        }
-                    catch (IllegalArgumentException ignored)
-                        {
-                        }
-                    byte[] tmpBytes = ConfigIOUtil.hexDecode(tmpString);
-                    if (tmpBytes != null) return tmpBytes;
-                    return tmpString.getBytes(StandardCharsets.UTF_8);
+                    return ConfigIOUtil.decodeBinaryText(entry.getValueAsString());
                 default:
                     throw new ConfigException(ConfigException.ConfigExceptionReason.CONVERSION_FAILURE);
                 }
@@ -160,12 +149,12 @@ public abstract class AbstractConfiguration implements Configuration
         return entry;
         }
 
-    private void putTyped(String fullKey, Object value, ConfigEntryType type, ConfigScope scope)
+    private ConfigWriteResult putTyped(String fullKey, Object value, ConfigEntryType type, ConfigScope scope)
             throws ConfigException
         {
         try
             {
-            putGeneric(fullKey, value, type, scope);
+            return putGeneric(fullKey, value, type, scope);
             }
         catch (ConfigCheckedException e)
             {
@@ -174,82 +163,84 @@ public abstract class AbstractConfiguration implements Configuration
         }
 
     @Override
-    public void put(String fullKey, String value, ConfigScope scope) throws ConfigException
-        { putTyped(fullKey, value, ConfigEntryType.STRING, scope); }
+    public ConfigWriteResult put(String fullKey, String value, ConfigScope scope) throws ConfigException
+        { return putTyped(fullKey, value, ConfigEntryType.STRING, scope); }
 
     @Override
-    public void put(String fullKey, Boolean value, ConfigScope scope) throws ConfigException
-        { putTyped(fullKey, value, ConfigEntryType.BOOLEAN, scope); }
+    public ConfigWriteResult put(String fullKey, Boolean value, ConfigScope scope) throws ConfigException
+        { return putTyped(fullKey, value, ConfigEntryType.BOOLEAN, scope); }
 
     @Override
-    public void put(String fullKey, Integer value, ConfigScope scope) throws ConfigException
-        { putTyped(fullKey, value, ConfigEntryType.NUMBER, scope); }
+    public ConfigWriteResult put(String fullKey, Integer value, ConfigScope scope) throws ConfigException
+        { return putTyped(fullKey, value, ConfigEntryType.NUMBER, scope); }
 
     @Override
-    public void put(String fullKey, Long value, ConfigScope scope) throws ConfigException
-        { putTyped(fullKey, value, ConfigEntryType.NUMBER, scope); }
+    public ConfigWriteResult put(String fullKey, Long value, ConfigScope scope) throws ConfigException
+        { return putTyped(fullKey, value, ConfigEntryType.NUMBER, scope); }
 
     @Override
-    public void put(String fullKey, Double value, ConfigScope scope) throws ConfigException
-        { putTyped(fullKey, value, ConfigEntryType.NUMBER, scope); }
+    public ConfigWriteResult put(String fullKey, Double value, ConfigScope scope) throws ConfigException
+        { return putTyped(fullKey, value, ConfigEntryType.NUMBER, scope); }
 
     @Override
-    public void put(String fullKey, BigInteger value, ConfigScope scope) throws ConfigException
-        { putTyped(fullKey, value, ConfigEntryType.NUMBER, scope); }
+    public ConfigWriteResult put(String fullKey, BigInteger value, ConfigScope scope) throws ConfigException
+        { return putTyped(fullKey, value, ConfigEntryType.NUMBER, scope); }
 
     @Override
-    public void put(String fullKey, BigDecimal value, ConfigScope scope) throws ConfigException
-        { putTyped(fullKey, value, ConfigEntryType.NUMBER, scope); }
+    public ConfigWriteResult put(String fullKey, BigDecimal value, ConfigScope scope) throws ConfigException
+        { return putTyped(fullKey, value, ConfigEntryType.NUMBER, scope); }
 
     @Override
-    public void put(String fullKey, byte[] value, ConfigScope scope) throws ConfigException
-        { putTyped(fullKey, value, ConfigEntryType.BYTES, scope); }
+    public ConfigWriteResult put(String fullKey, byte[] value, ConfigScope scope) throws ConfigException
+        { return putTyped(fullKey, value, ConfigEntryType.BYTES, scope); }
 
     @Override
-    public void put(String fullKey, List<String> value, ConfigScope scope) throws ConfigException
-        { putTyped(fullKey, value, ConfigEntryType.MULTIPLE_STRINGS, scope); }
+    public ConfigWriteResult put(String fullKey, List<String> value, ConfigScope scope) throws ConfigException
+        { return putTyped(fullKey, value, ConfigEntryType.MULTIPLE_STRINGS, scope); }
 
     @Override
-    public void put(String fullKey, String value, EnumSet<ConfigScope> scopes) throws ConfigException
-        { putWithScopes(fullKey, value, ConfigEntryType.STRING, scopes); }
+    public ConfigWriteResult put(String fullKey, String value, EnumSet<ConfigScope> scopes) throws ConfigException
+        { return putWithScopes(fullKey, value, ConfigEntryType.STRING, scopes); }
 
     @Override
-    public void put(String fullKey, Boolean value, EnumSet<ConfigScope> scopes) throws ConfigException
-        { putWithScopes(fullKey, value, ConfigEntryType.BOOLEAN, scopes); }
+    public ConfigWriteResult put(String fullKey, Boolean value, EnumSet<ConfigScope> scopes) throws ConfigException
+        { return putWithScopes(fullKey, value, ConfigEntryType.BOOLEAN, scopes); }
 
     @Override
-    public void put(String fullKey, Integer value, EnumSet<ConfigScope> scopes) throws ConfigException
-        { putWithScopes(fullKey, value, ConfigEntryType.NUMBER, scopes); }
+    public ConfigWriteResult put(String fullKey, Integer value, EnumSet<ConfigScope> scopes) throws ConfigException
+        { return putWithScopes(fullKey, value, ConfigEntryType.NUMBER, scopes); }
 
     @Override
-    public void put(String fullKey, Long value, EnumSet<ConfigScope> scopes) throws ConfigException
-        { putWithScopes(fullKey, value, ConfigEntryType.NUMBER, scopes); }
+    public ConfigWriteResult put(String fullKey, Long value, EnumSet<ConfigScope> scopes) throws ConfigException
+        { return putWithScopes(fullKey, value, ConfigEntryType.NUMBER, scopes); }
 
     @Override
-    public void put(String fullKey, Double value, EnumSet<ConfigScope> scopes) throws ConfigException
-        { putWithScopes(fullKey, value, ConfigEntryType.NUMBER, scopes); }
+    public ConfigWriteResult put(String fullKey, Double value, EnumSet<ConfigScope> scopes) throws ConfigException
+        { return putWithScopes(fullKey, value, ConfigEntryType.NUMBER, scopes); }
 
     @Override
-    public void put(String fullKey, BigInteger value, EnumSet<ConfigScope> scopes) throws ConfigException
-        { putWithScopes(fullKey, value, ConfigEntryType.NUMBER, scopes); }
+    public ConfigWriteResult put(String fullKey, BigInteger value, EnumSet<ConfigScope> scopes) throws ConfigException
+        { return putWithScopes(fullKey, value, ConfigEntryType.NUMBER, scopes); }
 
     @Override
-    public void put(String fullKey, BigDecimal value, EnumSet<ConfigScope> scopes) throws ConfigException
-        { putWithScopes(fullKey, value, ConfigEntryType.NUMBER, scopes); }
+    public ConfigWriteResult put(String fullKey, BigDecimal value, EnumSet<ConfigScope> scopes) throws ConfigException
+        { return putWithScopes(fullKey, value, ConfigEntryType.NUMBER, scopes); }
 
     @Override
-    public void put(String fullKey, byte[] value, EnumSet<ConfigScope> scopes) throws ConfigException
-        { putWithScopes(fullKey, value, ConfigEntryType.BYTES, scopes); }
+    public ConfigWriteResult put(String fullKey, byte[] value, EnumSet<ConfigScope> scopes) throws ConfigException
+        { return putWithScopes(fullKey, value, ConfigEntryType.BYTES, scopes); }
 
     @Override
-    public void put(String fullKey, List<String> value, EnumSet<ConfigScope> scopes) throws ConfigException
-        { putWithScopes(fullKey, value, ConfigEntryType.MULTIPLE_STRINGS, scopes); }
+    public ConfigWriteResult put(String fullKey, List<String> value, EnumSet<ConfigScope> scopes) throws ConfigException
+        { return putWithScopes(fullKey, value, ConfigEntryType.MULTIPLE_STRINGS, scopes); }
 
-    private void putWithScopes(String fullKey, Object value, ConfigEntryType type, EnumSet<ConfigScope> scopes)
+    private ConfigWriteResult putWithScopes(String fullKey, Object value, ConfigEntryType type, EnumSet<ConfigScope> scopes)
             throws ConfigException
         {
-        if (scopes == null || scopes.isEmpty()) return;
-        
+        // no scope = nowhere to write; was ignored silently before 0.9.1, when put() returned nothing
+        if (scopes == null || scopes.isEmpty())
+            { throw new ConfigException(ConfigException.ConfigExceptionReason.ARGUMENT_INVALID); }
+
         // Find the best (highest priority) scope among those provided.
         // Priority is determined by the ordinal - higher ordinal means higher priority.
         ConfigScope best = null;
@@ -261,16 +252,18 @@ public abstract class AbstractConfiguration implements Configuration
                 }
             }
         
-        if (best != null)
-            {
-            putTyped(fullKey, value, type, best);
-            }
+        return putTyped(fullKey, value, type, best);
         }
 
-    protected abstract void putGeneric(String fullKey, Object value, ConfigEntryType type, ConfigScope scope)
+    /**
+     * the one write path of an implementation.
+     *
+     * @return what was written where; never null (failures throw)
+     */
+    protected abstract ConfigWriteResult putGeneric(String fullKey, Object value, ConfigEntryType type, ConfigScope scope)
             throws ConfigCheckedException;
 
-    private void putWithPreferredScope(String fullKey, Object value, ConfigEntryType type)
+    private ConfigWriteResult putWithPreferredScope(String fullKey, Object value, ConfigEntryType type)
             throws ConfigException
         {
         ConfigSchema schema = getConfigSchema();
@@ -282,48 +275,45 @@ public abstract class AbstractConfiguration implements Configuration
             }
 
         if (preferred != null)
-            {
-            putTyped(fullKey, value, type, preferred);
-            return;
-            }
-        putWithScopes(fullKey, value, type, EnumSet.allOf(ConfigScope.class));
+            { return putTyped(fullKey, value, type, preferred); }
+        return putWithScopes(fullKey, value, type, EnumSet.allOf(ConfigScope.class));
         }
 
     @Override
-    public void put(String fullKey, String value) throws ConfigException
-        { putWithPreferredScope(fullKey, value, ConfigEntryType.STRING); }
+    public ConfigWriteResult put(String fullKey, String value) throws ConfigException
+        { return putWithPreferredScope(fullKey, value, ConfigEntryType.STRING); }
 
     @Override
-    public void put(String fullKey, Boolean value) throws ConfigException
-        { putWithPreferredScope(fullKey, value, ConfigEntryType.BOOLEAN); }
+    public ConfigWriteResult put(String fullKey, Boolean value) throws ConfigException
+        { return putWithPreferredScope(fullKey, value, ConfigEntryType.BOOLEAN); }
 
     @Override
-    public void put(String fullKey, Integer value) throws ConfigException
-        { putWithPreferredScope(fullKey, value, ConfigEntryType.NUMBER); }
+    public ConfigWriteResult put(String fullKey, Integer value) throws ConfigException
+        { return putWithPreferredScope(fullKey, value, ConfigEntryType.NUMBER); }
 
     @Override
-    public void put(String fullKey, Long value) throws ConfigException
-        { putWithPreferredScope(fullKey, value, ConfigEntryType.NUMBER); }
+    public ConfigWriteResult put(String fullKey, Long value) throws ConfigException
+        { return putWithPreferredScope(fullKey, value, ConfigEntryType.NUMBER); }
 
     @Override
-    public void put(String fullKey, Double value) throws ConfigException
-        { putWithPreferredScope(fullKey, value, ConfigEntryType.NUMBER); }
+    public ConfigWriteResult put(String fullKey, Double value) throws ConfigException
+        { return putWithPreferredScope(fullKey, value, ConfigEntryType.NUMBER); }
 
     @Override
-    public void put(String fullKey, BigInteger value) throws ConfigException
-        { putWithPreferredScope(fullKey, value, ConfigEntryType.NUMBER); }
+    public ConfigWriteResult put(String fullKey, BigInteger value) throws ConfigException
+        { return putWithPreferredScope(fullKey, value, ConfigEntryType.NUMBER); }
 
     @Override
-    public void put(String fullKey, BigDecimal value) throws ConfigException
-        { putWithPreferredScope(fullKey, value, ConfigEntryType.NUMBER); }
+    public ConfigWriteResult put(String fullKey, BigDecimal value) throws ConfigException
+        { return putWithPreferredScope(fullKey, value, ConfigEntryType.NUMBER); }
 
     @Override
-    public void put(String fullKey, byte[] value) throws ConfigException
-        { putWithPreferredScope(fullKey, value, ConfigEntryType.BYTES); }
+    public ConfigWriteResult put(String fullKey, byte[] value) throws ConfigException
+        { return putWithPreferredScope(fullKey, value, ConfigEntryType.BYTES); }
 
     @Override
-    public void put(String fullKey, List<String> value) throws ConfigException
-        { putWithPreferredScope(fullKey, value, ConfigEntryType.MULTIPLE_STRINGS); }
+    public ConfigWriteResult put(String fullKey, List<String> value) throws ConfigException
+        { return putWithPreferredScope(fullKey, value, ConfigEntryType.MULTIPLE_STRINGS); }
 
     @Override
     public Set<String> getAllConfigurationKeysFlattened(EnumSet<ConfigScope> scopes)

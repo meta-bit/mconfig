@@ -3,6 +3,7 @@ package org.metabit.platform.support.config.tool;
 import org.metabit.platform.support.config.*;
 import org.metabit.platform.support.config.spi.SecretRedaction;
 import org.metabit.platform.support.config.interfaces.ConfigEntrySpecification;
+import org.metabit.platform.support.config.schema.ConfigSchemaEntry;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.ParentCommand;
@@ -45,7 +46,7 @@ public class GetCommand implements Callable<Integer>
         Main.ConfigContext ctx = new Main.ConfigContext(main, commonOptions, true);
         try
             {
-            ctx.validate(true, true);
+            ctx.validate(true, true, true);
             try (ConfigFactory configFactory = ctx.createBuilder().build())
                 {
                 Configuration cfg = configFactory.getConfig(ctx.configName);
@@ -54,11 +55,15 @@ public class GetCommand implements Callable<Integer>
                     {
                     scopeSet = EnumSet.copyOf(java.util.Arrays.asList(scopes));
                     }
+                else if (!ctx.scopes.isEmpty())
+                    {
+                    scopeSet = EnumSet.copyOf(ctx.scopes); // the %SCOPE suffix
+                    }
                 ConfigEntry entry = cfg.getConfigEntryFromFullKey(ctx.key, scopeSet);
                 if (entry == null)
                     {
                     System.err.println("Key not found: "+ctx.key);
-                    return 1;
+                    return OutputFormatter.reportIncompleteness(configFactory.getEvents(), ctx.format, false, 1);
                     }
 
                 boolean secret = SecretRedaction.isConfidential(entry);
@@ -71,6 +76,10 @@ public class GetCommand implements Callable<Integer>
                         System.out.println("Secret:      yes"+(reveal ? " (revealed)" : ", value not shown; use --reveal to show it"));
                         }
                     System.out.println("Type:        "+entry.getType());
+                    if (ctx.verbose || entry.getStorageType() != entry.getType())
+                        {
+                        System.out.println("Stored as:   "+entry.getStorageType());
+                        }
                     System.out.println("Scope:       "+entry.getScope());
                     System.out.println("Source:      "+entry.getLocation());
 
@@ -108,7 +117,9 @@ public class GetCommand implements Callable<Integer>
                             if (spec.getDefaultEntry() != null)
                                 {
                                 boolean hideDefault = (secret || spec.isSecret()) && !reveal;
-                                System.out.println("Default:     "+(hideDefault ? SecretRedaction.REDACTED : spec.getDefaultEntry().getValueAsString()));
+                                // as written in the schema; the typed entry would show BYTES as decoded bytes
+                                String written = (spec instanceof ConfigSchemaEntry) ? ((ConfigSchemaEntry) spec).getDefault() : spec.getDefaultEntry().getValueAsString();
+                                System.out.println("Default:     "+(hideDefault ? SecretRedaction.REDACTED : written));
                                 }
                             }
                         }
@@ -164,6 +175,7 @@ public class GetCommand implements Callable<Integer>
                     OutputFormatter.reportEvents(configFactory.getEvents(), ctx.format);
                     OutputFormatter.reportEvents(cfg.getEvents(), ctx.format);
                     }
+                return OutputFormatter.reportIncompleteness(configFactory.getEvents(), ctx.format, ctx.showEvents, 0);
                 }
             }
         catch (Exception e)
@@ -171,6 +183,5 @@ public class GetCommand implements Callable<Integer>
             System.err.println("Error: "+e.getMessage());
             return 1;
             }
-        return 0;
         }
 }

@@ -1,3 +1,6 @@
+---
+description: "Find out where mConfig looks and what it found: search lists, active source locations, discovered configurations, and raw or binary files."
+---
 # 3.3 Getting Information
 
 ## 3.3.1 Locations: Potential vs. Instantiated
@@ -14,9 +17,12 @@ Candidate directories remain in this search list even if they do not exist on di
 List<ConfigLocation> searchList = configFactory.getSearchList();
 System.out.println("Search list (candidate locations):");
 for (ConfigLocation location : searchList) {
-    System.out.println("\t" + location.getScope() + "\t" + location.getStorageName() + "\t" + location.getURI("configName", null));
+    System.out.println("\t" + location.getScope() + "\t" + location.toLocationString());
 }
 ```
+
+`toLocationString()` has the form `config:[SCOPE]:storage:/handle`; it names the storage, so there is no separate
+getter for it. `ConfigLocation` is read-only (since 0.9.0): scope, location string, URI and `isWriteable()`.
 
 ### 3.3.1.2 Active Source Locations (`getSourceLocations()`)
 To see which locations actually exist and contributed active data layers to a specific loaded `Configuration`:
@@ -25,9 +31,11 @@ To see which locations actually exist and contributed active data layers to a sp
 Configuration cfg = configFactory.getConfig("network");
 System.out.println("Active source locations:");
 for (ConfigLocation location : cfg.getSourceLocations()) {
-    System.out.println("\t" + location.getScope() + "\t" + location.getURI("network", null));
+    System.out.println("\t" + location.getScope() + "\t" + location.getURI("", null));
 }
 ```
+
+For a file, the URI is that of the file the data came from, e.g. `file:///home/me/.config/ACME/demoApp/network.properties`.
 
 ### 3.3.1.3 Discovered Configurations (`listAvailableConfigurations()`)
 To scan candidate locations and list all configuration files that currently exist with their metadata:
@@ -38,6 +46,31 @@ for (ConfigDiscoveryInfo info : discovered) {
     System.out.println(info.getConfigName() + " (" + info.getFormat() + ") in " + info.getScope());
 }
 ```
+
+### 3.3.1.4 Directory of a File Location
+`ConfigLocation` has no path getter, but a file location has a `file:` URI, and `java.nio.file.Paths` turns it into a
+path. What the path points at depends on where the location comes from:
+
+| Location from                                     | `getURI("", null)` is                              | Directory                                  |
+|:--------------------------------------------------|:---------------------------------------------------|:-------------------------------------------|
+| `factory.getSearchList()`                         | the directory searched (it may not exist yet)      | the path itself                            |
+| `cfg.getSourceLocations()`, `entry.getLocation()` | the file read; for mounted secrets, its directory  | the file's parent; for a directory, itself |
+
+Locations of other storages (JAR resources, environment variables, Vault, Kubernetes, …) have other URI schemes and
+no directory; check the scheme first.
+
+```java
+for (ConfigLocation loc : cfg.getSourceLocations()) {
+    URI uri = loc.getURI("", null);
+    if (!"file".equals(uri.getScheme())) continue;
+    Path path = Paths.get(uri);
+    Path directory = Files.isDirectory(path) ? path : path.getParent();
+    System.out.println(loc.getScope() + "\t" + directory);
+}
+```
+
+A version that is compiled with every build is in `examples/snippets.md`, section 10. To pick a directory where
+your application can put files of its own, use `ConfigUtil.whereToPutMyFiles(...)`, see 3.3.2.3.
 
 ## 3.3.2 Legacy support: BLOBs, and where to put files?
 

@@ -1,3 +1,6 @@
+---
+description: "Lookup reference for code using mConfig: exact API names, schema fields, strictness options, self-configuration settings, scopes, modules."
+---
 # Snippets Reference
 
 A lookup page: the exact names, fields, settings and scopes to use when writing code against
@@ -100,7 +103,7 @@ Set with `ConfigFactoryBuilder.setFeature(...)`; all settings are described in
 | `EXCEPTION_ON_MISSING_ENTRY`             | `true`  | a key with neither value nor default throws `ConfigException`; `false` returns `null`        |
 | `EXCEPTION_ON_INVALID_ENTRY`             | `false` | `true`: a value rejected by the schema throws `INVALID_VALUE` (entries without `ON_INVALID`) |
 | `EXCEPTION_WHEN_CONFIGURATION_NOT_FOUND` | `false` | `true`: a missing configuration as a whole throws                                            |
-| `SCHEMA_STRICT_MODE`                     | `false` | `true`: keys the schema does not declare are rejected                                        |
+| `SCHEMA_STRICT_MODE`                     | `false` | `true`: keys the schema does not declare are rejected (configurations without schema: no effect) |
 | `FALLBACKS_ACROSS_SCOPES`                | `true`  | a lookup continues into more general scopes; `false` restricts the fallback to `PRODUCT`     |
 | `WRITE_FALLBACK_ACROSS_SCOPES`           | `false` | `true`: a write may fall back to a more specific scope                                       |
 
@@ -167,8 +170,11 @@ Artifact IDs are lower case; the `groupId` is `org.metabit.platform.support.conf
 `mconfigbasicbinary` is `mconfigbasic` as one shaded JAR, service files merged, for the class path only; on the module
 path use `mconfigbasic`.
 
-Vault, AWS Secrets Manager and Kubernetes are opt-in storage modules, in neither bundle. They are
-not secrets providers; mConfig ships no secrets provider.
+Secret stores (secrets providers) are reached through connector modules, opt-in and in neither bundle: Vault, AWS
+Secrets Manager, and Kubernetes (Secrets through the API and as mounted volumes). They deliver whole configurations as
+storages. For single secrets on request, `ConfigSecretAccess` / `ConfigSecretAccessInstance` (since 0.9.1;
+`ConfigSecretsProvider` / `ConfigSecretsInstance` in 0.9.0) is the interface; no module of mConfig uses it yet.
+See [Where secrets come from](35_handling_secrets.md#356-where-secrets-come-from).
 
 Packing everything into a single JAR must merge the `META-INF/services` files; never use the
 assembly descriptor `jar-with-dependencies`. See

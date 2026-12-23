@@ -18,7 +18,52 @@ import java.util.Map;
 
 final class OutputFormatter
 {
+    /** exit code: the command ran, but its result may be incomplete, as a search path could not be read. */
+    static final int EXIT_INCOMPLETE = 3;
+
     private OutputFormatter() { }
+
+    /**
+     * the locations of search paths that could not be read for lack of access rights.
+     *
+     * @param events the events of the factory; may be null
+     * @return their location strings, in order; empty if there were none
+     */
+    static java.util.Set<String> unreadableSearchPaths(ConfigEventList events)
+        {
+        java.util.Set<String> found = new java.util.LinkedHashSet<>();
+        if (events == null) return found;
+        for (ConfigEvent event : events)
+            {
+            if (event.getKind() != ConfigEvent.Kind.SKIPPED_PERMISSION_DENIED) continue;
+            found.add((event.getLocation() != null) ? event.getLocation().toLocationString() : "(unknown location)");
+            }
+        return found;
+        }
+
+    /**
+     * an unreadable search path makes any result incomplete: another user, such as the service itself, may see
+     * other values. Say so on stderr, so machine-readable output on stdout stays intact.
+     *
+     * @param events     the events of the factory
+     * @param format     the output format
+     * @param showEvents true if the events were printed already (-E)
+     * @param exitCode   the exit code the command would return otherwise
+     * @return {@link #EXIT_INCOMPLETE} if a search path could not be read and the command succeeded otherwise;
+     * the given exit code else
+     */
+    static int reportIncompleteness(ConfigEventList events, Main.OutputFormat format, boolean showEvents, int exitCode)
+        {
+        java.util.Set<String> unreadable = unreadableSearchPaths(events);
+        if (unreadable.isEmpty()) return exitCode;
+        if (!(showEvents && format == Main.OutputFormat.HUMAN)) // human -E output lists them already
+            {
+            for (String where : unreadable)
+                { System.err.println("Warning: search path not readable (permission denied): "+where); }
+            }
+        System.err.println("Warning: the result may be incomplete; a process with other access rights may see different values.");
+        return (exitCode == 0) ? EXIT_INCOMPLETE : exitCode;
+        }
 
     static String toJson(Object data)
         {

@@ -1,3 +1,6 @@
+---
+description: "Replace hand-written config loading, path search, env-var reads and file watchers with mConfig, and fix common mistakes in code using it."
+---
 # 3.10 Better Practice: Replace This With That
 
 A list of things to replace by better practice, for people and for AI coding assistants.

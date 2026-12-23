@@ -171,9 +171,10 @@ public interface ConfigCursor // extends Iterable<ConfigEntry>
     * @param key   the key of the entry
     * @param value the value to be written
     * @param scope the scope the entry is to be written to
+    * @return where the value was written, and whether reads now return it (since 0.9.1)
     * @throws ConfigException on failure
     */
-   default void put(String key, Object value, ConfigScope scope) throws ConfigException
+   default ConfigWriteResult put(String key, Object value, ConfigScope scope) throws ConfigException
    {
        throw new UnsupportedOperationException("put is not implemented for this cursor");
    }

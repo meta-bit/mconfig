@@ -37,7 +37,6 @@ final class TOMLConfigLayer implements ConfigLayerInterface
     private final TomlTable             root;
     private final ConfigStorageLocation source;
     private final List<String>          globalHeaderComments;
-    private final boolean        writeable;
     private final boolean        writeCache;
     private final boolean        readCommentsFlag;
     private final boolean        writeCommentsFlag;
@@ -50,7 +49,6 @@ final class TOMLConfigLayer implements ConfigLayerInterface
         this.root = root;
         this.source = location;
         this.globalHeaderComments = new ArrayList<>();
-        this.writeable = location.isWriteable();
         this.writeCache = !settings.getBoolean(ConfigFeature.WRITE_SYNC);
         this.readCommentsFlag = settings.getBoolean(ConfigFeature.COMMENTS_READING);
         this.writeCommentsFlag = settings.getBoolean(ConfigFeature.COMMENTS_WRITING);
@@ -150,7 +148,7 @@ final class TOMLConfigLayer implements ConfigLayerInterface
     @Override
     public boolean isWriteable()
         {
-        return writeable;
+        return true; // TOML content can always be written back; whether the place may be written, core asks the location
         }
 
     @Override
@@ -168,10 +166,6 @@ final class TOMLConfigLayer implements ConfigLayerInterface
     @Override
     public void writeEntry(ConfigEntry entryToWrite) throws ConfigCheckedException
         {
-        if (!writeable)
-            {
-            throw new ConfigCheckedException(ConfigCheckedException.ConfigExceptionReason.NOT_WRITEABLE);
-            }
         String[] segments = entryToWrite.getKey().split("/");
         TomlTable table = root;
         for (int i = 0; i < segments.length - 1; i++)

@@ -339,7 +339,7 @@ public class ConfigMapperImpl implements ConfigMapper
             throw new ConfigException("Failed to prepare target file "+targetFile+": "+e.getMessage());
             }
 
-        if (targetLayer == null || !targetLayer.isWriteable())
+        if (targetLayer == null || !targetLayer.isWriteable() || !targetLayer.getLocation().isWriteable()) // core's rule, MLIB-197
             {
             throw new ConfigException("Could not create a writeable layer for "+targetFile);
             }
@@ -516,6 +516,9 @@ public class ConfigMapperImpl implements ConfigMapper
 
         @Override
         public org.metabit.platform.support.config.ConfigEntryType getType() { return delegate.getType(); }
+
+        @Override
+        public org.metabit.platform.support.config.ConfigEntryType getStorageType() { return delegate.getStorageType(); }
 
         @Override
         public org.metabit.platform.support.config.ConfigLocation getLocation() { return delegate.getLocation(); }

@@ -89,22 +89,47 @@ public class FilesystemConfigSchemaProvider implements ConfigSchemaProvider
      */
     static String readSchemaFile(Path path, ConfigFactoryContext ctx) throws IOException
         {
-        if (!Files.isRegularFile(path))
-            {
-            refuse(path, ctx, "FS_DISCOVERY_NOT_REGULAR_FILE", "not a regular file (a FIFO, socket or device); skipped");
-            return null;
-            }
         Integer configured = ctx.getSettings().getInteger(ConfigFeature.FILE_MAX_SIZE);
         long max = (configured != null) ? configured : ((Number) ConfigFeature.FILE_MAX_SIZE.getDefaultValue()).longValue();
+        try
+            {
+            return readSchemaFile(path, max);
+            }
+        catch (SchemaFileRefusedException e)
+            {
+            refuse(path, ctx, e.getDetailCode(), e.getReason());
+            return null;
+            }
+        }
+
+    /**
+     * reads a schema file under the rules mConfig applies at run time (MLIB-181): regular files only, at most
+     * {@code maxBytes} bytes, decoded strictly as UTF-8. For tools that check schema files the way mConfig would
+     * read them ({@code mconfig schema check}).
+     * <p>
+     * API stability: <b>evolving</b>; this package is internal to mConfig's own modules.
+     *
+     * @param path     the file
+     * @param maxBytes the size limit, normally {@link ConfigFeature#FILE_MAX_SIZE}
+     * @return the text of the file
+     * @throws SchemaFileRefusedException if mConfig would refuse the file; it says why
+     * @throws IOException                if the file cannot be read
+     * @since 0.9.1
+     */
+    public static String readSchemaFile(Path path, long maxBytes) throws IOException, SchemaFileRefusedException
+        {
+        if (!Files.isRegularFile(path))
+            {
+            throw new SchemaFileRefusedException("FS_DISCOVERY_NOT_REGULAR_FILE", "not a regular file (a FIFO, socket or device); skipped");
+            }
         byte[] bytes;
-        try (BoundedInputStream in = new BoundedInputStream(Files.newInputStream(path), max))
+        try (BoundedInputStream in = new BoundedInputStream(Files.newInputStream(path), maxBytes))
             {
             bytes = in.readAllBytes();
             }
         catch (BoundedInputStream.LimitExceededException e)
             {
-            refuse(path, ctx, "FS_DISCOVERY_FILE_TOO_LARGE", "larger than "+ConfigFeature.FILE_MAX_SIZE.name()+" ("+max+" bytes); refused as a whole");
-            return null;
+            throw new SchemaFileRefusedException("FS_DISCOVERY_FILE_TOO_LARGE", "larger than "+ConfigFeature.FILE_MAX_SIZE.name()+" ("+maxBytes+" bytes); refused as a whole");
             }
         try
             {
@@ -115,10 +140,34 @@ public class FilesystemConfigSchemaProvider implements ConfigSchemaProvider
             }
         catch (CharacterCodingException e)
             {
-            refuse(path, ctx, "FS_DISCOVERY_INVALID_ENCODING", "is not valid UTF-8; skipped");
-            return null;
+            throw new SchemaFileRefusedException("FS_DISCOVERY_INVALID_ENCODING", "is not valid UTF-8; skipped");
             }
         }
+
+    /**
+     * a schema file mConfig does not read at all (not a regular file, too large, not UTF-8).
+     *
+     * @since 0.9.1
+     */
+    public static final class SchemaFileRefusedException extends Exception
+    {
+        private static final long   serialVersionUID = 1L;
+        private final        String detailCode;
+        private final        String reason;
+
+        SchemaFileRefusedException(String detailCode, String reason)
+            {
+            super(reason);
+            this.detailCode = detailCode;
+            this.reason = reason;
+            }
+
+        /** @return the detail code of the event mConfig records for it at run time */
+        public String getDetailCode() { return detailCode; }
+
+        /** @return why the file is refused, without its name */
+        public String getReason() { return reason; }
+    }
 
     private static void refuse(Path path, ConfigFactoryContext ctx, String detailCode, String reason)
         {

@@ -4,6 +4,7 @@ import org.metabit.platform.support.config.*;
 import org.metabit.platform.support.config.impl.ConfigFactoryInstanceContext;
 import org.metabit.platform.support.config.impl.ConfigLocationImpl;
 import org.metabit.platform.support.config.spi.SecretConfigEntry;
+import org.metabit.platform.support.config.spi.SecretConfigEntryLeaf;
 import org.metabit.platform.support.config.interfaces.ConfigLayerInterface;
 import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
 import org.metabit.platform.support.config.interfaces.SecretValue;
@@ -29,14 +30,25 @@ public class DefaultLayer implements ConfigLayerInterface, org.metabit.platform.
      */
     public DefaultLayer(ConfigFactoryInstanceContext ctx)
         {
+        this(ctx, null);
+        }
+
+    /**
+     * @param ctx        the factory's context
+     * @param configName name of the configuration; its location shows it ({@code config:[PRODUCT]:defaults:/<name>}),
+     *                   so messages and traces say whose defaults they are. May be null.
+     * @since 0.9.1
+     */
+    public DefaultLayer(ConfigFactoryInstanceContext ctx, String configName)
+        {
         map = new HashMap<>();
-        source = new ConfigLocationImpl(getScope(), new DefaultLayerStorage(), null, null); // no storage, no format
+        source = new ConfigLocationImpl(getScope(), new DefaultLayerStorage(), null, configName); // no storage, no format
         }
 
     /** {@inheritDoc} */
     @Override
     public ConfigEntry getEntry(String hierarchicalKey)
-        { return map.get(hierarchicalKey); }
+        { return SecretConfigEntryLeaf.forReader(map.get(hierarchicalKey)); } // a secret default as a copy (since 0.9.1)
 
     /** {@inheritDoc} */
     @Override

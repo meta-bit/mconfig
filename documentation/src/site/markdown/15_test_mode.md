@@ -1,3 +1,6 @@
+---
+description: "Isolate unit and CI/CD tests in mConfig using Test Mode, mock endpoints, JUnit @TempDir integration, and production lockdown gates."
+---
 # 1.5 Test Mode
 
 mConfig has a test mode. This is to support software using mConfig
@@ -160,8 +163,15 @@ You can provide a list of directories for `TESTMODE_DIRECTORIES` with their resp
 Format: `SCOPENAME ":" PATH`
 e.g. `USER:/~developer/mylocaltest` or `APPLICATION:/tmp/generatedautomatedtestingdir`.
 
-Multiple entries per scope are possible, and used in order.
+Multiple entries per scope are possible; the first one listed ranks highest.
 If the scope name is omitted or invalid, it defaults to `RUNTIME` scope.
+
+These directories are deliberate overrides: within their scope they rank above the default test resources
+(`src/test/resources/config/<SCOPE>` and the others in the table above), so a value in your test directory wins
+over the same key in a bundled test file, and a `put()` at that scope writes into your test directory, never into a
+bundled file of your source tree, also when that file holds the key (since 0.9.1; before, the bundled test resources
+ranked higher and could be written to). In scopes without a test directory of yours, the usual write rules apply;
+a directory your test added as a source, for example, is written to.
 
 **Note**:
 In `TEST_MODE`, `ADDITIONAL_RUNTIME_DIRECTORIES` and `ADDITIONAL_USER_DIRECTORIES` 
@@ -208,8 +218,7 @@ class MyConfigTest {
 
     @Test
     void testWithAutoCreatedPaths() throws ConfigCheckedException {
-        // NB: setTestMode() and setTestConfigPaths() return void and cannot be chained;
-        // only setFeature() returns the builder.
+        // the builder methods chain (since 0.9.0); written one per line here for the comments
         ConfigFactoryBuilder builder = ConfigFactoryBuilder.create("myCompany", "myApp");
         builder.setTestMode(true);
         builder.setFeature(ConfigFeature.CREATE_MISSING_PATHS, true);

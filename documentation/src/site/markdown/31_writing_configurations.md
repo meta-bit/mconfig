@@ -1,3 +1,6 @@
+---
+description: "Write configuration values with mConfig: choose the target scope, understand write priorities, and know each file format's caveats when writing."
+---
 # 3.1 Writing Configurations
 
 Most of the time, we just read configs from software. After all, they are how
@@ -30,12 +33,14 @@ But for your specific project, conventions may be different.
 Some formats allow extraneous information to be added manually, which is
 invisible from code.
 
-e.g. Java Properties allow comments, but its .load() function omits all of them.
-So if you do a load() followed by a store(), the comments will be gone in the
-stored version.
+e.g. Java Properties allow comments, but `java.util.Properties.load()` omits all of them.
+So if you do a `load()` followed by a `store()`, the comments will be gone in the
+stored version, and the keys come out in hash order.
 
-You may want to think about this aspect when designing your application.
-mConfig helps you in this regard with layers and Scopes. 
+mConfig's own format modules for Java Properties, INI and TOML, and the SnakeYAML module, keep comments and the
+order of entries when they write; the Jackson-based modules do not. Which module does what, and how to choose:
+[2.4 Comment Handling](24_comment_handling.md). mConfig also helps with layers and scopes: values a program changes
+can go to a file of their own in a higher scope, leaving the file a person maintains untouched.
 
 ## 3.1.3 Type Preservation (Planned)
 

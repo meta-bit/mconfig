@@ -54,6 +54,7 @@ public class MockConfigFactory extends DefaultConfigFactory
     private static void init(ConfigFactoryInstanceContext ctx)
         {
         assert (ctx.getSearchList().getEntries().isEmpty()); // we assumed the search list is empty to start with.
+        installChangeTracking(ctx); // as initialize() does
         // create an in-memory-storage instance
         InMemoryLayerStorage testStorageInRAM = new InMemoryLayerStorage();
         testStorageInRAM.init(ctx); // important to call init() first!

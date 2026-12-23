@@ -3,104 +3,52 @@ package org.metabit.platform.support.config.impl;
 import org.junit.jupiter.api.Test;
 import org.metabit.platform.support.config.*;
 import org.metabit.platform.support.config.mockups.MockConfigFactory;
-import org.metabit.platform.support.config.spi.InMemoryLayer;
-import org.metabit.platform.support.config.source.core.InMemoryLayerStorage;
 
-import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+/**
+ * entry subscribers are told about their key only, after the layer has been read anew: reading in the listener gives
+ * the new value, not the one before (as before 0.9.1, when the comparison looked at the layer before re-reading it).
+ */
 public class EntryChangeNotificationTest
 {
     @Test
-    void testEntrySpecificNotification() throws InterruptedException
+    void onlyTheChangedKeyIsTold() throws InterruptedException
         {
         MockConfigFactory factory = new MockConfigFactory();
         Configuration cfg = factory.getConfig("test");
-        LayeredConfiguration layeredCfg = (LayeredConfiguration) cfg;
-
-        // Ensure we have entries.
         cfg.put("targetKey", "initial1", ConfigScope.RUNTIME);
         cfg.put("otherKey", "initial2", ConfigScope.RUNTIME);
-        
-        // Initial check to prime the EntryChangeChecker
-        layeredCfg.changeChecker.checkAndNotify(layeredCfg.configs, layeredCfg.changeNotifier);
 
-        CountDownLatch targetLatch = new CountDownLatch(1);
-        CountDownLatch otherLatch = new CountDownLatch(1);
-        AtomicReference<ConfigLocation> notifiedLocation = new AtomicReference<>();
-        
-        cfg.subscribeToUpdates("targetKey", loc -> 
+        LinkedBlockingQueue<String> target = new LinkedBlockingQueue<>();
+        LinkedBlockingQueue<String> other = new LinkedBlockingQueue<>();
+        cfg.subscribeToUpdates("targetKey", loc -> target.add(cfg.getString("targetKey")));
+        cfg.subscribeToUpdates("otherKey", loc -> other.add(cfg.getString("otherKey")));
+
+        for (String value : new String[]{"changed", "changed again"})
             {
-            notifiedLocation.set(loc);
-            targetLatch.countDown();
-            });
-            
-        cfg.subscribeToUpdates("otherKey", loc -> 
-            {
-            otherLatch.countDown();
-            });
-            
-        // Now change only targetKey
-        cfg.put("targetKey", "changed", ConfigScope.RUNTIME);
-        
-        // InMemoryLayerStorage requires manual trigger of change flag
-        InMemoryLayer layer = null;
-        for (org.metabit.platform.support.config.interfaces.ConfigLayerInterface l : layeredCfg.configs)
-            {
-            if (l instanceof InMemoryLayer)
-                {
-                layer = (InMemoryLayer) l;
-                break;
-                }
+            cfg.put("targetKey", value, ConfigScope.RUNTIME);
+            factory.ctx.getSourceChangeChecker().checkNow();
+            assertEquals(value, target.poll(5, TimeUnit.SECONDS), "told about the change it reads");
             }
-        assertNotNull(layer);
-        InMemoryLayerStorage source = (InMemoryLayerStorage) layer.getLocation().getStorage();
-        source.triggerChangeCheck(null);
-        
-        // Now run the checker again
-        layeredCfg.changeChecker.checkAndNotify(layeredCfg.configs, layeredCfg.changeNotifier);
-        
-        assertTrue(targetLatch.await(5, TimeUnit.SECONDS), "Notification for targetKey should be received");
-        assertFalse(otherLatch.await(1, TimeUnit.SECONDS), "Notification for otherKey should NOT be received");
-        assertEquals(layer.getLocation(), notifiedLocation.get());
+        assertNull(other.poll(500, TimeUnit.MILLISECONDS), "otherKey did not change");
         }
 
     @Test
-    void testNewEntryNotification() throws InterruptedException
+    void aKeyThatAppearsIsTold() throws InterruptedException
         {
         MockConfigFactory factory = new MockConfigFactory();
         Configuration cfg = factory.getConfig("test");
-        LayeredConfiguration layeredCfg = (LayeredConfiguration) cfg;
+        LinkedBlockingQueue<String> seen = new LinkedBlockingQueue<>();
+        cfg.subscribeToUpdates("newKey", loc -> seen.add(cfg.getString("newKey")));
 
-        CountDownLatch latch = new CountDownLatch(1);
-        
-        // Subscribe to a key that does not exist yet
-        cfg.subscribeToUpdates("newKey", loc -> latch.countDown());
-            
-        // Create the key
         cfg.put("newKey", "firstValue", ConfigScope.RUNTIME);
-        
-        // Trigger change
-        InMemoryLayer layer = null;
-        for (org.metabit.platform.support.config.interfaces.ConfigLayerInterface l : layeredCfg.configs)
-            {
-            if (l instanceof InMemoryLayer)
-                {
-                layer = (InMemoryLayer) l;
-                break;
-                }
-            }
-        assertNotNull(layer);
-        InMemoryLayerStorage source = (InMemoryLayerStorage) layer.getLocation().getStorage();
-        source.triggerChangeCheck(null);
-        
-        // Run the checker
-        layeredCfg.changeChecker.checkAndNotify(layeredCfg.configs, layeredCfg.changeNotifier);
-        
-        assertTrue(latch.await(5, TimeUnit.SECONDS), "Notification for new key creation should be received");
+        factory.ctx.getSourceChangeChecker().checkNow();
+
+        assertEquals("firstValue", seen.poll(5, TimeUnit.SECONDS));
         }
 }
 //___EOF___

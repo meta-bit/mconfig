@@ -1,3 +1,6 @@
+---
+description: "Official documentation for mConfig, a modular Java configuration library with hierarchical scopes, schema validation, and CLI tools."
+---
 # mConfig Documentation
 
 <!--

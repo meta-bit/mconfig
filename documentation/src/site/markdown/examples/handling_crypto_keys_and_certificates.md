@@ -1,3 +1,6 @@
+---
+description: "Store and read RSA keys and X.509 certificates with mConfig as SecretValue, in DER or PEM form, using JCE and BouncyCastle."
+---
 # Handling Cryptographic Keys and Certificates with mConfig
 
 mConfig supports storing and retrieving cryptographic material (keys, certificates) securely using `SecretValue`. 

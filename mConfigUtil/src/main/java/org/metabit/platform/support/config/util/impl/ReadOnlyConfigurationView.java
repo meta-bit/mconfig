@@ -3,6 +3,7 @@ package org.metabit.platform.support.config.util.impl;
 import org.metabit.platform.support.config.ConfigCheckedException;
 import org.metabit.platform.support.config.ConfigCursor;
 import org.metabit.platform.support.config.ConfigException;
+import org.metabit.platform.support.config.ConfigWriteResult;
 import org.metabit.platform.support.config.ConfigScope;
 import org.metabit.platform.support.config.Configuration;
 import org.metabit.platform.support.config.schema.ConfigSchema;
@@ -33,33 +34,33 @@ abstract class ReadOnlyConfigurationView implements Configuration
         return new ConfigException(ConfigException.ConfigExceptionReason.NOT_WRITEABLE, viewName+" is a read-only view");
         }
 
-    @Override public void put(String fullKey, String value) { throw readOnly(); }
-    @Override public void put(String fullKey, Boolean value) { throw readOnly(); }
-    @Override public void put(String fullKey, Integer value) { throw readOnly(); }
-    @Override public void put(String fullKey, Long value) { throw readOnly(); }
-    @Override public void put(String fullKey, Double value) { throw readOnly(); }
-    @Override public void put(String fullKey, BigInteger value) { throw readOnly(); }
-    @Override public void put(String fullKey, BigDecimal value) { throw readOnly(); }
-    @Override public void put(String fullKey, byte[] value) { throw readOnly(); }
-    @Override public void put(String fullKey, List<String> value) { throw readOnly(); }
-    @Override public void put(String fullKey, String value, ConfigScope scope) { throw readOnly(); }
-    @Override public void put(String fullKey, String value, EnumSet<ConfigScope> scopes) { throw readOnly(); }
-    @Override public void put(String fullKey, Boolean value, ConfigScope scope) { throw readOnly(); }
-    @Override public void put(String fullKey, Boolean value, EnumSet<ConfigScope> scopes) { throw readOnly(); }
-    @Override public void put(String fullKey, Integer value, ConfigScope scope) { throw readOnly(); }
-    @Override public void put(String fullKey, Integer value, EnumSet<ConfigScope> scopes) { throw readOnly(); }
-    @Override public void put(String fullKey, Long value, ConfigScope scope) { throw readOnly(); }
-    @Override public void put(String fullKey, Long value, EnumSet<ConfigScope> scopes) { throw readOnly(); }
-    @Override public void put(String fullKey, Double value, ConfigScope scope) { throw readOnly(); }
-    @Override public void put(String fullKey, Double value, EnumSet<ConfigScope> scopes) { throw readOnly(); }
-    @Override public void put(String fullKey, BigInteger value, ConfigScope scope) { throw readOnly(); }
-    @Override public void put(String fullKey, BigInteger value, EnumSet<ConfigScope> scopes) { throw readOnly(); }
-    @Override public void put(String fullKey, BigDecimal value, ConfigScope scope) { throw readOnly(); }
-    @Override public void put(String fullKey, BigDecimal value, EnumSet<ConfigScope> scopes) { throw readOnly(); }
-    @Override public void put(String fullKey, byte[] value, ConfigScope scope) { throw readOnly(); }
-    @Override public void put(String fullKey, byte[] value, EnumSet<ConfigScope> scopes) { throw readOnly(); }
-    @Override public void put(String fullKey, List<String> value, ConfigScope scope) { throw readOnly(); }
-    @Override public void put(String fullKey, List<String> value, EnumSet<ConfigScope> scopes) { throw readOnly(); }
+    @Override public ConfigWriteResult put(String fullKey, String value) { throw readOnly(); }
+    @Override public ConfigWriteResult put(String fullKey, Boolean value) { throw readOnly(); }
+    @Override public ConfigWriteResult put(String fullKey, Integer value) { throw readOnly(); }
+    @Override public ConfigWriteResult put(String fullKey, Long value) { throw readOnly(); }
+    @Override public ConfigWriteResult put(String fullKey, Double value) { throw readOnly(); }
+    @Override public ConfigWriteResult put(String fullKey, BigInteger value) { throw readOnly(); }
+    @Override public ConfigWriteResult put(String fullKey, BigDecimal value) { throw readOnly(); }
+    @Override public ConfigWriteResult put(String fullKey, byte[] value) { throw readOnly(); }
+    @Override public ConfigWriteResult put(String fullKey, List<String> value) { throw readOnly(); }
+    @Override public ConfigWriteResult put(String fullKey, String value, ConfigScope scope) { throw readOnly(); }
+    @Override public ConfigWriteResult put(String fullKey, String value, EnumSet<ConfigScope> scopes) { throw readOnly(); }
+    @Override public ConfigWriteResult put(String fullKey, Boolean value, ConfigScope scope) { throw readOnly(); }
+    @Override public ConfigWriteResult put(String fullKey, Boolean value, EnumSet<ConfigScope> scopes) { throw readOnly(); }
+    @Override public ConfigWriteResult put(String fullKey, Integer value, ConfigScope scope) { throw readOnly(); }
+    @Override public ConfigWriteResult put(String fullKey, Integer value, EnumSet<ConfigScope> scopes) { throw readOnly(); }
+    @Override public ConfigWriteResult put(String fullKey, Long value, ConfigScope scope) { throw readOnly(); }
+    @Override public ConfigWriteResult put(String fullKey, Long value, EnumSet<ConfigScope> scopes) { throw readOnly(); }
+    @Override public ConfigWriteResult put(String fullKey, Double value, ConfigScope scope) { throw readOnly(); }
+    @Override public ConfigWriteResult put(String fullKey, Double value, EnumSet<ConfigScope> scopes) { throw readOnly(); }
+    @Override public ConfigWriteResult put(String fullKey, BigInteger value, ConfigScope scope) { throw readOnly(); }
+    @Override public ConfigWriteResult put(String fullKey, BigInteger value, EnumSet<ConfigScope> scopes) { throw readOnly(); }
+    @Override public ConfigWriteResult put(String fullKey, BigDecimal value, ConfigScope scope) { throw readOnly(); }
+    @Override public ConfigWriteResult put(String fullKey, BigDecimal value, EnumSet<ConfigScope> scopes) { throw readOnly(); }
+    @Override public ConfigWriteResult put(String fullKey, byte[] value, ConfigScope scope) { throw readOnly(); }
+    @Override public ConfigWriteResult put(String fullKey, byte[] value, EnumSet<ConfigScope> scopes) { throw readOnly(); }
+    @Override public ConfigWriteResult put(String fullKey, List<String> value, ConfigScope scope) { throw readOnly(); }
+    @Override public ConfigWriteResult put(String fullKey, List<String> value, EnumSet<ConfigScope> scopes) { throw readOnly(); }
 
     @Override
     public void setConfigSchema(ConfigSchema schema)

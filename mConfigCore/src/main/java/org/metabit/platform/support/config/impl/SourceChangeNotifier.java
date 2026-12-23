@@ -1,6 +1,5 @@
 package org.metabit.platform.support.config.impl;
 
-import org.metabit.platform.support.config.ConfigEntry;
 import org.metabit.platform.support.config.ConfigFeature;
 import org.metabit.platform.support.config.ConfigLocation;
 
@@ -16,19 +15,16 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 /**
- * Refactored to use Consumer for JDK 8+ idiomatic approach.
- * <p/>
- * Since the check is synchronous to the caller, the decoupling should be on the notification.
- *
- * 
- * @version $Id: $Id
+ * the factory's distribution of location changes: a storage, or the {@link SourceChangeChecker}, reports a changed
+ * location; the configurations reading from it are told, after a short debounce, and read it anew. Also runs the
+ * callbacks of the configurations' subscribers ({@link #dispatch}), so no configuration needs threads of its own.
+ * One per factory.
  */
 public class SourceChangeNotifier
 {
     private final ExecutorService                                    notifierExec;
     private final ScheduledExecutorService                           scheduler;
     private final Map<ConfigLocation, Set<Consumer<ConfigLocation>>> locationMap;
-    private final Map<String, Set<Consumer<ConfigLocation>>>         entryMap;
     private final Map<ConfigLocation, ScheduledFuture<?>>            pendingNotifications;
     private final int                                                debounceDelayMs;
 
@@ -41,14 +37,11 @@ public class SourceChangeNotifier
             return t;
         });
         locationMap = new HashMap<>();
-        entryMap = new HashMap<>();
         pendingNotifications = new HashMap<>();
         Integer freq = ctx.getSettings().getInteger(ConfigFeature.UPDATE_CHECK_FREQUENCY_MS);
         if (freq == null || freq <= 0) freq = 50;
-        // debounce delay should be small but effective. 
-        // using 1/2 of frequency is a good guess, but capped at 10-100ms.
-        debounceDelayMs = Math.max(10, Math.min(100, freq / 2)); 
-        // We use half of the update frequency as default, but at least some small value if it's very small.
+        // half the check interval, between 10 and 100 ms: several reports of one change become one
+        debounceDelayMs = Math.max(10, Math.min(100, freq / 2));
         }
 
     void exit()
@@ -61,40 +54,16 @@ public class SourceChangeNotifier
         {
         synchronized(locationMap)
             {
-            if (!locationMap.containsKey(location))
-                {
-                locationMap.put(location, new HashSet<>()); // Set instead of List, so duplicates are avoided implicitly
-                }
-            locationMap.get(location).add(listener); // if List is much more efficient, we could check here for duplicates instead
+            locationMap.computeIfAbsent(location, l -> new HashSet<>()).add(listener); // a Set: no duplicates
             }
-        return;
-        }
-
-    void subscribeToEntryUpdates(String fullKey, Consumer<ConfigLocation> listener)
-        {
-        synchronized(entryMap)
-            {
-            if (!entryMap.containsKey(fullKey))
-                {
-                entryMap.put(fullKey, new HashSet<>());
-                }
-            entryMap.get(fullKey).add(listener);
-            }
-        return;
         }
 
     void unsubscribeFromUpdates(Consumer<ConfigLocation> listener)
         {
-        // iterate through all entries, remove matches.
         synchronized(locationMap)
             {
             locationMap.values().forEach(set->set.remove(listener));
             }
-        synchronized(entryMap)
-            {
-            entryMap.values().forEach(set->set.remove(listener));
-            }
-        return;
         }
 
     public void sendNotificationsAboutChangeInConfigLocation(ConfigLocation changedLocation)
@@ -120,34 +89,24 @@ public class SourceChangeNotifier
     private void executeLocationNotifications(ConfigLocation changedLocation)
         {
         Set<Consumer<ConfigLocation>> configLocationSubscribers;
-        // map the location to the Configuration
         synchronized(locationMap)
             {
             configLocationSubscribers = locationMap.get(changedLocation);
-            if (configLocationSubscribers == null || configLocationSubscribers.isEmpty()) // no-one requested updates about this. normal case.
+            if (configLocationSubscribers == null || configLocationSubscribers.isEmpty()) // no-one reads from there. normal case.
                 return;
             configLocationSubscribers = new HashSet<>(configLocationSubscribers);
             }
-        // send the notification
         configLocationSubscribers.forEach(listener -> notifierExec.submit(() -> listener.accept(changedLocation)));
-        // optional: track the notifications by storing and using the Future objects returned
         }
 
-    void sendNotificationsAboutChangeInEntry(ConfigEntry entry)
+    /**
+     * run a subscriber callback on the notification pool.
+     *
+     * @param callback the callback, which handles its own exceptions
+     */
+    void dispatch(Runnable callback)
         {
-        Set<Consumer<ConfigLocation>> entrySubscribers;
-        String fullKey = entry.getKey();
-        ConfigLocation location = entry.getLocation();
-        
-        synchronized(entryMap)
-            {
-            entrySubscribers = entryMap.get(fullKey);
-            if (entrySubscribers == null || entrySubscribers.isEmpty())
-                return;
-            entrySubscribers = new HashSet<>(entrySubscribers);
-            }
-        
-        entrySubscribers.forEach(listener -> notifierExec.submit(() -> listener.accept(location)));
+        notifierExec.submit(callback);
         }
 }
 //___EOF___

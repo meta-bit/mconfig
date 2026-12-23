@@ -101,5 +101,37 @@ class ConfigLocationImplTest
         assertThrows(ConfigException.class, ()->new ConfigLocationImpl(ConfigScope.USER, null, null, null));
         assertThrows(ConfigException.class, ()->new ConfigLocationImpl((ConfigStorageLocation) null, null, null));
         }
+
+    /* since 0.9.1: a storage can mark a location read-only; locations found through it are read-only, too */
+    @Test
+    void readOnlyMarkAppliesToChildren()
+        {
+        InMemoryLayerStorage storage = new InMemoryLayerStorage(); // generally writeable
+        ConfigStorageLocation readOnly = org.metabit.platform.support.config.spi.ConfigStorageLocations.readOnly(ConfigScope.USER, storage, null, Paths.get("/prefs"));
+        ConfigStorageLocation normal = org.metabit.platform.support.config.spi.ConfigStorageLocations.of(ConfigScope.USER, storage, null, Paths.get("/conf"));
+        assertFalse(readOnly.isWriteable());
+        assertFalse(readOnly.child(null, Paths.get("/prefs/a.properties")).isWriteable());
+        assertFalse(readOnly.derive(Paths.get("/prefs/b.properties")).isWriteable());
+        assertTrue(normal.isWriteable());
+        assertTrue(normal.child(null, Paths.get("/conf/a.properties")).isWriteable());
+        }
+
+    /* the storage is asked when needed, not when the location is made: a secret store may become writeable later */
+    @Test
+    void writeabilityFollowsTheStorage()
+        {
+        boolean[] writeable = { false };
+        InMemoryLayerStorage storage = new InMemoryLayerStorage()
+            {
+            @Override public boolean isGenerallyWriteable() { return writeable[0]; }
+            };
+        ConfigLocationImpl search = new ConfigLocationImpl(ConfigScope.USER, storage, null, "x");
+        ConfigStorageLocation child = search.child(null, "y");
+        assertFalse(search.isWriteable());
+        assertFalse(child.isWriteable());
+        writeable[0] = true;
+        assertTrue(search.isWriteable());
+        assertTrue(child.isWriteable());
+        }
     }
 //___EOF___

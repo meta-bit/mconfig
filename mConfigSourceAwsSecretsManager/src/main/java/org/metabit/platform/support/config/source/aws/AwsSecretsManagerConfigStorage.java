@@ -33,6 +33,7 @@ import org.metabit.platform.support.config.schema.ConfigSchema;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * one AWS Secrets Manager client, as a storage instance. The default instance takes its region from the bootstrap
@@ -48,7 +49,11 @@ public final class AwsSecretsManagerConfigStorage implements ConfigStorageInstan
     private volatile SecretsManagerClient  client;
     private ConfigLoggingInterface         logger;
     private ConfigFactoryContext           ctx;
-    private long                   lastCheck    = 0;
+    // per secret ID: when it was last reported as due for a re-read (since 0.9.1; one value for all before, so with
+    // several secrets on one instance only the first one asked was ever read again)
+    private final Map<Object, Long> lastCheck = new ConcurrentHashMap<>();
+    // per secret ID: a copy of what was read last, for a re-read that fails (guarded by itself)
+    private final Map<String, Map<String, byte[]>> lastRead = new HashMap<>();
     private long                   pollInterval;
     private volatile boolean       initialized  = false;
     private final String           instanceID;
@@ -180,11 +185,15 @@ public final class AwsSecretsManagerConfigStorage implements ConfigStorageInstan
 
             if (data != null)
                 {
+                remember(secretId, data);
                 layered.add(new AwsSecretsManagerConfigLayer(location, data), location);
                 }
+            else
+                { remember(secretId, null); }
             }
         catch (ResourceNotFoundException e)
             {
+            remember(secretId, null); // deleted: its values go
             if (logger != null)
                 {
                 logger.debug("AWS Secret '"+LogSafe.text(secretId)+"' does not exist");
@@ -192,8 +201,53 @@ public final class AwsSecretsManagerConfigStorage implements ConfigStorageInstan
             }
         catch (Exception e)
             {
+            // a re-read that fails keeps what was read before, as before 0.9.1, when nothing was read again
+            Map<String, byte[]> previous = recalled(secretId);
             EventRecorder.recordSourceUnavailable(ctx, location, "AWS_SECRETS_READ_FAILED",
-                    "AWS Secret '"+LogSafe.text(secretId)+"' could not be read: "+LogSafe.text(e.getMessage()));
+                    "AWS Secret '"+LogSafe.text(secretId)+"' could not be read: "+LogSafe.text(e.getMessage())
+                    +((previous != null) ? "; the values read before stay in use" : ""));
+            if (previous != null)
+                { layered.add(new AwsSecretsManagerConfigLayer(location, previous), location); }
+            }
+        }
+
+    /** keep a copy of what was read, wiping the one before; null forgets the secret. */
+    private void remember(String secretId, Map<String, byte[]> data)
+        {
+        Map<String, byte[]> old;
+        synchronized (lastRead)
+            { old = (data == null) ? lastRead.remove(secretId) : lastRead.put(secretId, deepCopy(data)); }
+        wipe(old);
+        }
+
+    /** @return a fresh copy of what was read last, for a layer of its own; null if nothing was */
+    private Map<String, byte[]> recalled(String secretId)
+        {
+        synchronized (lastRead)
+            {
+            Map<String, byte[]> data = lastRead.get(secretId);
+            return (data == null) ? null : deepCopy(data);
+            }
+        }
+
+    /** each layer gets arrays of its own: a configuration wipes its layers when closed */
+    private static Map<String, byte[]> deepCopy(Map<String, byte[]> data)
+        {
+        Map<String, byte[]> copy = new HashMap<>();
+        for (Map.Entry<String, byte[]> e : data.entrySet())
+            { copy.put(e.getKey(), (e.getValue() == null) ? null : e.getValue().clone()); }
+        return copy;
+        }
+
+    private static void wipe(Map<String, byte[]> data)
+        {
+        if (data != null)
+            {
+            for (byte[] buffer : data.values())
+                {
+                if (buffer != null)
+                    { java.util.Arrays.fill(buffer, (byte) 0); }
+                }
             }
         }
 
@@ -205,12 +259,15 @@ public final class AwsSecretsManagerConfigStorage implements ConfigStorageInstan
             return false;
             }
 
-        // AWS polling
-        long now = System.currentTimeMillis();
-        if (now - lastCheck > pollInterval)
+        // due every pollIntervalMs, per secret: the re-read is the check, and the configurations compare the values,
+        // so subscribers are told only when something actually changed
+        if (handle == null)
+            { return false; }        long now = System.currentTimeMillis();
+        Long previous = lastCheck.putIfAbsent(handle, now); // the first question starts the interval
+        if ((previous != null) && (now-previous > pollInterval))
             {
-            lastCheck = now;
-            return true; // Trigger re-read
+            lastCheck.put(handle, now);
+            return true;
             }
         return false;
         }
@@ -218,7 +275,8 @@ public final class AwsSecretsManagerConfigStorage implements ConfigStorageInstan
     @Override
     public void triggerChangeCheck(Object handle)
         {
-        lastCheck = 0;
+        if (handle != null)
+            { lastCheck.put(handle, 0L); } // due at the next check
         }
 
     @Override
@@ -254,6 +312,11 @@ public final class AwsSecretsManagerConfigStorage implements ConfigStorageInstan
         if (c != null)
             {
             c.close();
+            }
+        synchronized (lastRead)
+            {
+            lastRead.values().forEach(AwsSecretsManagerConfigStorage::wipe);
+            lastRead.clear();
             }
         }
 

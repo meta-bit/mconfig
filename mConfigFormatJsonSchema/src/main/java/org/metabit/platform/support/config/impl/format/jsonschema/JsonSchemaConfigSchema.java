@@ -6,9 +6,7 @@ import com.networknt.schema.SchemaRegistry;
 import com.networknt.schema.SpecificationVersion;
 import org.metabit.platform.support.config.*;
 import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
-import org.metabit.platform.support.config.interfaces.ConfigFactoryContext;
-import org.metabit.platform.support.config.spi.ConfigEntryMetadata;
-import org.metabit.platform.support.config.spi.GenericConfigEntryLeaf;
+import org.metabit.platform.support.config.spi.BooleanLiterals;
 import org.metabit.platform.support.config.spi.LogSafe;
 import org.metabit.platform.support.config.interfaces.ConfigEntrySpecification;
 import org.metabit.platform.support.config.schema.ConfigSchema;
@@ -21,6 +19,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
+import java.math.BigDecimal;
 import java.util.*;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
@@ -34,6 +33,8 @@ public class JsonSchemaConfigSchema implements ConfigSchema
     public static final String MCONFIG_SCHEMA_FILENAME_EXTENSION = ".mconfig-schema.json";
     private final        Schema                         jsonSchema;
     private final        Map<String, ConfigSchemaEntry> inferredEntries = new HashMap<>();
+    // keys whose JSON type admits no string ("integer", "number", "boolean"): text values are converted before the check
+    private final        Map<String, String>            textTargetTypes = new HashMap<>();
     private              String                         company;
     private              String                         application;
     private              String                         configName;
@@ -114,6 +115,9 @@ public class JsonSchemaConfigSchema implements ConfigSchema
                     {
                     ConfigSchemaEntry entry = mapNodeToEntry(key, child);
                     inferredEntries.put(key, entry);
+                    String primary = primaryType(child).toLowerCase(Locale.ROOT);
+                    if (!isStringTyped(child) && ("integer".equals(primary) || "number".equals(primary) || "boolean".equals(primary)))
+                        { textTargetTypes.put(key, primary); }
                     }
                 }
             }
@@ -268,7 +272,7 @@ public class JsonSchemaConfigSchema implements ConfigSchema
                 {
                 current = current.putObject(parts[i]);
                 }
-            current.set(parts[parts.length-1], convertToNode(entry));
+            current.set(parts[parts.length-1], convertToNode(fullKey, entry));
             errors = jsonSchema.validate(root);
             }
         catch (Exception e)
@@ -305,10 +309,22 @@ public class JsonSchemaConfigSchema implements ConfigSchema
             }
         }
 
-    private JsonNode convertToNode(ConfigEntry entry)
+    /**
+     * the value as the JSON Schema validator gets it: as stored, except text for a key whose JSON type admits no
+     * string. Text formats (.properties, INI, environment variables) store every value as text, so a JSON Schema
+     * "integer" would reject each of them; such text is read as the number or boolean it stands for, accepted as the
+     * mConfig schema accepts it (since 0.9.1). Text that is none stays text and fails the type check.
+     */
+    private JsonNode convertToNode(String fullKey, ConfigEntry entry)
             throws Exception
         {
-        switch (entry.getType())
+        if (entry.getStorageType() == ConfigEntryType.STRING)
+            {
+            JsonNode converted = convertText(entry.getValueAsString(), textTargetTypes.get(fullKey));
+            if (converted != null)
+                { return converted; }
+            }
+        switch (entry.getStorageType()) // as stored, unchanged by the schema's type (since 0.9.1)
             {
             case BOOLEAN:
                 return mapper.valueToTree(entry.getValueAsBoolean());
@@ -320,6 +336,31 @@ public class JsonSchemaConfigSchema implements ConfigSchema
             default:
                 return mapper.valueToTree(entry.getValueAsString());
             }
+        }
+
+    /** @return the JSON number or boolean the text stands for, or null to check it as text */
+    private static JsonNode convertText(String text, String targetType)
+        {
+        if (text == null || targetType == null)
+            { return null; }
+        if ("boolean".equals(targetType))
+            {
+            Boolean value = BooleanLiterals.parse(text);
+            return (value == null) ? null : mapper.valueToTree(value);
+            }
+        BigDecimal number;
+        try
+            { number = new BigDecimal(text); }
+        catch (NumberFormatException e)
+            { return null; }
+        if ("integer".equals(targetType))
+            {
+            try
+                { return mapper.valueToTree(number.toBigIntegerExact()); }
+            catch (ArithmeticException notWhole)
+                { return mapper.valueToTree(number); } // the validator rejects it as not an integer
+            }
+        return mapper.valueToTree(number);
         }
 
     @Override
@@ -336,9 +377,6 @@ public class JsonSchemaConfigSchema implements ConfigSchema
     public void addSchemaEntry(ConfigSchemaEntry entry) { throw new UnsupportedOperationException(); }
 
     @Override
-    public void init(ConfigFactoryContext ctx) { }
-
-    @Override
     public void transferDefaults(DefaultsSink defaultLayer)
         {
         // Create a dummy source for defaults
@@ -346,11 +384,7 @@ public class JsonSchemaConfigSchema implements ConfigSchema
         for (Map.Entry<String, ConfigSchemaEntry> entry : inferredEntries.entrySet())
             {
             if (entry.getValue().getDefault() != null)
-                {
-                ConfigEntryMetadata meta = new ConfigEntryMetadata(source);
-                meta.setSpecification(entry.getValue());
-                defaultLayer.putEntry(entry.getKey(), new GenericConfigEntryLeaf(entry.getKey(), entry.getValue().getDefault(), ConfigEntryType.STRING, meta));
-                }
+                { defaultLayer.putEntry(entry.getKey(), entry.getValue().createDefaultEntry(source)); } // typed (since 0.9.1)
             }
         }
 

@@ -1,0 +1,3 @@
+[
+  { "KEY": "db/password", "TYPE": "STRING", "SECERT": true, "x-why": "a mistyped property would leave a credential unprotected" }
+]

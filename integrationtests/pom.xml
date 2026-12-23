@@ -6,7 +6,7 @@
     <parent>
         <groupId>org.metabit.platform.support.config</groupId>
         <artifactId>mconfig</artifactId>
-        <version>0.9.0</version>
+        <version>0.9.1</version>
     </parent>
 
     <!-- intentionally a different package branch, so the tests come from "outside" -->
@@ -21,7 +21,6 @@
         <module>integrationtestBaseShaded</module>
         <module>integrationtestAssembly</module>
         <module>integrationtestJackson</module>
-        <module>integrationtestValkeyRedis</module>
         <module>integrationtestSecretsJCE</module>
         <module>integrationtestSecretsBC</module>
         <module>integrationtestTOML</module>
@@ -39,6 +38,9 @@
         <maven.install.skip>true</maven.install.skip>
         <maven.jar.skip>true</maven.jar.skip>
         <maven.source.skip>true</maven.source.skip>
+        <!-- not published, so no API to keep compatible: the api-check profile leaves these modules out. Some build
+             shaded JARs with mConfig's classes but have no baseline, which japicmp reports as false breaks. -->
+        <japicmp.skip>true</japicmp.skip>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     </properties>
 

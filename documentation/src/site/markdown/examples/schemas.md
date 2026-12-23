@@ -1,3 +1,6 @@
+---
+description: "mConfig schema examples, from a simple application config to network settings, database credentials marked secret, and arity validation."
+---
 # Configuration Schema Examples
 
 This page provides various examples of configuration schemas, ranging from simple key-value pairs to complex nested structures with validation.
@@ -19,7 +22,7 @@ A basic schema for a small application with a few parameters.
     "TYPE": "STRING",
     "PATTERN": "\\d+\\.\\d+\\.\\d+",
     "DESCRIPTION": "Application version (SemVer).",
-    "MANDATORY": true
+    "FLAGS": ["MANDATORY"]
   },
   {
     "KEY": "app/debug",
@@ -31,40 +34,38 @@ A basic schema for a small application with a few parameters.
 
 ## 2. Network and Server Settings
 
-Using numeric ranges, enums, and list types.
+Using numeric ranges, enums, and list types, in the named form: `NAME` is the configuration the schema applies to.
 
 ```json
 {
-  "network-settings": {
-    "NAME": "network-settings",
-    "ENTRIES": [
-      {
-        "KEY": "server/host",
-        "TYPE": "STRING",
-        "DEFAULT": "localhost",
-        "DESCRIPTION": "Hostname or IP address."
-      },
-      {
-        "KEY": "server/port",
-        "TYPE": "NUMBER",
-        "PATTERN": "uint16",
-        "DEFAULT": 8080,
-        "DESCRIPTION": "Port number (0-65535)."
-      },
-      {
-        "KEY": "server/logLevel",
-        "TYPE": "ENUM",
-        "PATTERN": "DEBUG|INFO|WARN|ERROR",
-        "DEFAULT": "INFO"
-      },
-      {
-        "KEY": "server/allowedIps",
-        "TYPE": "MULTIPLE_STRINGS",
-        "ARITY": "1..*",
-        "DESCRIPTION": "A list of IP addresses that are allowed to connect."
-      }
-    ]
-  }
+  "NAME": "network-settings",
+  "ENTRIES": [
+    {
+      "KEY": "server/host",
+      "TYPE": "STRING",
+      "DEFAULT": "localhost",
+      "DESCRIPTION": "Hostname or IP address."
+    },
+    {
+      "KEY": "server/port",
+      "TYPE": "NUMBER",
+      "PATTERN": "uint16",
+      "DEFAULT": 8080,
+      "DESCRIPTION": "Port number (0-65535)."
+    },
+    {
+      "KEY": "server/logLevel",
+      "TYPE": "ENUM",
+      "PATTERN": "DEBUG|INFO|WARN|ERROR",
+      "DEFAULT": "INFO"
+    },
+    {
+      "KEY": "server/allowedIps",
+      "TYPE": "MULTIPLE_STRINGS",
+      "ARITY": "1..*",
+      "DESCRIPTION": "A list of IP addresses that are allowed to connect."
+    }
+  ]
 }
 ```
 
@@ -77,7 +78,7 @@ Handling sensitive data and mandatory fields.
   {
     "KEY": "db/url",
     "TYPE": "STRING",
-    "MANDATORY": true,
+    "FLAGS": ["MANDATORY"],
     "DESCRIPTION": "JDBC connection URL."
   },
   {
@@ -106,17 +107,16 @@ Using `ENUM_SET` and arity constraints.
 
 ```json
 {
-  "advanced-features": {
-    "ENTRIES": [
-      {
-        "KEY": "features/enabled",
-        "TYPE": "ENUM_SET",
-        "PATTERN": "LOGGING|METRICS|TRACING|AUTH",
-        "ARITY": "1..3",
-        "DEFAULT": ["LOGGING", "METRICS"],
-        "DESCRIPTION": "Select up to 3 features to enable."
-      }
-    ]
-  }
+  "NAME": "advanced-features",
+  "ENTRIES": [
+    {
+      "KEY": "features/enabled",
+      "TYPE": "ENUM_SET",
+      "PATTERN": "LOGGING|METRICS|TRACING|AUTH",
+      "ARITY": "1..3",
+      "DEFAULT": ["LOGGING", "METRICS"],
+      "DESCRIPTION": "Select up to 3 features to enable."
+    }
+  ]
 }
 ```

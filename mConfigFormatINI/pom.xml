@@ -6,7 +6,7 @@
     <parent>
         <groupId>org.metabit.platform.support.config</groupId>
         <artifactId>mconfig</artifactId>
-        <version>0.9.0</version>
+        <version>0.9.1</version>
     </parent>
 
     <artifactId>mconfigformatini</artifactId>
@@ -44,7 +44,7 @@
                         <goals><goal>test</goal></goals>
                         <configuration>
                             <includes><include>**/*CharsetTest.java</include></includes>
-                            <argLine>-Dnet.bytebuddy.experimental=true -Dfile.encoding=ISO-8859-1</argLine>
+                            <argLine>${mockito.agent.argLine} -Dfile.encoding=ISO-8859-1</argLine>
                         </configuration>
                     </execution>
                 </executions>

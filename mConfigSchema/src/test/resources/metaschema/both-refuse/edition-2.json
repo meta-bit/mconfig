@@ -1,0 +1,6 @@
+{
+  "x-why": "an edition this reader does not know may change what properties mean",
+  "NAME": "network",
+  "EDITION": 2,
+  "ENTRIES": [ { "KEY": "server/port", "TYPE": "NUMBER" } ]
+}

@@ -6,7 +6,7 @@ import org.metabit.platform.support.config.ModuleReport;
 import org.metabit.platform.support.config.interfaces.ConfigFormatInterface;
 import org.metabit.platform.support.config.interfaces.ConfigModuleDescriptor.Contribution;
 import org.metabit.platform.support.config.interfaces.ConfigModuleDescriptor.ContributionKind;
-import org.metabit.platform.support.config.interfaces.ConfigSecretsProvider;
+import org.metabit.platform.support.config.interfaces.ConfigSecretAccess;
 import org.metabit.platform.support.config.interfaces.ConfigStorageProvider;
 import org.metabit.platform.support.config.spi.ConfigEventBuilder;
 import org.metabit.platform.support.config.spi.LogSafe;
@@ -187,7 +187,7 @@ final class ContributionLoader
         }
 
     /**
-     * refuse a contribution that was created but can't be used (e.g. a secrets provider without the secrets adapter):
+     * refuse a contribution that was created but can't be used (e.g. a secret access without the secrets adapter):
      * WARNING, selection record, {@code SOURCE_UNAVAILABLE} event.
      *
      * @param created    the contribution
@@ -237,7 +237,7 @@ final class ContributionLoader
 
     private static boolean hasUniqueIDs(ContributionKind kind)
         {
-        return (kind == ContributionKind.STORAGE) || (kind == ContributionKind.FORMAT) || (kind == ContributionKind.SECRETS_PROVIDER);
+        return (kind == ContributionKind.STORAGE) || (kind == ContributionKind.FORMAT) || (kind == ContributionKind.SECRET_ACCESS);
         }
 
     private static String actualID(ContributionKind kind, Object created)
@@ -246,7 +246,7 @@ final class ContributionLoader
             {
             case STORAGE: return String.valueOf(((ConfigStorageProvider) created).getStorageID());
             case FORMAT:  return String.valueOf(((ConfigFormatInterface) created).getFormatID());
-            case SECRETS_PROVIDER: return String.valueOf(((ConfigSecretsProvider) created).getProviderID());
+            case SECRET_ACCESS: return String.valueOf(((ConfigSecretAccess) created).getAccessID());
             default:      return null;
             }
         }

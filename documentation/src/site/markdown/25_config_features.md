@@ -1,3 +1,6 @@
+---
+description: "Reference of all mConfig settings (features): setting them in code, component files or at runtime, who may set which, and module settings."
+---
 # 2.5 Config Features
 
 ConfigFeature flags tune how a ConfigFactory is built and how it behaves.
@@ -62,7 +65,7 @@ doing the same job share the capability, e.g. `mConfigSourceKubernetes` and `mCo
   without `metabit.mconfig.`, dots turned into hyphens: `source-vault`, `source-aws`, `source-envvar`,
   `source-zookeeper`, `source-kubernetes`, `source-kubernetes-fabric8`, `source-winregistry`,
   `source-winregistry-jni`, `format-yaml-jackson`, … Disabling a module leaves out all its contributions (storages,
-  formats, loggers, factory hooks, secrets providers); disabling a storage or format ID only that one. Core
+  formats, loggers, factory hooks, secret accesses); disabling a storage or format ID only that one. Core
   (`core`) can't be disabled. The capability-conflict WARNING names the IDs to use.
 - **Rule violations** (a feature outside the module's prefix, a prefix overlapping another module's, a core feature
   name, two modules defining one feature differently) make mConfig refuse the module concerned, with a WARNING.
@@ -136,6 +139,7 @@ former global file, is removed in 0.9.0.) The restricted ones:
 | `ALLOW_MCONFIG_RUNTIME_SETTINGS`     | `CODE_ONLY` | it *is* the delegation to the environment; that is a decision for code       |
 | `ENABLE_SELF_CONFIGURATION`          | `CODE_ONLY` | a file cannot decide whether files are read                                  |
 | `ALLOW_APPLICATION_POLICY_LOCATIONS` | `CODE_ONLY` | see [POLICY locations](#policy-locations-registered-by-the-application)      |
+| `NO_DEFAULT_DIRECTORIES`             | `CODE_ONLY` | it leaves out the POLICY directories too                                     |
 | `TEST_MODE`                          | `COMPONENT` | each component is responsible for its own test mode                          |
 | `TESTMODE_DIRECTORIES`               | `COMPONENT` | belongs to test mode                                                         |
 | `PERMIT_TEST_MODE`                   | `COMPONENT` | belongs to test mode; code wins, so a file cannot undo a lockdown set in code |
@@ -200,7 +204,7 @@ system (e.g. `/etc/...`, the Windows registry policy keys). In productive mode, 
 locations that the application registers itself, with a `ConfigException` (`ARGUMENT_REFUSED`) at `build()`:
 
 - a `POLICY:` prefix in `ADDITIONAL_RUNTIME_DIRECTORIES` or `ADDITIONAL_USER_DIRECTORIES`;
-- a secrets provider instance added with `addSource()` at `POLICY` scope (covered by the next entry);
+- a secret access instance added with `addSource()` at `POLICY` scope (covered by the next entry);
 - a POLICY-scope source added with `ConfigFactoryBuilder.addSource()`.
 
 They are allowed in test mode, and with `ALLOW_APPLICATION_POLICY_LOCATIONS` set in code, for
@@ -235,6 +239,11 @@ applications that legitimately ship their own policy location (e.g. administrati
   (see [Which way a value may move](#which-way-a-value-may-move-since-090)). JAR resources are not limited.
   Only regular files are read: FIFOs, sockets and device files, also behind a link, are skipped the same way
   (`FS_DISCOVERY_NOT_REGULAR_FILE`).
+- `FILE_HOST_CREATE_LOCATION` (String, `OPT` or `ETC`, default `OPT`; since 0.9.1): Linux, where a new HOST-scope file
+  is created when a write needs one: `OPT` = `/etc/opt/<company>/<app>/`, `ETC` = `/etc/<app>/`. Only where new files
+  go; the read order is unchanged, so `/etc/<app>/` stays the lowest HOST location and a value there is overridden by
+  the same key in any other HOST location (a write then reports `SHADOWED`). See
+  [Where new files are created](21_how_it_works.md#where-new-files-are-created).
 - `DEFAULT_TEXTFILE_CHARSET` (`String`, default: `UTF-8`): Charset for text formats.
 - `TRIM_TEXTVALUE_SPACES` (Boolean, default: true): Trim leading/trailing spaces in text values.
 - `LENIENT_BOOLEAN_CONVERSION` (Boolean, default: false; component; since 0.8.17): Read Boolean values as
@@ -250,7 +259,7 @@ applications that legitimately ship their own policy location (e.g. administrati
 ### Format priorities
 - `FILE_FORMAT_READING_PRIORITIES` (`List<String>`, default:
   `DHALL,TOML,TOMLwithJackson,YAML,YAMLwithJackson,JSON5,JSON5withJackson,JSON,JSONwithJackson,ASN1,properties,INI`):
-  the order in which formats read a configuration's files. **Known issue in 0.9.0** (to be resolved before 1.0,
+  the order in which formats read a configuration's files. **Known issue in 0.9.0 and 0.9.1** (to be resolved before 1.0,
   MLIB-182; the intention: earlier entries take precedence, and only one format reads a file): every listed format whose extension matches
   reads the file and adds a layer of its own, so with two modules for one extension (both YAML or both TOML
   modules) a file is read twice; and within one directory a format *later* in the list ranks *higher*, so with the
@@ -267,8 +276,12 @@ applications that legitimately ship their own policy location (e.g. administrati
 
 ### Schemas and defaults
 - `CONFIG_SCHEMA_LIST` (`Map<String,ConfigSchema>`): Provide schemas programmatically.
-- `SCHEMA_STRICT_MODE` (Boolean, default: false): Reject keys not in the schema.
-- `SCHEMA_RESETS_DEFAULTS` (Boolean, default: false): Replace existing defaults instead of merging.
+- `SCHEMA_STRICT_MODE` (Boolean, default: false): in a configuration that has a schema, reject keys the schema does
+  not declare. Reading one finds no value (a `VALUE_REJECTED` event with reason `UNDEFINED_KEY`, like any rejected
+  value); writing one fails with `INPUT_INVALID`. Configurations without a schema are not affected. Works since 0.9.1;
+  before, it had no effect.
+- `SCHEMA_RESETS_DEFAULTS`: deprecated, without effect, removed in 0.9.10. Giving a configuration another schema always
+  replaces the previous schema's defaults (since 0.9.1).
 
 Configurations without a schema are allowed by default; there is no feature flag to switch
 that on. Set `SCHEMA_STRICT_MODE` to true if you want unschemad keys rejected instead.
@@ -294,7 +307,11 @@ that on. Set `SCHEMA_STRICT_MODE` to true if you want unschemad keys rejected in
 - `AUTOMATIC_CONFIG_LOADING` (Boolean): Auto-load configs before first read (experimental).
 - `AUTOMATIC_CONFIG_CREATION` (Boolean): Auto-create configs on write (experimental).
 - `WRITE_SYNC` (Boolean): Sync writes immediately (storage-dependent).
-- `NO_DEFAULT_DIRECTORIES` (Boolean): Disable default filesystem paths (experimental).
+- `NO_DEFAULT_DIRECTORIES` (Boolean, code only, since 0.9.1): the filesystem storage searches none of its standard
+  directories, only those in `ADDITIONAL_RUNTIME_DIRECTORIES` / `ADDITIONAL_USER_DIRECTORIES`; used by
+  `mconfig --exclusive`. Code only, because it also leaves out the POLICY directories. Other storages are not
+  affected (limit them with `STORAGE_TYPE_PRIORITIES` and `STORAGE_TYPE_ALLOW_ALL_STORAGES`). Default false; before
+  0.9.1 it had no effect.
 
 ### Modules and runtime configuration
 - `ALLOW_MCONFIG_RUNTIME_SETTINGS` (Boolean, default: false; code only): Allow `MCONFIG_RUNTIME_*` env overrides.
@@ -312,10 +329,11 @@ that on. Set `SCHEMA_STRICT_MODE` to true if you want unschemad keys rejected in
 - `ALLOW_APPLICATION_POLICY_LOCATIONS` (Boolean, default: false; code only): Allow the application to register
   POLICY-scope locations in productive mode. See [POLICY locations](#policy-locations-registered-by-the-application).
 
-### Secrets providers (mConfigSecrets)
+### Secret access (mConfigSecrets)
 No settings of their own. Until 0.8.x, `SECRETS_PROVIDER_ID`, `SECRETS_PROVIDER_CONFIG` and `ADDITIONAL_SECRETS_PROVIDERS`
-configured them; they are removed in 0.9.0. An instance of a secrets provider is added with
-`addSource(SourceSpec.of(scope, StorageInstanceSpec.builder("<providerID>")…build(), null))`; a `POLICY` scope there
+configured secrets providers; they are removed in 0.9.0. An instance of a secret access (`ConfigSecretAccess`, single
+secrets on request; since 0.9.1, `ConfigSecretsProvider` in 0.9.0) is added with
+`addSource(SourceSpec.of(scope, StorageInstanceSpec.builder("<accessID>")…build(), null))`; a `POLICY` scope there
 needs `ALLOW_APPLICATION_POLICY_LOCATIONS` in productive mode. See [Handling secrets](35_handling_secrets.md).
 
 ### ZooKeeper (mConfigSourceZooKeeper)
@@ -372,5 +390,5 @@ name is reported as an unknown feature (WARNING) and ignored; use the new name.
 
 - Missing values: give the entry a `DEFAULT` in the schema; it applies automatically. Set `EXCEPTION_ON_MISSING_ENTRY=false` only if a key without value and default should return `null` instead of throwing; avoid manual `try/catch` or `null` wrapping.
 - Strict config contracts: set `SCHEMA_STRICT_MODE=true` instead of filtering keys by hand.
-- Default overrides: use `SCHEMA_RESETS_DEFAULTS` or `STORAGE_TYPE_PRIORITIES` rather than manual "merge" code.
+- Default overrides: use `STORAGE_TYPE_PRIORITIES` rather than manual "merge" code.
 - Scope behavior: use `FALLBACKS_ACROSS_SCOPES` and `WRITE_FALLBACK_ACROSS_SCOPES` instead of explicit scope iteration.

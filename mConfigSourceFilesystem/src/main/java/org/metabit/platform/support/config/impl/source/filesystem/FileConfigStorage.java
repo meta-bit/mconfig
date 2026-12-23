@@ -61,7 +61,8 @@ public class FileConfigStorage implements ConfigStorageInstance
     private boolean                              testMode;
     private long                                 maxFileSize = 16L*1024*1024; // FILE_MAX_SIZE, from init()
     private Set<Path>                           additionalTestDirsList = new HashSet<>();
-
+    private final Set<Path>                     preferredCreationDirs = new HashSet<>(); // per scope, by the OS's conventions
+    private final Set<Path>                     reportedUnreadablePaths = java.util.concurrent.ConcurrentHashMap.newKeySet();
     /** {@inheritDoc} A subclass serving other directories (MountedDirectoryStorage) has its own ID. */
     @Override
     public String getProviderID() { return STORAGE_ID; }
@@ -151,7 +152,12 @@ public class FileConfigStorage implements ConfigStorageInstance
             String companyName = settings.getString(ConfigFeature.COMPANY_NAME);
             String applicationName = settings.getString(ConfigFeature.APPLICATION_NAME);
             String subDir = settings.getString(ConfigFeature.SUB_PATH);
-            try
+            if (Boolean.TRUE.equals(settings.getBoolean(ConfigFeature.NO_DEFAULT_DIRECTORIES)))
+                {
+                // only the directories given in ADDITIONAL_*_DIRECTORIES (since 0.9.1; e.g. mconfig --exclusive)
+                logger.debug("NO_DEFAULT_DIRECTORIES: the standard directories are not searched");
+                }
+            else try
                 {
                 if (!initFileSearchLocations(searchList, os, companyName, applicationName, subDir))
                     {
@@ -435,6 +441,11 @@ public class FileConfigStorage implements ConfigStorageInstance
             }
         // 2. go looking.
         Path locationPath = (Path) location.getHandle();
+        if (!location.isWriteable()) // core skips these; also refused when called directly
+            {
+            logger.debug("no configuration is created in read-only search location \""+LogSafe.text(locationPath)+"\"");
+            return null;
+            }
 
         // Use all available file formats for creation, giving preference to writeFormatList
         List<ConfigFileFormatInterface> formatsToTry = new ArrayList<>(writeFormatList);
@@ -442,6 +453,21 @@ public class FileConfigStorage implements ConfigStorageInstance
             {
             if (!formatsToTry.contains(f))
                 formatsToTry.add(f);
+            }
+
+        // a file of this configuration that may not be written occupies the location: no second file in another
+        // format next to it; the caller tries the next location (MLIB-191)
+        for (ConfigFileFormatInterface fileformat : formatsToTry)
+            {
+            for (final String extension : fileformat.getFilenameExtensions())
+                {
+                File existing = locationPath.resolve(configName+extension).toFile();
+                if (existing.exists() && !existing.canWrite())
+                    {
+                    logger.debug("no configuration is created in \""+LogSafe.text(locationPath)+"\": "+LogSafe.text(existing.getName())+" exists and is not writeable");
+                    return null;
+                    }
+                }
             }
 
         for (ConfigFileFormatInterface fileformat : formatsToTry)
@@ -571,6 +597,7 @@ public class FileConfigStorage implements ConfigStorageInstance
                     }
                 else
                     {
+                    final boolean locationWriteable = location.isWriteable(); // false in read-only locations (MLIB-197)
                     for (File file : files)
                         {
                         String fileName = file.getName();
@@ -597,7 +624,7 @@ public class FileConfigStorage implements ConfigStorageInstance
                                         {
                                         String configName = fileName.substring(0, fileName.length()-dotExt.length());
                                         URI uri = getURIforConfigLocation(location, configName, null);
-                                        foundConfigs.add(new ConfigDiscoveryInfo(configName, location.getScope(), uri, format.getFormatID(), file.canWrite()));
+                                        foundConfigs.add(new ConfigDiscoveryInfo(configName, location.getScope(), uri, format.getFormatID(), locationWriteable && file.canWrite()));
                                         break;
                                         }
                                     }
@@ -610,7 +637,7 @@ public class FileConfigStorage implements ConfigStorageInstance
                             // For .d directories, we don't have a single format.
                             // We can use a special format ID or just pick one if we want to indicate it's a config.
                             // However, .d by itself is not a format.
-                            foundConfigs.add(new ConfigDiscoveryInfo(configName, location.getScope(), uri, "DIR", file.canWrite()));
+                            foundConfigs.add(new ConfigDiscoveryInfo(configName, location.getScope(), uri, "DIR", locationWriteable && file.canWrite()));
                             }
                         }
                     }
@@ -652,8 +679,11 @@ public class FileConfigStorage implements ConfigStorageInstance
      */
     private void reportUnreadableSearchPath(ConfigStorageLocation location, Path directory)
         {
+        if (!reportedUnreadablePaths.add(directory.toAbsolutePath()))
+            { return; } // once per directory: registration and discovery both find it
         String path = LogSafe.text(directory.toAbsolutePath());
-        logger.info("search path not readable (permission denied): "+path);
+        if (logger != null)
+            { logger.warn("search path not readable (permission denied), configuration from it is missing: "+path); }
         if (this.ctx != null)
             {
             EventRecorder.record(ConfigEventBuilder.create()
@@ -693,6 +723,13 @@ public class FileConfigStorage implements ConfigStorageInstance
             File file = fileWithPath.toFile();
             if (file.exists())
                 {
+                if (!file.canWrite())
+                    {
+                    // nothing can be created or written here; let the caller try the next location (MLIB-191). Before
+                    // 0.9.1 the read-only file was read again and returned, adding a duplicate layer nobody could write.
+                    logger.debug("config file \""+LogSafe.text(fileWithPath)+"\" exists but is not writeable");
+                    return null;
+                    }
                 logger.debug("Config file already exists at \""+LogSafe.text(fileWithPath)+"\", returning existing content as layer");
                 return attemptToReadConfigOrReturnNull(fileLocation, fileName, location, fileformat, layeredCfg);
                 }
@@ -926,38 +963,7 @@ public class FileConfigStorage implements ConfigStorageInstance
         {
         int successes = 0;
 
-        // 1. third: scoped testmode directories, as explicitly added/specified in settings.
-        // These are added FIRST and at the START of the scope. 
-        // Then default resources are added at the END of the scope.
-        // This ensures these intentional overrides have HIGHEST priority.
-        if (additionalTestDirs != null)
-            {
-            try // type check implicit here
-                {
-                for (Map.Entry<ConfigScope, List<String>> entry : additionalTestDirs.entrySet())
-                    {
-                    for (String dir : entry.getValue())
-                        {
-                        Path searchPath = Paths.get(dir);
-                        if ((subDir != null) && (!subDir.isEmpty()))
-                            searchPath = searchPath.resolve(subDir);
-                        final ConfigScope scope = entry.getKey();
-                        // always add these, even if they don't exist, as they are intentional test overrides.
-                        additionalTestDirsList.add(searchPath);
-                        logger.debug("adding additional test dir to search list: " + LogSafe.text(searchPath) + " scope: " + scope);
-                        addDirectoryToSearchListIfAccessible(searchList, searchPath, scope, false);
-                        successes++;
-                        }
-                    }
-                }
-            catch (ClassCastException ex)
-                {
-                logger.error("illegal parameter for directories has been smuggled in", ex);
-                return false; // cannot throw exception here, but stop the init.
-                }
-            }
-
-        // 2. check whether we can access ./src/test at all.
+        // 1. check whether we can access ./src/test at all.
         Path mavenTestBaseDirPath = Paths.get(".", "src", "test");
         File mavenTestBaseDir = mavenTestBaseDirPath.toFile();
         if (mavenTestBaseDir.exists() && mavenTestBaseDir.canRead())
@@ -998,6 +1004,38 @@ public class FileConfigStorage implements ConfigStorageInstance
         else
             {
             logger.debug("no test resources found or readable at \""+mavenTestBaseDirPath+"\"");
+            }
+
+        // 2. scoped test mode directories, as explicitly specified in settings: intentional overrides, so they rank
+        // HIGHEST in their scope. Within a scope a later entry ranks higher, so they go after the default test
+        // resources above, each list in reverse: the first directory listed ranks highest (MLIB-191; before 0.9.1
+        // they ranked below the default test resources).
+        if (additionalTestDirs != null)
+            {
+            try // type check implicit here
+                {
+                for (Map.Entry<ConfigScope, List<String>> entry : additionalTestDirs.entrySet())
+                    {
+                    List<String> dirs = entry.getValue();
+                    for (int i = dirs.size() - 1; i >= 0; i--)
+                        {
+                        Path searchPath = Paths.get(dirs.get(i));
+                        if ((subDir != null) && (!subDir.isEmpty()))
+                            searchPath = searchPath.resolve(subDir);
+                        final ConfigScope scope = entry.getKey();
+                        // always add these, even if they don't exist, as they are intentional test overrides.
+                        additionalTestDirsList.add(searchPath);
+                        logger.debug("adding additional test dir to search list: " + LogSafe.text(searchPath) + " scope: " + scope);
+                        addDirectoryToSearchListIfAccessible(searchList, searchPath, scope, true);
+                        successes++;
+                        }
+                    }
+                }
+            catch (ClassCastException ex)
+                {
+                logger.error("illegal parameter for directories has been smuggled in", ex);
+                return false; // cannot throw exception here, but stop the init.
+                }
             }
 
         // evaluation
@@ -1124,8 +1162,11 @@ public class FileConfigStorage implements ConfigStorageInstance
      * config dir that appears after first-run setup), and the search list is consulted
      * at read time, not at registration time.  Do not change this behaviour: missing
      * directories must remain registered so they are picked up once they materialise.
-     * Basic sanity checks (readable, not a regular file) are still applied when the
-     * path <em>does</em> exist.
+     * The same holds for a directory we may not enter (since 0.9.1): it stays registered, so it is
+     * picked up once its permissions allow it, and it is reported (warning, and a
+     * {@link ConfigEvent.Kind#SKIPPED_PERMISSION_DENIED} event), since the configuration seen
+     * without it may be incomplete. The same report is made for a missing directory hidden by a
+     * parent we may not enter. An existing path that is not a directory is not added.
      * <p>
      * A path containing control, line-separator or bidi-control characters is rejected: it is
      * never a legitimate configuration directory, and could forge log output (CWE-117).
@@ -1135,9 +1176,14 @@ public class FileConfigStorage implements ConfigStorageInstance
      * @param path       the filesystem path
      * @param scope      the scope this path represents
      * @param atEnd      true to append at the end of the scope, false to prepend
-     * @return true if the directory was accessible and added
+     * @return true if the directory was added (also if missing or not readable); false if it was rejected
      */
     public boolean addDirectoryToSearchListIfAccessible(SearchLocationList searchList, final Path path, final ConfigScope scope, boolean atEnd)
+        {
+        return addDirectoryToSearchList(searchList, path, scope, atEnd, false);
+        }
+
+    private boolean addDirectoryToSearchList(SearchLocationList searchList, final Path path, final ConfigScope scope, boolean atEnd, boolean readOnly)
         {
         if (LogSafe.containsUnsafeCharacters(String.valueOf(path)))
             {
@@ -1148,8 +1194,14 @@ public class FileConfigStorage implements ConfigStorageInstance
         try
             {
             File tmp = path.toFile();
-            // We add the location even if it doesn't exist (it might turn up later),
-            // but we perform basic sanity checks if it DOES exist.
+            // Create the location with a direct reference to 'this' instance
+            ConfigStorageLocation location = readOnly
+                    ? ConfigStorageLocations.readOnly(scope, this, null, path)
+                    : ConfigStorageLocations.of(scope, this, null, path);
+            // We add the location even if it doesn't exist (it might turn up later), and even if we may not
+            // enter it (its permissions may change; the file watcher picks it up then). We perform basic sanity
+            // checks if it DOES exist, and report what we cannot read: the caller would otherwise see a plausible,
+            // but incomplete configuration.
             if (tmp.exists())
                 {
                 if (!tmp.isDirectory())
@@ -1157,27 +1209,22 @@ public class FileConfigStorage implements ConfigStorageInstance
                     logger.info("config path "+LogSafe.text(path)+" is not a directory");
                     return false;
                     }
-                if (!tmp.canRead())
-                    {
-                    // not added; still reported, so discovery does not look silently empty
-                    reportUnreadableSearchPath(ConfigStorageLocations.of(scope, this, null, path), path);
-                    return false;
-                    }
+                // entering is what reading files by name needs; a directory we may enter but not list (0711) works
+                if (!java.nio.file.Files.isExecutable(path))
+                    { reportUnreadableSearchPath(location, path); }
                 }
-
-            // Create the location with a direct reference to 'this' instance
-            ConfigStorageLocation location = ConfigStorageLocations.of(scope, this, null, path);
+            else if (isAccessDenied(path))
+                {
+                reportUnreadableSearchPath(location, path); // hidden by a parent directory we may not enter
+                }
 
             if (atEnd)
                 { searchList.insertAtScopeEnd(location, scope); }
             else
                 { searchList.insertAtScopeStart(location, scope); }
 
-            // CRITICAL: if the path doesn't exist yet, we must NOT let it be a write target 
-            // unless CREATE_MISSING_PATHS is enabled.
-            // Since ConfigStorageLocation doesn't have a direct 'setWriteable', we'll rely on 
-            // the storage's 'attemptToCreateConfigOrReturnNull' to check 'createMissingPaths'.
-            
+            // a path that does not exist yet is a write target only with CREATE_MISSING_PATHS:
+            // 'attemptToCreateConfigOrReturnNull' checks that. A read-only location is never one (since 0.9.1).
             return true;
             }
         catch (UnsupportedOperationException|InvalidPathException ex)
@@ -1206,6 +1253,87 @@ public class FileConfigStorage implements ConfigStorageInstance
      */
     void addPathToSearchList(SearchLocationList searchList, String basePath, ConfigScope scope, String... more)
         {
+        addPathToSearchList(searchList, basePath, scope, false, more);
+        }
+
+    /**
+     * like {@link #addPathToSearchList(SearchLocationList, String, ConfigScope, String...)}, for a directory that is
+     * read, but never written to: its location is read-only ({@link ConfigStorageLocations#readOnly}), so no
+     * configuration file is created there. For directories an operating system reserves to its own interfaces, such
+     * as the Preferences directories on macOS (since 0.9.1).
+     *
+     * @param searchList the search list to add to
+     * @param basePath   the base path
+     * @param scope      the scope for the new location
+     * @param more       additional path components
+     */
+    void addReadOnlyPathToSearchList(SearchLocationList searchList, String basePath, ConfigScope scope, String... more)
+        {
+        addPathToSearchList(searchList, basePath, scope, true, more);
+        }
+
+    /**
+     * like {@link #addPathToSearchList(SearchLocationList, String, ConfigScope, String...)}, for the directory the
+     * platform's conventions name for new configuration files of the scope: when a write needs a new file, mConfig
+     * tries it first ({@link #isPreferredCreationLocation}; since 0.9.1).
+     *
+     * @param searchList the search list to add to
+     * @param basePath   the base path
+     * @param scope      the scope for the new location
+     * @param more       additional path components
+     */
+    void addPreferredPathToSearchList(SearchLocationList searchList, String basePath, ConfigScope scope, String... more)
+        {
+        Path path = addPathToSearchList(searchList, basePath, scope, false, more);
+        if (path != null)
+            { preferredCreationDirs.add(path); }
+        }
+
+    /**
+     * {@link #addPreferredPathToSearchList} for a base path from the platform, such as {@code %AppData%}: skipped if
+     * it is not absolute, as {@link #addAbsolutePathToSearchList}.
+     */
+    void addPreferredAbsolutePathToSearchList(SearchLocationList searchList, String rawPath, ConfigScope scope, String... segments)
+        {
+        if (rawPath == null || rawPath.isEmpty())
+            { return; }
+        try
+            {
+            Path p = Paths.get(rawPath).normalize();
+            if (p.isAbsolute())
+                { addPreferredPathToSearchList(searchList, p.toString(), scope, segments); }
+            }
+        catch (InvalidPathException ignored) {}
+        }
+
+    @Override
+    public boolean isPreferredCreationLocation(ConfigStorageLocation location)
+        {
+        if (location == null || location.getStorage() != this)
+            return false;
+        Object handle = location.getHandle();
+        return (handle instanceof Path) && preferredCreationDirs.contains((Path) handle);
+        }
+
+    /**
+     * Linux HOST scope: create new files in /etc/&lt;app&gt; instead of /etc/opt/&lt;company&gt;/&lt;app&gt;
+     * ({@link ConfigFeature#FILE_HOST_CREATE_LOCATION})
+     */
+    boolean hostCreatesInEtc()
+        {
+        String value = (ctx == null) ? null : ctx.getSettings().getString(ConfigFeature.FILE_HOST_CREATE_LOCATION);
+        if (value == null || "OPT".equalsIgnoreCase(value.trim()))
+            { return false; }
+        if ("ETC".equalsIgnoreCase(value.trim()))
+            { return true; }
+        if (logger != null)
+            { logger.warn("FILE_HOST_CREATE_LOCATION \""+LogSafe.text(value)+"\" unknown (OPT or ETC); using OPT"); }
+        return false;
+        }
+
+    /** @return the directory added, or null if none was (invalid path) */
+    private Path addPathToSearchList(SearchLocationList searchList, String basePath, ConfigScope scope, boolean readOnly, String... more)
+        {
         // guard clauses / parameter validation: skip null/blank segments
         List<String> segments = new ArrayList<>();
         if (basePath != null)
@@ -1224,7 +1352,7 @@ public class FileConfigStorage implements ConfigStorageInstance
                 }
             }
         if (segments.isEmpty())
-            { return; }
+            { return null; }
         // application of parameters
         try
             {
@@ -1261,7 +1389,8 @@ public class FileConfigStorage implements ConfigStorageInstance
                         }
                     }
                 }
-            addDirectoryToSearchListIfAccessible(searchList, path, scope, true);
+            addDirectoryToSearchList(searchList, path, scope, true, readOnly);
+            return path;
             }
         catch (InvalidPathException|NullPointerException e)
             {
@@ -1269,6 +1398,7 @@ public class FileConfigStorage implements ConfigStorageInstance
                 {
                 logger.warn("could not add default search location for scope " + scope + " due to invalid path: " + LogSafe.text(basePath), e);
                 }
+            return null;
             }
         }
 

@@ -1,8 +1,13 @@
+---
+description: "Upgrade to mConfig 0.9: who is affected, removed and renamed API, module bootstrap configurations, schemas, internal packages, behaviour changes."
+---
 # 4.8 Migrating to 0.9
 
-0.9.0 collects every incompatible change of the 0.9 line, so that 0.9.1 to 0.9.9 stay compatible
-(see [Versions](46_versions.md)). Most applications need no change at all. Why things changed: the overview of 0.9.0
-in the CHANGELOG.
+0.9.0 collects the incompatible changes of the 0.9 line, so that 0.9.1 to 0.9.9 stay compatible as far as possible
+(see [Versions](46_versions.md)). Where a change of the API makes clearly more sense now than at 1.0, it comes early
+rather than as a stop-gap to be replaced later; 0.9.1 has two such changes, listed under
+[Changes in 0.9.1](#changes-in-091). Most applications need no change at all. Why things changed: the overview of
+0.9.0 in the CHANGELOG.
 
 Who has to do what:
 
@@ -90,7 +95,7 @@ count, so one file found at two scopes is one place.
 | `AwsSecretsManagerConfigSource.builder()…withRegion(…)`                           | `AwsSource.inRegion(region).secret(…).build()` (or `AwsSource.configured()`), then `addSource(…)`                                                        |
 | `ConfigFactoryBuilder.addSecretsProvider(id, config, scope)`, `setSecretsProviderConfig(map)` | removed; add an instance of a secrets provider with `addSource(SourceSpec.of(scope, StorageInstanceSpec.builder("<providerID>").parameter(…).build(), null))`. Credentials in the spec only as `SecretValue`; the factory erases them at close |
 | settings `SECRETS_PROVIDER_ID`, `SECRETS_PROVIDER_CONFIG`, `ADDITIONAL_SECRETS_PROVIDERS` | removed; the provider's own parameters go into the `StorageInstanceSpec`, the scope into `SourceSpec` |
-| `ConfigSecretsProviderInterface` (own secrets provider) | `ConfigSecretsProvider` and `ConfigSecretsInstance` (core, `config.interfaces`), contributed with `.secretsProvider(id, category, supplier)` in the module descriptor; the module depends on `mconfigsecrets`. See "Own modules" |
+| `ConfigSecretsProviderInterface` (own secrets provider) | `ConfigSecretsProvider` and `ConfigSecretsInstance` (core, `config.interfaces`), contributed with `.secretsProvider(id, category, supplier)` in the module descriptor; the module depends on `mconfigsecrets`. Since 0.9.1: `ConfigSecretAccess` and `ConfigSecretAccessInstance`, `.secretAccess(…)`. See "Own modules" |
 | `ZooKeeperConfigLocation`, `ZooKeeperConfigSource`                                | removed; the storage uses ordinary locations                                                                                                            |
 | `…config.impl.source.kubernetes.KubernetesFeatures`                               | `…config.source.kubernetes.KubernetesFeatures`; most settings moved into the bootstrap configuration, see [Bootstrap configurations](#bootstrap-configurations-of-the-modules) |
 | `…config.impl.source.kubernetes.fabric8.KubernetesFabric8Features`                | `…config.source.kubernetes.fabric8.KubernetesFabric8Features`; likewise                                                                               |
@@ -274,7 +279,7 @@ registration is such a file is not loaded, with a WARNING naming this page. Inst
    the configuration's current name, also to the read in `postInit()`.
 
 **Secrets providers.** `ConfigSecretsProviderInterface` is replaced, without a deprecation period, by `ConfigSecretsProvider`
-and `ConfigSecretsInstance`. Lookups are per configuration name (`lookup(configName, key)`); null means absent, an
+and `ConfigSecretsInstance` (renamed in 0.9.1 to `ConfigSecretAccess` and `ConfigSecretAccessInstance`; see the CHANGELOG). Lookups are per configuration name (`lookup(configName, key)`); null means absent, an
 exception means unavailable; instances are read-only unless `isWriteable()` says otherwise, and are closed with the
 factory. Contribute the provider in the module descriptor and let the module depend on `mconfigsecrets`; without
 `mConfigSecrets` on the class path the provider is refused with a WARNING and a `SOURCE_UNAVAILABLE` event (detail
@@ -347,6 +352,22 @@ content and the format parses it:
 - **Storage:** open the content, make the layer's location with `location.child(format, handle)`, call
   `readStream(stream, thatLocation)`, then close the stream. The handle is what you need later, e.g. the file's
   `Path`, or `null`.
+
+## Changes in 0.9.1
+
+Two deliberate changes of the API, made now rather than at 1.0 ([Versions](46_versions.md)):
+
+- **`put()` returns a `ConfigWriteResult`** instead of nothing: where the value was written, whether a file was
+  created for it, and whether reads now return it, or which location wins instead (`isEffective()`,
+  `getShadowingLocation()`). Your source compiles unchanged; you may ignore the result.
+  - **Recompile** everything that calls `put()`, including libraries you use that were built against 0.9.0. Code
+    compiled against 0.9.0 fails at its first `put()` with `NoSuchMethodError` when run with 0.9.1.
+  - **Own implementations or wrappers of `Configuration`** (and test doubles of it): change the return type of the
+    `put` methods and return the wrapped call's result.
+  - An empty set of scopes (`put(key, value, EnumSet.noneOf(…))`) now throws `ConfigException` with
+    `ARGUMENT_INVALID`; before, it was ignored silently. So does a `null` value written to a BLOB configuration.
+- **The interface for single secrets on request is renamed** (`ConfigSecretsProvider` → `ConfigSecretAccess`); see
+  the CHANGELOG, "For module authors".
 
 ## Behaviour changes to check
 

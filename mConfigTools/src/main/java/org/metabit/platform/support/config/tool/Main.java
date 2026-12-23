@@ -27,6 +27,7 @@ import java.util.concurrent.Callable;
                 GetCommand.class,
                 SearchPathsCommand.class,
                 ModulesCommand.class,
+                SchemaCommand.class,
                 ProposeSchemaCommand.class,
                 ValidateCommand.class,
                 SetCommand.class,
@@ -175,6 +176,13 @@ public class Main implements Callable<Integer>
         public boolean           debug;
         public boolean           showEvents;
         public String            language;
+        /** directories to search in addition (or, with exclusive, only), as {@code [SCOPE:]DIR} */
+        public java.util.List<String> paths = new java.util.ArrayList<>();
+        public boolean           exclusive;
+        /** scopes from the {@code %SCOPE[,SCOPE]} suffix of the shortened syntax; empty if none */
+        public java.util.List<org.metabit.platform.support.config.ConfigScope> scopes = new java.util.ArrayList<>();
+        /** the file named instead of the shortened syntax, or null */
+        public java.nio.file.Path file;
 
         /**
          * context for a command that works on company/application only (list, search-paths):
@@ -207,11 +215,59 @@ public class Main implements Callable<Integer>
             this.debug = opts.debug || main.commonOptions.debug;
             this.showEvents = opts.showEvents || main.commonOptions.showEvents;
             this.language = (opts.language != null && !opts.language.equals("en")) ? opts.language : main.commonOptions.language;
+            if (opts.paths != null) this.paths.addAll(opts.paths);
+            if (main.commonOptions.paths != null) this.paths.addAll(main.commonOptions.paths);
+            this.exclusive = opts.exclusive || main.commonOptions.exclusive;
+
+            String vector = main.shortened;
+            // 0a. a %SCOPE[,SCOPE...] suffix: only if every name after the last % is a scope, else it is part of the key
+            if (vector != null)
+                {
+                int percent = vector.lastIndexOf('%');
+                if (percent >= 0)
+                    {
+                    java.util.List<org.metabit.platform.support.config.ConfigScope> parsed = parseScopes(vector.substring(percent+1));
+                    if (parsed != null)
+                        {
+                        this.scopes.addAll(parsed);
+                        vector = vector.substring(0, percent);
+                        }
+                    }
+                }
+            // 0b. a file instead of the shortened syntax: FILE or FILE@KEY. Its directory is searched, and only that.
+            if (vector != null && !vector.isEmpty())
+                {
+                java.nio.file.Path named = existingFile(vector);
+                String fileKey = null;
+                int at = vector.lastIndexOf('@');
+                if (named == null && at > 0)
+                    {
+                    named = existingFile(vector.substring(0, at));
+                    fileKey = vector.substring(at+1);
+                    }
+                if (named != null)
+                    {
+                    this.file = named.toAbsolutePath().normalize();
+                    java.nio.file.Path directory = this.file.getParent();
+                    this.paths.add(0, directory.toString());
+                    this.exclusive = true;
+                    String fileName = this.file.getFileName().toString();
+                    int dot = fileName.lastIndexOf('.');
+                    this.configName = (dot > 0) ? fileName.substring(0, dot) : fileName;
+                    if (fileKey != null && !fileKey.isEmpty()) this.key = fileKey;
+                    if (this.application == null || this.application.isEmpty())
+                        {
+                        // names the factory only; the directory is searched as it is, without company/application
+                        java.nio.file.Path dirName = directory.getFileName();
+                        this.application = (dirName != null) ? dirName.toString() : "mconfig";
+                        }
+                    vector = null; // consumed
+                    }
+                }
 
             // parse shortened notation with : and @ separators
-            if (main.shortened != null && !main.shortened.isEmpty())
+            if (vector != null && !vector.isEmpty())
                 {
-                String vector = main.shortened;
                 // 1. handle @key
                 int atIdx = vector.lastIndexOf('@');
                 if (atIdx >= 0)
@@ -286,12 +342,80 @@ public class Main implements Callable<Integer>
             return;
             }
 
-        public void validate(boolean requireConfig, boolean requireKey)
+        /**
+         * @param text comma-separated scope names, any case
+         * @return the scopes, or null if the text is empty or any name is not a scope
+         */
+        static java.util.List<org.metabit.platform.support.config.ConfigScope> parseScopes(String text)
             {
+            if (text == null || text.isEmpty()) return null;
+            java.util.List<org.metabit.platform.support.config.ConfigScope> result = new java.util.ArrayList<>();
+            for (String name : text.split(",", -1))
+                {
+                try
+                    { result.add(org.metabit.platform.support.config.ConfigScope.valueOf(name.trim().toUpperCase(java.util.Locale.ROOT))); }
+                catch (IllegalArgumentException e)
+                    { return null; }
+                }
+            return result;
+            }
+
+        /** @return the path if the text names an existing regular file, else null (also for text that is no path) */
+        static java.nio.file.Path existingFile(String text)
+            {
+            try
+                {
+                java.nio.file.Path p = java.nio.file.Paths.get(text);
+                return java.nio.file.Files.isRegularFile(p) ? p : null;
+                }
+            catch (java.nio.file.InvalidPathException e)
+                { return null; }
+            }
+
+        /**
+         * as {@link #validate(boolean, boolean)}, for a command that takes scopes ({@code get}, {@code set}).
+         *
+         * @param requireConfig  a configuration name is needed
+         * @param requireKey     a key is needed
+         * @param acceptsScopes  the command uses the {@code %SCOPE} suffix; otherwise a suffix is refused
+         */
+        public void validate(boolean requireConfig, boolean requireKey, boolean acceptsScopes)
+            {
+            if (!acceptsScopes && !scopes.isEmpty()) throw new IllegalArgumentException("This command takes no scope; remove the %"+scopes+" suffix.");
+            if (exclusive && paths.isEmpty()) throw new IllegalArgumentException("--exclusive needs at least one directory (-P) or a file.");
+            for (String entry : paths)
+                { splitScopedPath(entry); } // refuses an unknown scope name
             if (application == null || application.isEmpty()) throw new IllegalArgumentException("Application name missing. Use -a, MCONFIG_APP env var, or shortened syntax.");
             if (requireConfig && (configName == null || configName.isEmpty())) throw new IllegalArgumentException("Config name missing. Use --config, MCONFIG_CONFIG env var, or shortened syntax.");
             if (requireKey && (key == null || key.isEmpty())) throw new IllegalArgumentException("Key missing. Use --key (-K) or shortened syntax.");
             return; // validated OK
+            }
+
+        /**
+         * @param entry {@code [SCOPE:]DIR}; a single letter before the colon is a Windows drive
+         * @return the scope (null: none given) and the path, absolute
+         */
+        static Object[] splitScopedPath(String entry)
+            {
+            org.metabit.platform.support.config.ConfigScope scope = null;
+            String path = entry;
+            int colon = entry.indexOf(':');
+            if (colon > 1)
+                {
+                java.util.List<org.metabit.platform.support.config.ConfigScope> parsed = parseScopes(entry.substring(0, colon));
+                if (parsed == null || parsed.size() != 1)
+                    throw new IllegalArgumentException("unknown scope \""+entry.substring(0, colon)+"\" in path \""+entry+"\"; valid: "
+                            +java.util.Arrays.toString(org.metabit.platform.support.config.ConfigScope.values()));
+                scope = parsed.get(0);
+                path = entry.substring(colon+1);
+                }
+            return new Object[]{scope, java.nio.file.Paths.get(path).toAbsolutePath().normalize().toString()};
+            }
+
+        /** for a command that takes no scope: a {@code %SCOPE} suffix is refused. */
+        public void validate(boolean requireConfig, boolean requireKey)
+            {
+            validate(requireConfig, requireKey, false);
             }
 
         public ConfigFactoryBuilder createBuilder()
@@ -310,11 +434,28 @@ public class Main implements Callable<Integer>
                         java.util.Arrays.asList(addUserDirs.split(",")));
                 }
 
+            // -P directories first (highest within their scope), then those from the environment
+            java.util.List<String> runtimeDirs = new java.util.ArrayList<>();
+            for (String entry : paths)
+                {
+                Object[] scoped = splitScopedPath(entry);
+                runtimeDirs.add((scoped[0] != null) ? ((org.metabit.platform.support.config.ConfigScope) scoped[0]).name()+":"+scoped[1] : (String) scoped[1]);
+                }
             String addRuntimeDirs = System.getenv("MCONFIG_ADDITIONAL_RUNTIME_DIRECTORIES");
             if (addRuntimeDirs != null && !addRuntimeDirs.isEmpty())
                 {
-                builder.setFeature(org.metabit.platform.support.config.ConfigFeature.ADDITIONAL_RUNTIME_DIRECTORIES, 
-                        java.util.Arrays.asList(addRuntimeDirs.split(",")));
+                runtimeDirs.addAll(java.util.Arrays.asList(addRuntimeDirs.split(",")));
+                }
+            if (!runtimeDirs.isEmpty())
+                {
+                builder.setFeature(org.metabit.platform.support.config.ConfigFeature.ADDITIONAL_RUNTIME_DIRECTORIES, runtimeDirs);
+                }
+            if (exclusive)
+                {
+                // only the given directories: no standard directories, and no other storage (env vars, JAR, registry)
+                builder.setFeature(org.metabit.platform.support.config.ConfigFeature.NO_DEFAULT_DIRECTORIES, true);
+                builder.setFeature(org.metabit.platform.support.config.ConfigFeature.STORAGE_TYPE_PRIORITIES, java.util.Collections.singletonList("files"));
+                builder.setFeature(org.metabit.platform.support.config.ConfigFeature.STORAGE_TYPE_ALLOW_ALL_STORAGES, false);
                 }
 
             // Enable test mode only when explicitly requested via system property (used by integration tests)

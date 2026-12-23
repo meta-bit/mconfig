@@ -23,7 +23,6 @@ public class INIConfigLayer implements ConfigLayerInterface
     private final Map<String, Map<String, String>> keyInlineComments;
     private final ConfigStorageLocation            source;
     private final boolean                          trimValueStringsFlag;
-    private final boolean                        writeableFlag;
     private final boolean                        writeCacheFlag;
     private final boolean                        readCommentsFlag;
     private final boolean                        writeCommentsFlag;
@@ -34,7 +33,6 @@ public class INIConfigLayer implements ConfigLayerInterface
         {
         this.source = location;
         this.ourFormat = format;
-        this.writeableFlag = location.isWriteable();
         this.trimValueStringsFlag = settings.getBoolean(ConfigFeature.TRIM_TEXTVALUE_SPACES);
         this.writeCacheFlag = !settings.getBoolean(ConfigFeature.WRITE_SYNC);
         this.readCommentsFlag = settings.getBoolean(ConfigFeature.COMMENTS_READING);
@@ -262,16 +260,12 @@ public class INIConfigLayer implements ConfigLayerInterface
     @Override
     public boolean isWriteable()
         {
-        return writeableFlag;
+        return true; // INI content can always be written back; whether the place may be written, core asks the location
         }
 
     @Override
     public void writeEntry(ConfigEntry entryToWrite) throws ConfigCheckedException
         {
-        if (!writeableFlag)
-            {
-            throw new ConfigCheckedException(ConfigCheckedException.ConfigExceptionReason.NOT_WRITEABLE);
-            }
         String hierarchicalKey = entryToWrite.getKey();
         String[] parts = splitHierarchicalKey(hierarchicalKey);
         String section = parts[0];

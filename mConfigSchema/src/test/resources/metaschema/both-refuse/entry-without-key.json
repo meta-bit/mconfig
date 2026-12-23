@@ -1,0 +1,4 @@
+[
+  { "KEY": "server/port", "TYPE": "NUMBER" },
+  { "TYPE": "STRING", "x-why": "an entry without KEY applies to nothing" }
+]

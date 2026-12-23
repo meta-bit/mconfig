@@ -4,7 +4,7 @@ import org.metabit.platform.support.config.interfaces.ConfigModuleDescriptor;
 import org.metabit.platform.support.config.interfaces.ConfigModuleInterface;
 
 /**
- * describes this module: the secrets adapter, through which secrets providers ({@code ConfigSecretsProvider}) of other
+ * describes this module: the secrets adapter, through which secret accesses ({@code ConfigSecretAccess}) of other
  * modules take part like storages (MLIB-152). Secret entries themselves are core's.
  */
 public final class SecretsModule implements ConfigModuleInterface

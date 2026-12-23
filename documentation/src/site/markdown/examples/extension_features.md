@@ -1,3 +1,6 @@
+---
+description: "Define your own mConfig settings (extension features) with ConfigFeatureBase, and use them by constant, by name, or via self-configuration."
+---
 # Extension Features Example
 
 This example demonstrates how to define and use extension features in mConfig. Extension features allow modules (like Vault, AWS, or your own custom storage) to define their own settings without modifying the core library.

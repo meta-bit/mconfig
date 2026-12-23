@@ -1,0 +1,4 @@
+[
+  { "key": "server/port", "type": "number", "default": 8080, "flags": ["mandatory"], "on_invalid": "fail",
+    "x-why": "mConfig reads property names and values in any case; the canonical form is upper case" }
+]

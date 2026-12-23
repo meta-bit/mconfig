@@ -118,13 +118,41 @@ public class LinuxSearchPathsTest
         assertFalse(host.contains("/etc"), host.toString());
         }
 
+    /** a subdirectory applies to every location, the XDG_CONFIG_DIRS ones included (they lacked it before 0.9.1) */
+    @Test
+    public void subdirectoryAppliesToEveryHostLocation()
+        {
+        List<String> host = hostLocations(new LinuxSearchPaths(), "ACME", "roadrunner", "db");
+        assertFalse(host.isEmpty());
+        for (String location : host)
+            { assertTrue(location.endsWith("/roadrunner/db"), "without the subdirectory: "+location+" in "+host); }
+        }
+
+    /** XDG spec: the first XDG_CONFIG_DIRS entry is the most important, so it must rank highest (registered last). */
+    @Test
+    public void firstXdgConfigDirRanksHighest()
+        {
+        // as an Ubuntu desktop session sets it
+        LinuxSearchPaths lsp = new LinuxSearchPaths(name->"XDG_CONFIG_DIRS".equals(name) ? "/etc/xdg/xdg-ubuntu:/etc/xdg" : null);
+        List<String> host = hostLocations(lsp, "ACME", "roadrunner");
+        int ubuntu = host.indexOf("/etc/xdg/xdg-ubuntu/roadrunner");
+        int plain = host.indexOf("/etc/xdg/roadrunner");
+        assertTrue(ubuntu >= 0 && plain >= 0, host.toString());
+        assertTrue(ubuntu > plain, "the first entry must be registered later, ranking higher: "+host);
+        }
+
     /** the HOST locations the initializer registers, lowest first, as paths. */
     private static List<String> hostLocations(LinuxSearchPaths lsp, String company, String app)
+        {
+        return hostLocations(lsp, company, app, null);
+        }
+
+    private static List<String> hostLocations(LinuxSearchPaths lsp, String company, String app, String subDir)
         {
         FileConfigStorage storage = new FileConfigStorage();
         storage.init(ConfigToolContexts.builder().settings(FactorySettings.of(Map.of())).logger(ConfigLoggers.none()).formats(new HashMap<>()).build());
         SearchLocationList list = new SearchLocationList();
-        lsp.initSearchPaths(list, company, app, null, storage);
+        lsp.initSearchPaths(list, company, app, subDir, storage);
         List<String> host = new ArrayList<>();
         for (ConfigStorageLocation loc : list.getEntries())
             {

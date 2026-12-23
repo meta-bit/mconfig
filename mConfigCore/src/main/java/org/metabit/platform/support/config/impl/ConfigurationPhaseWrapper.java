@@ -57,171 +57,166 @@ public class ConfigurationPhaseWrapper extends AbstractConfiguration implements 
         }
 
     @Override
-    public void put(String fullKey, String value)
+    public ConfigWriteResult put(String fullKey, String value)
             throws ConfigException
         {
-        delegate.put(fullKey, value);
+        return delegate.put(fullKey, value);
         }
 
     @Override
-    public void put(String fullKey, Boolean value)
+    public ConfigWriteResult put(String fullKey, Boolean value)
             throws ConfigException
         {
-        delegate.put(fullKey, value);
+        return delegate.put(fullKey, value);
         }
 
     @Override
-    public void put(String fullKey, Integer value)
+    public ConfigWriteResult put(String fullKey, Integer value)
             throws ConfigException
         {
-        delegate.put(fullKey, value);
+        return delegate.put(fullKey, value);
         }
 
     @Override
-    public void put(String fullKey, Long value)
+    public ConfigWriteResult put(String fullKey, Long value)
             throws ConfigException
         {
-        delegate.put(fullKey, value);
+        return delegate.put(fullKey, value);
         }
 
     @Override
-    public void put(String fullKey, Double value)
+    public ConfigWriteResult put(String fullKey, Double value)
             throws ConfigException
         {
-        delegate.put(fullKey, value);
+        return delegate.put(fullKey, value);
         }
 
     @Override
-    public void put(String fullKey, java.math.BigInteger value)
+    public ConfigWriteResult put(String fullKey, java.math.BigInteger value)
             throws ConfigException
         {
-        delegate.put(fullKey, value);
+        return delegate.put(fullKey, value);
         }
 
     @Override
-    public void put(String fullKey, java.math.BigDecimal value)
+    public ConfigWriteResult put(String fullKey, java.math.BigDecimal value)
             throws ConfigException
         {
-        delegate.put(fullKey, value);
+        return delegate.put(fullKey, value);
         }
 
     @Override
-    public void put(String fullKey, byte[] value)
+    public ConfigWriteResult put(String fullKey, byte[] value)
             throws ConfigException
         {
-        delegate.put(fullKey, value);
+        return delegate.put(fullKey, value);
         }
 
     @Override
-    public void put(String fullKey, List<String> value)
+    public ConfigWriteResult put(String fullKey, List<String> value)
             throws ConfigException
         {
-        delegate.put(fullKey, value);
+        return delegate.put(fullKey, value);
         }
 
     @Override
-    public void put(String fullKey, String value, ConfigScope scope)
+    public ConfigWriteResult put(String fullKey, String value, ConfigScope scope)
             throws ConfigException
         {
-        delegate.put(fullKey, value, scope);
+        return delegate.put(fullKey, value, scope);
         }
 
     @Override
-    protected void putGeneric(String fullKey, Object value, ConfigEntryType type, ConfigScope scope)
+    protected ConfigWriteResult putGeneric(String fullKey, Object value, ConfigEntryType type, ConfigScope scope)
             throws ConfigCheckedException
         {
         if (delegate instanceof AbstractConfiguration)
-            {
-            ((AbstractConfiguration) delegate).putGeneric(fullKey, value, type, scope);
-            }
-        else
-            {
-            delegate.put(fullKey, String.valueOf(value), scope);
-            }
+            { return ((AbstractConfiguration) delegate).putGeneric(fullKey, value, type, scope); }
+        return delegate.put(fullKey, String.valueOf(value), scope);
         }
 
     @Override
-    public void put(String fullKey, byte[] value, ConfigScope scope)
+    public ConfigWriteResult put(String fullKey, byte[] value, ConfigScope scope)
             throws ConfigException
         {
-        delegate.put(fullKey, value, scope);
+        return delegate.put(fullKey, value, scope);
         }
 
     @Override
-    public void put(String fullKey, String value, EnumSet<ConfigScope> scopes)
+    public ConfigWriteResult put(String fullKey, String value, EnumSet<ConfigScope> scopes)
             throws ConfigException
         {
-        delegate.put(fullKey, value, scopes);
+        return delegate.put(fullKey, value, scopes);
         }
 
     @Override
-    public void put(String fullKey, byte[] value, EnumSet<ConfigScope> scopes)
+    public ConfigWriteResult put(String fullKey, byte[] value, EnumSet<ConfigScope> scopes)
             throws ConfigException
         {
-        delegate.put(fullKey, value, scopes);
+        return delegate.put(fullKey, value, scopes);
         }
 
     @Override
-    public void put(String fullKey, List<String> value, EnumSet<ConfigScope> scopes)
+    public ConfigWriteResult put(String fullKey, List<String> value, EnumSet<ConfigScope> scopes)
             throws ConfigException
         {
-        delegate.put(fullKey, value, scopes);
+        return delegate.put(fullKey, value, scopes);
         }
 
     @Override
-    public void put(String fullKey, List<String> value, ConfigScope scope)
+    public ConfigWriteResult put(String fullKey, List<String> value, ConfigScope scope)
             throws ConfigException
         {
-        delegate.put(fullKey, value, scope);
+        return delegate.put(fullKey, value, scope);
         }
 
     @Override
-    public void put(String fullKey, Integer value, ConfigScope scope)
+    public ConfigWriteResult put(String fullKey, Integer value, ConfigScope scope)
             throws ConfigException
         {
-        delegate.put(fullKey, value, scope);
+        return delegate.put(fullKey, value, scope);
         }
 
     @Override
-    public void put(String fullKey, Double value, ConfigScope scope)
+    public ConfigWriteResult put(String fullKey, Double value, ConfigScope scope)
             throws ConfigException
         {
-        delegate.put(fullKey, value, scope);
+        return delegate.put(fullKey, value, scope);
         }
 
     @Override
-    public void put(String fullKey, BigInteger value, ConfigScope scope)
+    public ConfigWriteResult put(String fullKey, BigInteger value, ConfigScope scope)
             throws ConfigException
         {
-        delegate.put(fullKey, value, scope);
+        return delegate.put(fullKey, value, scope);
         }
 
     @Override
-    public void put(String fullKey, BigDecimal value, ConfigScope scope)
+    public ConfigWriteResult put(String fullKey, BigDecimal value, ConfigScope scope)
             throws ConfigException
         {
-        delegate.put(fullKey, value, scope);
+        return delegate.put(fullKey, value, scope);
         }
 
     @Override
-    public void put(String fullKey, Long value, ConfigScope scope)
+    public ConfigWriteResult put(String fullKey, Long value, ConfigScope scope)
             throws ConfigException
         {
-        delegate.put(fullKey, value, scope);
+        return delegate.put(fullKey, value, scope);
         }
 
     @Override
-    public void put(String fullKey, Long value, EnumSet<ConfigScope> scopes)
+    public ConfigWriteResult put(String fullKey, Long value, EnumSet<ConfigScope> scopes)
             throws ConfigException
         {
-        delegate.put(fullKey, value, scopes);
+        return delegate.put(fullKey, value, scopes);
         }
 
     @Override
-    public void put(String fullKey, Boolean value, ConfigScope scope)
+    public ConfigWriteResult put(String fullKey, Boolean value, ConfigScope scope)
             throws ConfigException
         {
-        delegate.put(fullKey, value, scope);
+        return delegate.put(fullKey, value, scope);
         }
 
     @Override

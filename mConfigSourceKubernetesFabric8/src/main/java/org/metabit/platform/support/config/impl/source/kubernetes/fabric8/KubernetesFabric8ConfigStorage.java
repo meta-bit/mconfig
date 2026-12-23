@@ -7,6 +7,7 @@ import io.fabric8.kubernetes.client.Config;
 import io.fabric8.kubernetes.client.ConfigBuilder;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import io.fabric8.kubernetes.client.KubernetesClientBuilder;
+import io.fabric8.kubernetes.client.KubernetesClientException;
 import io.fabric8.kubernetes.client.Watch;
 import io.fabric8.kubernetes.client.Watcher;
 import io.fabric8.kubernetes.client.WatcherException;
@@ -18,6 +19,7 @@ import org.metabit.platform.support.config.spi.GenericConfigEntryLeaf;
 import org.metabit.platform.support.config.spi.ConfigEntryMetadata;
 import org.metabit.platform.support.config.spi.BasicSecretValue;
 import org.metabit.platform.support.config.spi.SecretConfigEntryLeaf;
+import org.metabit.platform.support.config.spi.TransportSecurity;
 import org.metabit.platform.support.config.interfaces.BootstrapConfigContext;
 import org.metabit.platform.support.config.interfaces.ConfigLayerInterface;
 import org.metabit.platform.support.config.interfaces.ConfigLoggingInterface;
@@ -62,9 +64,16 @@ public class KubernetesFabric8ConfigStorage implements ConfigStorageInstance
 
     private          ConfigFactoryContext         context;
     private          ConfigLoggingInterface       logger;
-    private          KubernetesClient             client;
+    private volatile KubernetesClient             client; // null once closed; read by the client's watch threads
     private final    Map<String, Watch>           watches = new java.util.concurrent.ConcurrentHashMap<>();
-    private volatile boolean                      changed = false;
+    // per resource ("ns/kind/name"), since 0.9.1; one flag for all before, taken by whichever location asked first
+    private final    Set<String>                  changedResources = java.util.concurrent.ConcurrentHashMap.newKeySet(); // a watch reported a change
+    private final    Map<String, Long>            readAgainAt      = new java.util.concurrent.ConcurrentHashMap<>(); // watch lost or read failed
+    private final    Map<String, Long>            retryDelay       = new java.util.concurrent.ConcurrentHashMap<>(); // current backoff, ms
+    private final    Map<String, Object>          lastRead         = new HashMap<>(); // ConfigMap or a copy of a Secret's data (guarded by itself)
+    private volatile boolean                      closing          = false;
+    private static final long                     RETRY_DELAY_MIN_MS = 1000;
+    private static final long                     RETRY_DELAY_MAX_MS = 60_000;
 
     // from the bootstrap configuration (postInit); defaults from the module's schema (MLIB-183)
     private String saTokenPath;
@@ -238,7 +247,7 @@ public class KubernetesFabric8ConfigStorage implements ConfigStorageInstance
             logger.warn("KubernetesFabric8ConfigStorage: certificate checks are off ("+KubernetesFabric8Features.TRUST_ALL_CERTIFICATES.name()+"); tests only.");
             builder.withTrustCerts(true);
             }
-        if (isSecureTransport(apiEndpoint) || allowInsecureTransport)
+        if (TransportSecurity.isSecure(apiEndpoint) || allowInsecureTransport)
             {
             // read at every request: projected tokens are rotated by the kubelet
             builder.withOauthTokenProvider(()->readTrimmedFile(saTokenPath));
@@ -262,10 +271,6 @@ public class KubernetesFabric8ConfigStorage implements ConfigStorageInstance
         return (namespace != null) && (namespace.length() <= 63) && DNS1123_LABEL.matcher(namespace).matches();
         }
 
-    static boolean isSecureTransport(String address)
-        {
-        return address != null && address.trim().toLowerCase(Locale.ROOT).startsWith("https://");
-        }
 
     private String readTrimmedFile(String path)
         {
@@ -315,16 +320,25 @@ public class KubernetesFabric8ConfigStorage implements ConfigStorageInstance
             if ("configmap".equalsIgnoreCase(spec.kind))
                 {
                 ConfigMap cm = client.configMaps().inNamespace(spec.namespace).withName(spec.name).get();
+                remember(spec, cm); // null: deleted, its values go
+                retryDelay.remove(spec.toString());
                 if (cm != null && (cm.getData() != null || cm.getBinaryData() != null))
                     {
                     addConfigMapLayers(cm, spec, possibleSource, layeredCfg);
-                    ensureWatch(spec.namespace, spec.kind, spec.name);
                     }
+                ensureWatch(spec.namespace, spec.kind, spec.name, (cm == null) ? null : cm.getMetadata().getResourceVersion());
                 }
             else if ("secret".equalsIgnoreCase(spec.kind))
                 {
                 Secret secret = client.secrets().inNamespace(spec.namespace).withName(spec.name).get();
-                if (secret != null && secret.getData() != null)
+                retryDelay.remove(spec.toString());
+                if (secret == null || secret.getData() == null)
+                    {
+                    remember(spec, null); // deleted, or empty: its values go
+                    // watched also when missing, so its creation is noticed
+                    ensureWatch(spec.namespace, spec.kind, spec.name, (secret == null) ? null : secret.getMetadata().getResourceVersion());
+                    }
+                else
                     {
                     Map<String, byte[]> filteredData = new HashMap<>();
                     for (Map.Entry<String, String> entry : secret.getData().entrySet())
@@ -349,8 +363,9 @@ public class KubernetesFabric8ConfigStorage implements ConfigStorageInstance
                             }
                         filteredData.put(entry.getKey(), decoded);
                         }
+                    remember(spec, filteredData);
                     layeredCfg.add(new KubernetesSecretLayer(context, possibleSource, filteredData), possibleSource);
-                    ensureWatch(spec.namespace, spec.kind, spec.name);
+                    ensureWatch(spec.namespace, spec.kind, spec.name, secret.getMetadata().getResourceVersion());
                     }
                 }
             }
@@ -358,9 +373,73 @@ public class KubernetesFabric8ConfigStorage implements ConfigStorageInstance
             {
             // for a Secret, the error type only: the client's message may quote the response (as the native module)
             String detail = "secret".equalsIgnoreCase(spec.kind) ? e.getClass().getSimpleName() : LogSafe.text(e.getMessage());
-            EventRecorder.recordSourceUnavailable(context, possibleSource, "KUBERNETES_READ_FAILED",
-                    "KubernetesFabric8ConfigStorage: Failed to fetch "+LogSafe.text(spec)+": "+detail);
+            String message = "KubernetesFabric8ConfigStorage: Failed to fetch "+LogSafe.text(spec)+": "+detail;
+            int code = (e instanceof KubernetesClientException) ? ((KubernetesClientException) e).getCode() : 0;
+            if ((code == 401) || (code == 403))
+                {
+                remember(spec, null); // access refused: an answer, not an outage; the values go
+                EventRecorder.recordSourceUnavailable(context, possibleSource, "KUBERNETES_READ_FAILED", message);
+                }
+            else
+                { keepValuesReadBefore(spec, possibleSource, layeredCfg, message); }
+            readAgainLater(spec.toString());
             }
+        }
+
+    /** a read that fails keeps what was read before, as before 0.9.1, when nothing was read again; reported. */
+    @SuppressWarnings("unchecked")
+    private void keepValuesReadBefore(K8sResourceSpec spec, ConfigStorageLocation location, LayeredConfigurationInterface layeredCfg, String message)
+        {
+        Object previous;
+        synchronized (lastRead)
+            {
+            previous = lastRead.get(spec.toString());
+            if (previous instanceof Map)
+                { previous = deepCopy((Map<String, byte[]>) previous); }
+            }
+        EventRecorder.recordSourceUnavailable(context, location, "KUBERNETES_READ_FAILED",
+                message+((previous != null) ? "; the values read before stay in use" : ""));
+        if (previous instanceof ConfigMap)
+            { addConfigMapLayers((ConfigMap) previous, spec, location, layeredCfg); }
+        else if (previous instanceof Map)
+            { layeredCfg.add(new KubernetesSecretLayer(context, location, (Map<String, byte[]>) previous), location); }
+        }
+
+    /** keep what was read (a ConfigMap, or a copy of a Secret's data), wiping a Secret's data kept before; null forgets it. */
+    @SuppressWarnings("unchecked")
+    private void remember(K8sResourceSpec spec, Object read)
+        {
+        Object old;
+        synchronized (lastRead)
+            {
+            Object kept = (read instanceof Map) ? deepCopy((Map<String, byte[]>) read) : read;
+            old = (kept == null) ? lastRead.remove(spec.toString()) : lastRead.put(spec.toString(), kept);
+            }
+        if (old instanceof Map)
+            { wipe((Map<String, byte[]>) old); }
+        }
+
+    private static Map<String, byte[]> deepCopy(Map<String, byte[]> data)
+        {
+        Map<String, byte[]> copy = new HashMap<>();
+        data.forEach((k, v)->copy.put(k, (v == null) ? null : v.clone()));
+        return copy;
+        }
+
+    private static void wipe(Map<String, byte[]> data)
+        {
+        data.values().forEach(b->{ if (b != null) Arrays.fill(b, (byte) 0); });
+        }
+
+    @SuppressWarnings("unchecked")
+    private static void wipeKept(Object kept)
+        { wipe((Map<String, byte[]>) kept); }
+
+    /** the resource is due for a read after a delay that doubles with each failure, 1 s to 60 s. */
+    private void readAgainLater(String resource)
+        {
+        long delay = retryDelay.merge(resource, RETRY_DELAY_MIN_MS, (old, ignored)->Math.min(old*2, RETRY_DELAY_MAX_MS));
+        readAgainAt.put(resource, System.currentTimeMillis()+delay);
         }
 
     /** format IDs of mConfigFormatRawFile; their layers have no keys of their own (as in the JDK-client module). */
@@ -457,68 +536,82 @@ public class KubernetesFabric8ConfigStorage implements ConfigStorageInstance
             { layeredCfg.add(new KubernetesConfigLayer(context, location, plain), location); }
         }
 
+    /**
+     * the client reconnects a watch by itself; it closes it with a cause when it gives up (e.g. "410 Gone"). Then the
+     * resource is read anew after a delay, which watches it again; before 0.9.1 it stayed unwatched until a
+     * configuration using it was opened again. Without a cause, the watch was closed by us.
+     */
     private void onWatchClose(String watchKey, WatcherException cause)
         {
-        if (cause != null)
-            {
-            logger.warn("KubernetesFabric8ConfigStorage: Watch closed for "+LogSafe.text(watchKey)+" due to error: "+LogSafe.text(cause.getMessage()));
-            }
-        else
-            {
-            logger.info("KubernetesFabric8ConfigStorage: Watch closed normally for "+LogSafe.text(watchKey));
-            }
         watches.remove(watchKey);
+        if ((cause == null) || closing)
+            { return; }
+        logger.warn("KubernetesFabric8ConfigStorage: Watch closed for "+LogSafe.text(watchKey)+" due to error: "+LogSafe.text(cause.getMessage())
+                +"; it is read again and watched anew");
+        readAgainLater(watchKey);
         }
 
-    private void ensureWatch(String namespace, String kind, String name)
+    /** a change counts for ADDED, MODIFIED, DELETED; not for BOOKMARK or ERROR */
+    private void onWatchEvent(String watchKey, Watcher.Action action)
         {
+        if ((action == Watcher.Action.ADDED) || (action == Watcher.Action.MODIFIED) || (action == Watcher.Action.DELETED))
+            {
+            logger.info("KubernetesFabric8ConfigStorage: Change detected for "+LogSafe.text(watchKey)+" ("+action+")");
+            changedResources.add(watchKey);
+            }
+        }
+
+    /**
+     * watch a resource, from the given resource version on, so the current state is not reported as a change.
+     *
+     * @param resourceVersion the version read; null to start from the current state (a resource not there)
+     */
+    private void ensureWatch(String namespace, String kind, String name, String resourceVersion)
+        {
+        KubernetesClient c = this.client;
+        if (c == null || closing) return;
         String watchKey = namespace+"/"+kind+"/"+name;
         if (watches.containsKey(watchKey)) return;
 
         try
             {
+            Watch watch = null;
             if ("configmap".equalsIgnoreCase(kind))
                 {
-                Watch watch = client.configMaps().inNamespace(namespace).withName(name).watch(new Watcher<ConfigMap>()
+                Watcher<ConfigMap> watcher = new Watcher<ConfigMap>()
                 {
                     @Override
-                    public void eventReceived(Action action, ConfigMap resource)
-                        {
-                        logger.info("KubernetesFabric8ConfigStorage: Change detected for ConfigMap "+LogSafe.text(watchKey)+" ("+action+")");
-                        changed = true;
-                        }
+                    public void eventReceived(Action action, ConfigMap resource) { onWatchEvent(watchKey, action); }
 
                     @Override
-                    public void onClose(WatcherException cause)
-                        {
-                        onWatchClose(watchKey, cause);
-                        }
-                });
-                watches.put(watchKey, watch);
+                    public void onClose(WatcherException cause) { onWatchClose(watchKey, cause); }
+                };
+                watch = (resourceVersion != null)
+                        ? c.configMaps().inNamespace(namespace).withName(name).watch(resourceVersion, watcher)
+                        : c.configMaps().inNamespace(namespace).withName(name).watch(watcher);
                 }
             else if ("secret".equalsIgnoreCase(kind))
                 {
-                Watch watch = client.secrets().inNamespace(namespace).withName(name).watch(new Watcher<Secret>()
+                Watcher<Secret> watcher = new Watcher<Secret>()
                 {
                     @Override
-                    public void eventReceived(Action action, Secret resource)
-                        {
-                        logger.info("KubernetesFabric8ConfigStorage: Change detected for Secret "+LogSafe.text(watchKey)+" ("+action+")");
-                        changed = true;
-                        }
+                    public void eventReceived(Action action, Secret resource) { onWatchEvent(watchKey, action); }
 
                     @Override
-                    public void onClose(WatcherException cause)
-                        {
-                        onWatchClose(watchKey, cause);
-                        }
-                });
-                watches.put(watchKey, watch);
+                    public void onClose(WatcherException cause) { onWatchClose(watchKey, cause); }
+                };
+                watch = (resourceVersion != null)
+                        ? c.secrets().inNamespace(namespace).withName(name).watch(resourceVersion, watcher)
+                        : c.secrets().inNamespace(namespace).withName(name).watch(watcher);
                 }
+            if (watch != null)
+                { watches.put(watchKey, watch); }
             }
         catch (Exception e)
             {
-            logger.warn("KubernetesFabric8ConfigStorage: Failed to start watch for "+LogSafe.text(watchKey)+": "+LogSafe.text(e.getMessage()));
+            logger.warn("KubernetesFabric8ConfigStorage: Failed to start watch for "+LogSafe.text(watchKey)+": "+LogSafe.text(e.getMessage())
+                    +"; reading it again from time to time instead");
+            readAgainLater(watchKey);
             }
         }
 
@@ -543,20 +636,51 @@ public class KubernetesFabric8ConfigStorage implements ConfigStorageInstance
     @Override
     public boolean hasChangedSincePreviousCheck(Object storageInstanceHandle)
         {
-        boolean state = changed;
-        changed = false;
-        return state;
+        String resource = resourceOf(storageInstanceHandle);
+        if (resource == null)
+            { return false; }
+        if (changedResources.remove(resource))
+            { return true; } // a watch reported a change
+        Long due = readAgainAt.get(resource);
+        if ((due != null) && (System.currentTimeMillis() >= due))
+            {
+            readAgainAt.remove(resource, due);
+            return true; // the watch was given up, or a read failed: read anew (which watches again)
+            }
+        return false;
         }
 
     @Override
     public void triggerChangeCheck(Object storageInstanceHandle)
         {
-        // Change check is handled by Watches, but we could force a refresh here if needed
+        String resource = resourceOf(storageInstanceHandle);
+        if (resource != null)
+            { changedResources.add(resource); }
+        }
+
+    /** @return the resource a location handle names, as "ns/kind/name"; null if it names none */
+    private String resourceOf(Object handle)
+        {
+        KubernetesClient c = this.client;
+        if ((handle == null) || (c == null))
+            { return null; }
+        K8sResourceSpec spec = K8sResourceSpec.parse(handle.toString(), c.getNamespace());
+        return (spec == null) ? null : spec.toString();
         }
 
     @Override
     public void close()
         {
+        closing = true; // first: a watch closing now starts no new read
+        synchronized (lastRead)
+            {
+            for (Object kept : lastRead.values())
+                {
+                if (kept instanceof Map)
+                    { wipeKept(kept); }
+                }
+            lastRead.clear();
+            }
         for (Watch watch : watches.values())
             {
             try { watch.close(); } catch (Exception ignored) { }

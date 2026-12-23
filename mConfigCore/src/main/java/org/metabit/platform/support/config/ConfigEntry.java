@@ -187,11 +187,27 @@ public interface ConfigEntry
     ConfigScope getScope();
 
     /**
-     * shortcut to the specification type, if there is one. Fallback to STRING type(s) if none is provided.
+     * the type of the entry: the one its schema declares, if a schema covers it; otherwise the type its storage
+     * delivered. A schema entry without {@code TYPE} declares STRING.
+     * <p>
+     * Since 0.9.1 this holds for entries returned by {@link Configuration}'s getters: a {@code .properties} value
+     * {@code true} of a key the schema declares BOOLEAN answers BOOLEAN (before 0.9.1: STRING, the storage's type).
+     * An entry that failed its schema check ({@link Configuration#getEntryTrace(String)}) answers the storage's type.
      *
      * @return type of the configuration entry.
+     * @see #getStorageType()
      */
     ConfigEntryType getType();
+
+    /**
+     * the type the entry has in its storage, regardless of a schema: STRING for every value from a
+     * {@code .properties} file or an environment variable, the parsed type for JSON, YAML or TOML.
+     * Equal to {@link #getType()} where no schema applies.
+     *
+     * @return the storage's type of the entry.
+     * @since 0.9.1
+     */
+    default ConfigEntryType getStorageType() { return getType(); }
 
     /**
      * get the full location this entry is stored in.

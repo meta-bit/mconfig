@@ -97,5 +97,13 @@ public class ConfigSchemaEditionTest
             assertTrue(message.contains("positive integer"), bad + " -> " + message);
             }
         }
+
+    /** JSON (and the meta-schema) see 1.0 as the integer 1 (since 0.9.1). */
+    @Test
+    void integralDecimalEditionCountsAsInteger() throws ConfigCheckedException
+        {
+        assertTrue(JsonConfigSchemaParser.parseJSON(named("\"EDITION\": 1.0, "), ctx).containsKey("network"));
+        assertTrue(refusalOf(named("\"EDITION\": 2.0, ")).contains("up to EDITION 1"));
+        }
 }
 //___EOF___

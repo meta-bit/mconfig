@@ -382,25 +382,27 @@ public class ConfigCursorImpl implements ConfigCursor
 
     /** {@inheritDoc} */
     @Override
-    public void put(String key, Object value, ConfigScope scope) throws ConfigException
+    public ConfigWriteResult put(String key, Object value, ConfigScope scope) throws ConfigException
     {
         String fullPath = currentLevelPath.isEmpty() ? key : currentLevelPath + "/" + key;
+        ConfigWriteResult result;
         if (value instanceof List)
             {
             @SuppressWarnings("unchecked")
             List<String> list = (List<String>) value;
-            layeredConfig.put(fullPath, list, scope);
+            result = layeredConfig.put(fullPath, list, scope);
             }
         else if (value instanceof byte[])
             {
-            layeredConfig.put(fullPath, (byte[]) value, scope);
+            result = layeredConfig.put(fullPath, (byte[]) value, scope);
             }
         else
             {
-            layeredConfig.put(fullPath, String.valueOf(value), scope);
+            result = layeredConfig.put(fullPath, String.valueOf(value), scope);
             }
         // Refresh keys if we added a new one
         currentLevelKeys = collectKeysAtCurrentLevel();
+        return result;
     }
 
     /** {@inheritDoc} */

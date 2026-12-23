@@ -1,3 +1,6 @@
+---
+description: "Troubleshooting checklist and frequently asked questions for mConfig setup, classpath discovery, module loading, and scope resolution."
+---
 # 4.3 FAQ - Frequently Asked Questions
 ## 4.3.1 I want to...
 

@@ -181,5 +181,44 @@ class SecretMountsTest
             return false;
             }
         }
+
+    /**
+     * a Secret rotated by the kubelet reaches the running configuration (MLIB-129, MLIB-180 decision 6): a new
+     * timestamped directory, then {@code ..data} pointed at it in one step, as the kubelet does.
+     */
+    @Test
+    void aRotatedSecretVolumeIsSeen(@TempDir Path tmp) throws Exception
+        {
+        Path secrets = tmp.resolve("secrets");
+        Path configDir = kubeletVolume(secrets.resolve("db"), Collections.singletonMap("password", "first\n"));
+        try (ConfigFactory factory = builder(tmp, secrets).setFeature(ConfigFeature.UPDATE_CHECK_FREQUENCY_MS, 100).build())
+            {
+            Configuration cfg = factory.getConfig("db");
+            List<String> told = Collections.synchronizedList(new ArrayList<>());
+            cfg.subscribeToUpdates("password", loc -> told.add(cfg.getString("password")));
+            assertEquals("first", cfg.getString("password"));
+            Thread.sleep(500);
+            assertTrue(told.isEmpty(), "nothing rotated, nothing told");
+
+            Path stamped = configDir.resolve("..2026_12_19_10_00_00.987654321");
+            write(stamped.resolve("password"), "second\n");
+            Path tmpLink = configDir.resolve("..data_tmp");
+            Files.createSymbolicLink(tmpLink, Paths.get(stamped.getFileName().toString()));
+            Files.move(tmpLink, configDir.resolve("..data"), java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+
+            String seen = cfg.getString("password");
+            long deadline = System.currentTimeMillis()+10_000;
+            while (!"second".equals(seen) && System.currentTimeMillis() < deadline)
+                {
+                Thread.sleep(50);
+                seen = cfg.getString("password");
+                }
+            assertEquals("second", seen, "the rotated value arrives");
+            assertTrue(cfg.getConfigEntryFromFullKey("password", null).isSecret(), "still secret by source");
+            Thread.sleep(500);
+            assertEquals(List.of("second"), told, "told once, with the new value readable");
+            }
+        }
 }
 //___EOF___

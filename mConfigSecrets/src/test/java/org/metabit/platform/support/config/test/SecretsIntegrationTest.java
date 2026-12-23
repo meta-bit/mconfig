@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * a schema-SECRET entry through a real factory. The secrets adapter itself: SecretsStorageInstanceTest (F1–F6) and
- * SecretsProviderEndToEndTest in integrationtestsBase.
+ * SecretAccessEndToEndTest in integrationtestSecretsJCE.
  */
 class SecretsIntegrationTest
 {

@@ -1,0 +1,4 @@
+[
+  { "NAME": "network", "x-why": "a list holds entries, not named schemas: one named schema per file", "ENTRIES": [ { "KEY": "server/port", "TYPE": "NUMBER" } ] },
+  { "NAME": "storage", "ENTRIES": [ { "KEY": "data/dir", "TYPE": "FILEPATH" } ] }
+]

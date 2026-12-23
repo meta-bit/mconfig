@@ -214,75 +214,75 @@ public class CheeseConfiguration implements Configuration
         }
 
     @Override
-    public void put(String fullKey, String value) throws ConfigException
-        { wrapped.put(fullKey, value); }
+    public ConfigWriteResult put(String fullKey, String value) throws ConfigException
+        { return wrapped.put(fullKey, value); }
 
     @Override
-    public void put(String fullKey, Boolean value) throws ConfigException
-        { wrapped.put(fullKey, value); }
+    public ConfigWriteResult put(String fullKey, Boolean value) throws ConfigException
+        { return wrapped.put(fullKey, value); }
 
     @Override
-    public void put(String fullKey, Integer value) throws ConfigException
-        { wrapped.put(fullKey, value); }
+    public ConfigWriteResult put(String fullKey, Integer value) throws ConfigException
+        { return wrapped.put(fullKey, value); }
 
     @Override
-    public void put(String fullKey, Long value) throws ConfigException
-        { wrapped.put(fullKey, value); }
+    public ConfigWriteResult put(String fullKey, Long value) throws ConfigException
+        { return wrapped.put(fullKey, value); }
 
     @Override
-    public void put(String fullKey, Double value) throws ConfigException
-        { wrapped.put(fullKey, value); }
+    public ConfigWriteResult put(String fullKey, Double value) throws ConfigException
+        { return wrapped.put(fullKey, value); }
 
     @Override
-    public void put(String fullKey, BigInteger value) throws ConfigException
-        { wrapped.put(fullKey, value); }
+    public ConfigWriteResult put(String fullKey, BigInteger value) throws ConfigException
+        { return wrapped.put(fullKey, value); }
 
     @Override
-    public void put(String fullKey, BigDecimal value) throws ConfigException
-        { wrapped.put(fullKey, value); }
+    public ConfigWriteResult put(String fullKey, BigDecimal value) throws ConfigException
+        { return wrapped.put(fullKey, value); }
 
     @Override
-    public void put(String fullKey, byte[] value) throws ConfigException
-        { wrapped.put(fullKey, value); }
+    public ConfigWriteResult put(String fullKey, byte[] value) throws ConfigException
+        { return wrapped.put(fullKey, value); }
 
     @Override
-    public void put(String fullKey, List<String> value) throws ConfigException
-        { wrapped.put(fullKey, value); }
+    public ConfigWriteResult put(String fullKey, List<String> value) throws ConfigException
+        { return wrapped.put(fullKey, value); }
 
     @Override
-    public void put(String fullKey, String value, ConfigScope scope)
+    public ConfigWriteResult put(String fullKey, String value, ConfigScope scope)
         {
-        wrapped.put(fullKey, value, scope);
+        return wrapped.put(fullKey, value, scope);
         }
 
     @Override
-    public void put(String fullKey, String value, EnumSet<ConfigScope> scopes)
+    public ConfigWriteResult put(String fullKey, String value, EnumSet<ConfigScope> scopes)
         {
-        wrapped.put(fullKey, value, scopes);
+        return wrapped.put(fullKey, value, scopes);
         }
 
     @Override
-    public void put(String fullKey, Boolean value, ConfigScope scope)
+    public ConfigWriteResult put(String fullKey, Boolean value, ConfigScope scope)
         {
-        wrapped.put(fullKey, value, scope);
+        return wrapped.put(fullKey, value, scope);
         }
 
     @Override
-    public void put(String fullKey, Boolean value, EnumSet<ConfigScope> scopes)
+    public ConfigWriteResult put(String fullKey, Boolean value, EnumSet<ConfigScope> scopes)
         {
-        wrapped.put(fullKey, value, scopes);
+        return wrapped.put(fullKey, value, scopes);
         }
 
     @Override
-    public void put(String fullKey, Integer value, ConfigScope scope)
+    public ConfigWriteResult put(String fullKey, Integer value, ConfigScope scope)
         {
-        wrapped.put(fullKey, value, scope);
+        return wrapped.put(fullKey, value, scope);
         }
 
     @Override
-    public void put(String fullKey, Integer value, EnumSet<ConfigScope> scopes)
+    public ConfigWriteResult put(String fullKey, Integer value, EnumSet<ConfigScope> scopes)
         {
-        wrapped.put(fullKey, value, scopes);
+        return wrapped.put(fullKey, value, scopes);
         }
 
     /**
@@ -294,10 +294,10 @@ public class CheeseConfiguration implements Configuration
      * @throws ConfigException if any.
      */
     @Override
-    public void put(String fullKey, Long value, ConfigScope scope)
+    public ConfigWriteResult put(String fullKey, Long value, ConfigScope scope)
             throws ConfigException
         {
-        wrapped.put(fullKey, value, scope);
+        return wrapped.put(fullKey, value, scope);
         }
 
     /**
@@ -309,70 +309,70 @@ public class CheeseConfiguration implements Configuration
      * @throws ConfigException if any.
      */
     @Override
-    public void put(String fullKey, Long value, EnumSet<ConfigScope> scopes)
+    public ConfigWriteResult put(String fullKey, Long value, EnumSet<ConfigScope> scopes)
             throws ConfigException
         {
-        wrapped.put(fullKey, value, scopes);
+        return wrapped.put(fullKey, value, scopes);
         }
 
     @Override
-    public void put(String fullKey, Double value, ConfigScope scope)
+    public ConfigWriteResult put(String fullKey, Double value, ConfigScope scope)
         {
-        wrapped.put(fullKey, value, scope);
+        return wrapped.put(fullKey, value, scope);
         }
 
     @Override
-    public void put(String fullKey, Double value, EnumSet<ConfigScope> scopes)
+    public ConfigWriteResult put(String fullKey, Double value, EnumSet<ConfigScope> scopes)
         {
-        wrapped.put(fullKey, value, scopes);
+        return wrapped.put(fullKey, value, scopes);
         }
 
     @Override
-    public void put(String fullKey, BigInteger value, ConfigScope scope)
+    public ConfigWriteResult put(String fullKey, BigInteger value, ConfigScope scope)
         {
-        wrapped.put(fullKey, value, scope);
+        return wrapped.put(fullKey, value, scope);
         }
 
     @Override
-    public void put(String fullKey, BigInteger value, EnumSet<ConfigScope> scopes)
+    public ConfigWriteResult put(String fullKey, BigInteger value, EnumSet<ConfigScope> scopes)
         {
-        wrapped.put(fullKey, value, scopes);
+        return wrapped.put(fullKey, value, scopes);
         }
 
     @Override
-    public void put(String fullKey, BigDecimal value, ConfigScope scope)
+    public ConfigWriteResult put(String fullKey, BigDecimal value, ConfigScope scope)
         {
-        wrapped.put(fullKey, value, scope);
+        return wrapped.put(fullKey, value, scope);
         }
 
     @Override
-    public void put(String fullKey, BigDecimal value, EnumSet<ConfigScope> scopes)
+    public ConfigWriteResult put(String fullKey, BigDecimal value, EnumSet<ConfigScope> scopes)
         {
-        wrapped.put(fullKey, value, scopes);
+        return wrapped.put(fullKey, value, scopes);
         }
 
     @Override
-    public void put(String fullKey, byte[] value, ConfigScope scope)
+    public ConfigWriteResult put(String fullKey, byte[] value, ConfigScope scope)
         {
-        wrapped.put(fullKey, value, scope);
+        return wrapped.put(fullKey, value, scope);
         }
 
     @Override
-    public void put(String fullKey, byte[] value, EnumSet<ConfigScope> scopes)
+    public ConfigWriteResult put(String fullKey, byte[] value, EnumSet<ConfigScope> scopes)
         {
-        wrapped.put(fullKey, value, scopes);
+        return wrapped.put(fullKey, value, scopes);
         }
 
     @Override
-    public void put(String fullKey, List<String> value, ConfigScope scope)
+    public ConfigWriteResult put(String fullKey, List<String> value, ConfigScope scope)
         {
-        wrapped.put(fullKey, value, scope);
+        return wrapped.put(fullKey, value, scope);
         }
 
     @Override
-    public void put(String fullKey, List<String> value, EnumSet<ConfigScope> scopes)
+    public ConfigWriteResult put(String fullKey, List<String> value, EnumSet<ConfigScope> scopes)
         {
-        wrapped.put(fullKey, value, scopes);
+        return wrapped.put(fullKey, value, scopes);
         }
 
     @Override

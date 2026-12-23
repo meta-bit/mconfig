@@ -18,10 +18,14 @@ import org.metabit.platform.support.config.schema.ConfigSchema;
 import org.metabit.platform.support.config.schema.NullConfigEntrySpecification;
 import org.metabit.platform.support.config.schema.NullConfigSchema;
 import org.metabit.platform.support.config.source.core.DefaultLayer;
+import org.metabit.platform.support.config.source.core.InMemoryLayerStorage;
 
 import java.io.Closeable;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
@@ -36,9 +40,15 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
     final String                                configName; // the name this goes by
     ConfigSchema                                configSchema; // the schema the contents of this configuration are to be validated by
     final List<ConfigLayerInterface>            configs; // the actual config data. sorted list, sort on insertion.
-    final SourceChangeNotifier                  changeNotifier;
-    final SourceChangeChecker                   changeChecker;
-    final         ConfigFactoryInternal         configFactory; // parent, producing this
+    // the location each layer was added with (guarded by configs): gives its rank, and finds it when its location changes
+    private final Map<ConfigLayerInterface, ConfigStorageLocation> addedFrom = new IdentityHashMap<>();
+    private final SourceChangeChecker           changeChecker; // the factory's; null if this is not tracked
+    // subscribers (since 0.9.1 held here, not per layer location, so layers appearing later notify them too)
+    private final Set<Consumer<ConfigLocation>>              locationSubscribers = new CopyOnWriteArraySet<>();
+    private final Map<String, Set<Consumer<ConfigLocation>>> entrySubscribers    = new ConcurrentHashMap<>();
+    private       ChangeDigests                 digests; // what the layers held when subscribers were last told; null without subscribers (guarded by configs)
+    private       List<ConfigLayerInterface>    addedDuringUpdate; // layers add()ed while a location is read anew (guarded by configs)
+    final         ConfigFactoryInternal        configFactory; // parent, producing this
     final         boolean                       bootstrapLookup; // untracked snapshot for a module's bootstrap, see getRestrictedConfig()
     final         ConfigLoggingInterface        logger; // logging
     private final ConfigFactoryInstanceContext  ctx;
@@ -47,12 +57,12 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
     private final boolean                       descriptionOnCreateFlag;
     private final boolean                       lenientBooleanFlag; // ConfigFeature.LENIENT_BOOLEAN_CONVERSION
     private final boolean                       exceptionOnInvalidFlag; // ConfigFeature.EXCEPTION_ON_INVALID_ENTRY
+    private final boolean                       strictSchemaFlag; // ConfigFeature.SCHEMA_STRICT_MODE
     private       boolean                       closed = false;
     private final Consumer<ConfigLocation>      internalUpdateListener;
     // rejected values already reported, per location: one report per (location, key) until that location changes (MLIB-172 D1).
     // A HashMap, because a layer's location may be null; guarded by itself.
     private final Map<ConfigLocation, Set<String>> reportedRejections = new HashMap<>();
-    private final Consumer<ConfigLocation>      rejectionResetListener = this::forgetReportedRejections;
     private static final int MAX_REPORTED_VALUE_LENGTH = 200;
 
     /**
@@ -88,45 +98,53 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
         this.descriptionOnCreateFlag = ctx.getSettings().getBoolean(ConfigFeature.DESCRIPTION_ON_CREATE);
         this.lenientBooleanFlag = ctx.getSettings().getBoolean(ConfigFeature.LENIENT_BOOLEAN_CONVERSION);
         this.exceptionOnInvalidFlag = ctx.getSettings().getBoolean(ConfigFeature.EXCEPTION_ON_INVALID_ENTRY);
+        this.strictSchemaFlag = ctx.getSettings().getBoolean(ConfigFeature.SCHEMA_STRICT_MODE);
         // this.writeCommentsFlag = ctx.getSettings().getBoolean(ConfigFeature.COMMENTS_WRITING);
         this.configName = sanitizedConfigName;
-        this.defaultLayer = new DefaultLayer(ctx);
+        this.defaultLayer = new DefaultLayer(ctx, sanitizedConfigName);
         this.configFactory = configFactory;
         this.bootstrapLookup = !trackChanges; // only bootstrap lookups go without change tracking
 
         if (configSchema != null)
             {
             this.configSchema = configSchema;
-            // @CHECK: who calls the scheme.init() ?
-            // init defaults, if possible - transfer scheme entries to default layer
+            // transfer the schema's defaults to the default layer
             this.setConfigSchema(configSchema);
             }
         else
             {
             this.configSchema = NullConfigSchema.INSTANCE;
             }
-        configs = new ArrayList<>();
+        configs = new CopyOnWriteArrayList<>(); // reads take no lock; changed rarely, under the lock on it (since 0.9.1)
         configs.add(defaultLayer);    // needs to go at the lowest priority.
         int maxEvents = ctx.getSettings().getInteger(ConfigFeature.EVENTS_MAX_CONFIGURATION);
         int dedupLimit = ctx.getSettings().getInteger(ConfigFeature.EVENTS_DEDUP_RECENT_LIMIT);
         this.events = new ConfigEventList(maxEvents, dedupLimit);
-        this.changeNotifier = new SourceChangeNotifier(ctx);
-        this.changeChecker = new SourceChangeChecker(ctx, changeNotifier, trackChanges);
         this.ctx = ctx;
 
-        this.internalUpdateListener = this::handleInternalUpdate;
-        if (trackChanges && configFactory != null && ctx.getSourceChangeNotifier() != null)
+        this.internalUpdateListener = this::locationChanged;
+        boolean tracked = trackChanges && (configFactory != null) && (ctx.getSourceChangeNotifier() != null);
+        this.changeChecker = tracked ? ctx.getSourceChangeChecker() : null;
+        if (tracked)
             {
             for (ConfigStorageLocation location : ctx.getSearchList().getEntries())
                 {
                 ctx.getSourceChangeNotifier().subscribeToConfigLocationUpdates(location, internalUpdateListener);
                 }
+            if (changeChecker != null)
+                { changeChecker.watch(this); }
             }
 
         return;
         }
 
-    private void handleInternalUpdate(ConfigLocation location)
+    /**
+     * a location changed: read its layers anew, then tell the subscribers what changed. Called by the factory's change
+     * distribution, whether a storage reported the change itself or the change checker found it.
+     *
+     * @param location the changed location; the search location a layer was found through, or the layer's own
+     */
+    void locationChanged(ConfigLocation location)
         {
         if (closed)
             {
@@ -134,19 +152,119 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
             }
         logger.debug("LayeredConfiguration notified about update in location: " + location);
         forgetReportedRejections(location);
+        List<ChangeDigests.Change> changes = Collections.emptyList();
         synchronized (configs)
             {
-            // 1. remove old layers from this location
-            configs.removeIf(layer -> location.equals(layer.getLocation()));
-
-            // 2. try to read new layers from this location. Notifications carry the storage-side location.
-            if (location instanceof ConfigStorageLocation)
+            // 1. the layers from this location. A notification names the search location (a directory, for example),
+            //    the layers carry their own (a file): match both, or the old layers would stay.
+            List<ConfigLayerInterface> old = new ArrayList<>();
+            for (ConfigLayerInterface layer : configs)
                 {
-                ConfigStorageLocation storageLocation = (ConfigStorageLocation) location;
-                storageLocation.getStorage().updateConfigurationLayers(configName, storageLocation, this);
+                if (location.equals(layer.getLocation()) || location.equals(addedFrom.get(layer)))
+                    { old.add(layer); }
+                }
+            List<ChangeDigests.LayerDigest> before = (digests == null) ? null : digests.release(old);
+
+            // 2. read the location anew. add() puts the new layers above the old ones from the same location, so a read
+            //    meanwhile (reads take no lock) finds the old values, never none; a slow or failing remote read included.
+            List<ConfigLayerInterface> added = new ArrayList<>();
+            addedDuringUpdate = added;
+            try
+                {
+                if (location instanceof ConfigStorageLocation)
+                    {
+                    ConfigStorageLocation storageLocation = (ConfigStorageLocation) location;
+                    storageLocation.getStorage().updateConfigurationLayers(configName, storageLocation, this);
+                    }
+                }
+            catch (RuntimeException e)
+                {
+                // a storage that failed without handling it, or close() meanwhile. Nothing new: the old layers stay,
+                // as they were; otherwise what did arrive replaces them, as below.
+                logger.warn("reading "+LogSafe.text(location.toLocationString())+" anew failed: "+e.getClass().getName());
+                if (added.isEmpty())
+                    {
+                    if (digests != null)
+                        {
+                        for (ConfigLayerInterface layer : old)
+                            { digests.capture(layer, entrySubscribers.keySet()); }
+                        }
+                    return;
+                    }
+                }
+            finally
+                {
+                addedDuringUpdate = null;
+                }
+
+            // 3. then the old layers go; one the storage handed out again (the in-memory storage does) stays
+            for (ConfigLayerInterface layer : old)
+                {
+                if (indexOfIdentical(added, layer) < 0)
+                    {
+                    configs.removeIf(l->l == layer);
+                    addedFrom.remove(layer);
+                    }
+                }
+
+            // 4. compare with what the replaced layers held (add() captured the new ones)
+            if (digests != null)
+                { changes = digests.compare(before, added); }
+            }
+        tellSubscribers(changes);
+        }
+
+    /** tell the subscribers about changes, on the factory's notification pool; outside any lock. */
+    private void tellSubscribers(List<ChangeDigests.Change> changes)
+        {
+        for (ChangeDigests.Change change : changes)
+            {
+            for (Consumer<ConfigLocation> subscriber : locationSubscribers)
+                { callSubscriber(subscriber, change.location); }
+            for (String key : change.keys)
+                {
+                Set<Consumer<ConfigLocation>> subscribers = entrySubscribers.get(key);
+                if (subscribers != null)
+                    {
+                    for (Consumer<ConfigLocation> subscriber : subscribers)
+                        { callSubscriber(subscriber, change.location); }
+                    }
                 }
             }
         }
+
+    private void callSubscriber(Consumer<ConfigLocation> subscriber, ConfigLocation location)
+        {
+        Runnable call = ()->
+            {
+            try
+                { subscriber.accept(location); }
+            catch (RuntimeException e)
+                { logger.warn("update subscriber of configuration "+configName+" failed: "+e.getClass().getName()); }
+            };
+        SourceChangeNotifier notifier = ctx.getSourceChangeNotifier();
+        if (notifier == null)
+            { call.run(); return; } // a context made by hand (tests): no pool
+        try
+            { notifier.dispatch(call); }
+        catch (java.util.concurrent.RejectedExecutionException e)
+            { /* the factory is closing: nobody to tell any more */ }
+        }
+
+    /** @return the position of that very layer object in the list, or -1 (layers are compared as objects, not by equals) */
+    private static int indexOfIdentical(List<ConfigLayerInterface> layers, ConfigLayerInterface layer)
+        {
+        for (int i = 0; i < layers.size(); i++)
+            {
+            if (layers.get(i) == layer)
+                { return i; }
+            }
+        return -1;
+        }
+
+    /** @return the layers as they are now, most specific first; for the change checker */
+    List<ConfigLayerInterface> layersSnapshot()
+        { return new ArrayList<>(configs); } // a copy-on-write list: no lock, so a slow re-read elsewhere never blocks this
 
     @Override
     public ConfigEventList getEvents()
@@ -159,31 +277,77 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
     public void add(ConfigLayerInterface singleConfig, ConfigStorageLocation location)
         {
         checkClosed();
+        ChangeDigests.Change appeared = null;
         synchronized(configs)
             {
             ConfigScope targetScope = location.getScope();
             if (targetScope != singleConfig.getScope())
                 logger.warn("insertion of configuration with scope "+singleConfig.getScope()+" at scope "+targetScope);
-            // they are to be added ordered by scope.
-            // higher priority (more specific scope) = lower index, lower priority (more generic scope) = higher index.
-            int indexToInsertAt = configs.size();
-            for (int i = 0; i < configs.size(); i++)
+            // ordered by scope: higher priority (more specific scope) = lower index.
+            // Within a scope, by the position of the location in the search list, so a layer created or read anew while
+            // the program runs ranks as it will after a restart (MLIB-191). Layers from the same location: the one
+            // added later ranks higher, as when they are read at start-up.
+            int ordinal = singleConfig.getScope().ordinal();
+            int position = ctx.getSearchList().positionOf(location);
+            if (indexOfIdentical(configs, singleConfig) < 0) // a layer handed out again keeps its place (since 0.9.1)
                 {
-                if (singleConfig.getScope().ordinal() >= configs.get(i).getScope().ordinal())
+                int indexToInsertAt = configs.size();
+                for (int i = 0; i < configs.size(); i++)
                     {
-                    indexToInsertAt = i;
-                    break;
+                    ConfigLayerInterface existing = configs.get(i);
+                    int existingOrdinal = existing.getScope().ordinal();
+                    if (ordinal > existingOrdinal)
+                        {
+                        indexToInsertAt = i;
+                        break;
+                        }
+                    if ((ordinal == existingOrdinal) && ((position < 0) || (rankPosition(existing) <= position)))
+                        {
+                        indexToInsertAt = i;
+                        break;
+                        }
                     }
+                configs.add(indexToInsertAt, singleConfig);
                 }
-            configs.add(indexToInsertAt, singleConfig);
+            addedFrom.put(singleConfig, location);
+            if (digests != null)
+                {
+                digests.capture(singleConfig, entrySubscribers.keySet());
+                if (addedDuringUpdate == null) // a layer appearing on its own (put() creating a file): a change
+                    { appeared = digests.appeared(singleConfig); }
+                }
+            if (addedDuringUpdate != null)
+                { addedDuringUpdate.add(singleConfig); }
             }
         // a (re-)read layer may carry other values: report its rejected values anew, also after in-place changes.
         forgetReportedRejections(singleConfig.getLocation());
-        if (!bootstrapLookup && singleConfig.getLocation() != null)
-            { changeNotifier.subscribeToConfigLocationUpdates(singleConfig.getLocation(), rejectionResetListener); }
+        if (appeared != null)
+            { tellSubscribers(Collections.singletonList(appeared)); }
+        }
 
-        changeChecker.updateConfigList(configs);
-        return;
+    /** test mode with explicit test directories: put() creates new layers in those only (and findWriteTarget() says so) */
+    private boolean createsInTestDirectoriesOnly()
+        {
+        try
+            {
+            ConfigFactorySettings settings = ctx.getSettings();
+            return settings.getBoolean(ConfigFeature.TEST_MODE) && settings.isSet(ConfigFeature.TESTMODE_DIRECTORIES);
+            }
+        catch (Throwable t)
+            { return false; } // fall back to the normal flow
+        }
+
+    /**
+     * the rank of a layer within its scope, for {@link #add}: the position of its location in the search list. The
+     * defaults rank lowest; a layer whose location is not listed ranks highest, as it was put in front when added.
+     * Call with the lock on {@code configs} held.
+     */
+    private int rankPosition(ConfigLayerInterface layer)
+        {
+        if (layer == defaultLayer)
+            { return Integer.MIN_VALUE; }
+        int position = ctx.getSearchList().positionOf(addedFrom.get(layer));
+        return (position < 0) ? Integer.MAX_VALUE : position;
         }
 
     /**
@@ -287,8 +451,10 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
             }
         if (changeChecker != null)
             {
-            changeChecker.exit();
+            changeChecker.unwatch(this);
             }
+        locationSubscribers.clear();
+        entrySubscribers.clear();
         if (ctx.getSourceChangeNotifier() != null)
             {
             ctx.getSourceChangeNotifier().unsubscribeFromUpdates(internalUpdateListener);
@@ -301,6 +467,8 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
                 layer.erase();
                 }
             configs.clear();
+            addedFrom.clear();
+            digests = null;
             }
         }
 
@@ -371,6 +539,7 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
             throws ConfigCheckedException
         {
         checkClosed();
+        boolean testDirectoriesOnly = writesOnlyToTestDirectories(scope);
         synchronized(configs)
             {
             // Priority 1: Update existing entry in the scope (highest priority writeable layer first)
@@ -378,7 +547,7 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
                 {
                 if (configLayer.getScope() != scope)
                     { continue; }
-                if (!configLayer.isWriteable())
+                if (!isWriteTarget(configLayer, testDirectoriesOnly))
                     { continue; }
 
                 ConfigEntry entry = configLayer.getEntry(fullKey);
@@ -391,7 +560,7 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
                 {
                 if (configLayer.getScope() != scope)
                     { continue; }
-                if (!configLayer.isWriteable())
+                if (!isWriteTarget(configLayer, testDirectoriesOnly))
                     { continue; }
 
                 return configLayer.getEntry(fullKey); // May return null, but this layer is writeable for this key
@@ -495,10 +664,23 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
         return (spec == null) ? NullConfigEntrySpecification.INSTANCE : spec;
         }
 
+    /**
+     * the schema check of a value, on every read path. With SCHEMA_STRICT_MODE, a key the schema does not declare is
+     * rejected; a configuration without a schema is not affected (since 0.9.1: the setting belongs to the factory, so
+     * it is applied here, for every kind of schema; before, it had no effect).
+     */
     private ValidationResult check(String fullKey, ConfigEntry entry)
         {
+        if (isUndeclaredInStrictMode(fullKey))
+            { return ValidationResult.invalid(ValidationResult.Reason.UNDEFINED_KEY, null); }
         ValidationResult result = configSchema.validateConfigEntry(fullKey, entry);
         return (result == null) ? ValidationResult.VALID : result;
+        }
+
+    private boolean isUndeclaredInStrictMode(String fullKey)
+        {
+        return strictSchemaFlag && !configSchema.isNullSchema()
+                && (specificationFor(fullKey) instanceof NullConfigEntrySpecification);
         }
 
     private Resolution resolve(final String fullKey, EnumSet<ConfigScope> scopes)
@@ -508,13 +690,9 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
         if (scopes == null)
             { scopes = EnumSet.allOf(ConfigScope.class); }   // may be limited by feature settings in future.
 
-        // check for changes (periodically)
-        changeChecker.updateConfigList(configs);
-        // checks occurring async in the background via SourceChangeChecker thread.
-        // Synchronous check only if requested or if we are not using the background thread.
-        long now = System.currentTimeMillis();
-        if (changeChecker.considerCheck(now))
-            { changeChecker.checkAndNotify(configs, changeNotifier); }
+        // changes are checked in the background; without a background thread (UPDATE_CHECK_FREQUENCY_MS 0), here
+        if (changeChecker != null)
+            { changeChecker.checkIfDue(this); }
 
         // iterate through all config layers, starting with the most specific
         List<Rejection> rejections = null;
@@ -531,7 +709,7 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
                 {
                 logger.trace(entry.getKey()+" found in ["+entry.getScope()+"] at location "+configLayer.getLocation().toLocationString());
                 if (!(spec instanceof NullConfigEntrySpecification))
-                    { entry = new SpecifiedConfigEntryWrapper(entry, spec); }
+                    { entry = SpecifiedConfigEntryWrapper.of(entry, spec); }
 
                 // if there is no schema, then there is no check.
                 ValidationResult result = check(fullKey, entry);
@@ -571,25 +749,54 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
         if (scope == null)
             { return null; }
         List<ConfigLayerInterface> layers = getLayers();
+        boolean testDirectoriesOnly = writesOnlyToTestDirectories(scope);
         // 1: the layer in that scope that holds the key (highest priority first)
         for (ConfigLayerInterface layer : layers)
             {
-            if (layer.getScope() == scope && layer.isWriteable() && layer.getEntry(fullKey) != null)
+            if (layer.getScope() == scope && isWriteTarget(layer, testDirectoriesOnly) && layer.getEntry(fullKey) != null)
                 { return layer.getLocation(); }
             }
         // 2: the first writable layer in that scope
         for (ConfigLayerInterface layer : layers)
             {
-            if (layer.getScope() == scope && layer.isWriteable())
+            if (layer.getScope() == scope && isWriteTarget(layer, testDirectoriesOnly))
                 { return layer.getLocation(); }
             }
-        // 3: the search location where a new layer would be created
-        for (ConfigStorageLocation location : ctx.getSearchList().getEntries())
+        // 3: the search location where a new layer would be created, in the order put() tries them; in test mode with
+        //    test directories, only those, as put() creates there first
+        for (ConfigStorageLocation location : creationCandidates(scope, createsInTestDirectoriesOnly()))
             {
-            if (location.getScope() == scope && location.getStorage().isGenerallyWriteable())
+            if (location.getStorage().isGenerallyWriteable() && location.isWriteable())
                 { return location; }
             }
         return null;
+        }
+
+    /**
+     * The search locations of a scope in the order a new layer is tried there (MLIB-191): the storages' preferred
+     * creation locations first, then the others; each group highest-ranked first, as steps 1 and 2 of a write go.
+     * Before 0.9.1 the order was lowest-ranked first, which put new files into legacy locations such as /etc/<app>.
+     *
+     * @param scope           the scope written to
+     * @param testLocationsOnly only locations the storages prefer in test mode
+     */
+    private List<ConfigStorageLocation> creationCandidates(ConfigScope scope, boolean testLocationsOnly)
+        {
+        List<ConfigStorageLocation> preferred = new ArrayList<>();
+        List<ConfigStorageLocation> others = new ArrayList<>();
+        for (ConfigStorageLocation location : ctx.getSearchList().getEntries())
+            {
+            if (location.getScope() != scope)
+                { continue; }
+            if (testLocationsOnly && !location.getStorage().isPreferredTestLocation(location))
+                { continue; }
+            if (location.getStorage().isPreferredCreationLocation(location))
+                { preferred.add(0, location); } // within a scope, a later entry ranks higher
+            else
+                { others.add(0, location); }
+            }
+        preferred.addAll(others);
+        return preferred;
         }
 
     /** {@inheritDoc} */
@@ -608,10 +815,10 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
             if (entry == null)
                 { continue; }
             // the same checks as resolve(), so the trace agrees with what the getters return
-            ConfigEntry candidate = (spec instanceof NullConfigEntrySpecification) ? entry : new SpecifiedConfigEntryWrapper(entry, spec);
+            ConfigEntry candidate = (spec instanceof NullConfigEntrySpecification) ? entry : SpecifiedConfigEntryWrapper.of(entry, spec);
             ValidationResult result = check(fullKey, candidate);
             if (!result.isValid())
-                { candidate = new SpecifiedConfigEntryWrapper(entry, spec, result); }
+                { candidate = SpecifiedConfigEntryWrapper.of(entry, spec, result); }
             trace.add(candidate);
             }
         return trace;
@@ -641,7 +848,7 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
                 if (entry == null)
                     { continue; }
                 if (!(spec instanceof NullConfigEntrySpecification))
-                    { entry = new SpecifiedConfigEntryWrapper(entry, spec); }
+                    { entry = SpecifiedConfigEntryWrapper.of(entry, spec); }
                 ValidationResult result = check(fullKey, entry);
                 if (result.isValid())
                     {
@@ -820,10 +1027,11 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
     @Override
     public void setConfigSchema(final ConfigSchema schema)
         {
+        // a replaced or removed schema takes its defaults along (since 0.9.1; SCHEMA_RESETS_DEFAULTS had no effect)
+        defaultLayer.clear();
         if (schema != null)
             {
             this.configSchema = schema;
-            // Cleaning handled by schema impl (SCHEMA_RESETS_DEFAULTS flag)
             schema.transferDefaults(defaultLayer);    // defaultLayer exists by ... default.
             }
         else
@@ -859,17 +1067,85 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
             {
             for (ConfigLayerInterface configLayer : configs)
                 {
-                if (configLayer.isWriteable())
+                if (isWriteTarget(configLayer))
                     { return true; }
                 }
             }
         // Potential to create writable layer
         for (ConfigStorageLocation location : ctx.getSearchList().getEntries())
             {
-            if (location.getStorage().isGenerallyWriteable())
+            if (location.getStorage().isGenerallyWriteable() && location.isWriteable())
                 { return true; }
             }
         return false;
+        }
+
+    /**
+     * The one rule for writing into an existing layer: its format can write the content back, and its location may be
+     * written to (read-only marks, storage). Formats report only the first part (MLIB-197).
+     */
+    private static boolean isWriteTarget(final ConfigLayerInterface layer)
+        {
+        if (!layer.isWriteable())
+            { return false; }
+        ConfigLocation location = layer.getLocation();
+        return (location != null) && location.isWriteable();
+        }
+
+    /**
+     * {@link #isWriteTarget(ConfigLayerInterface)}, and in test mode with explicit test directories for the scope,
+     * only a layer from one of those: a developer who names test directories wants writes to land there, never in a
+     * bundled test file of the source tree (MLIB-191). Scopes without explicit test directories are not restricted,
+     * so a directory the test adds as a source stays writable.
+     *
+     * @param testDirectoriesOnly the result of {@link #writesOnlyToTestDirectories(ConfigScope)} for the scope
+     */
+    private boolean isWriteTarget(final ConfigLayerInterface layer, final boolean testDirectoriesOnly)
+        {
+        if (!isWriteTarget(layer))
+            { return false; }
+        if (!testDirectoriesOnly)
+            { return true; }
+        ConfigStorageLocation addedWith;
+        synchronized(configs)
+            { addedWith = addedFrom.get(layer); }
+        return isExplicitTestDirectory(addedWith);
+        }
+
+    /** @return true if a layer of the scope can be written to and was found through a location storages prefer in test mode */
+    private boolean hasTestLocationWriteTarget(final ConfigScope scope)
+        {
+        synchronized(configs)
+            {
+            for (ConfigLayerInterface layer : configs)
+                {
+                ConfigStorageLocation addedWith = addedFrom.get(layer);
+                if ((layer.getScope() == scope) && isWriteTarget(layer) && (addedWith != null)
+                        && addedWith.getStorage().isPreferredTestLocation(addedWith))
+                    { return true; }
+                }
+            }
+        return false;
+        }
+
+    /** test mode with explicit test directories, and one of them is for this scope */
+    private boolean writesOnlyToTestDirectories(final ConfigScope scope)
+        {
+        if (!createsInTestDirectoriesOnly())
+            { return false; }
+        for (ConfigStorageLocation location : ctx.getSearchList().getEntries())
+            {
+            if ((location.getScope() == scope) && isExplicitTestDirectory(location))
+                { return true; }
+            }
+        return false;
+        }
+
+    /** a test directory the developer named; in-memory storage also counts as a test location, but is not one */
+    private static boolean isExplicitTestDirectory(final ConfigStorageLocation location)
+        {
+        return (location != null) && !(location.getStorage() instanceof InMemoryLayerStorage)
+                && location.getStorage().isPreferredTestLocation(location);
         }
 
     /**
@@ -896,22 +1172,18 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
         now that we are trying to create one.
         No need to look for existing layers here - we look for writeable storages.
          */
-        for (ConfigStorageLocation location : ctx.getSearchList().getEntries())
+        for (ConfigStorageLocation location : creationCandidates(scopeToCreateLayerAt, strictTestMode))
             {
-            if (location.getScope() != scopeToCreateLayerAt)
-                continue; // skip the scopes which we don't want
-
-            if (strictTestMode)
-                {
-                if (!location.getStorage().isPreferredTestLocation(location))
-                    continue;
-                }
-
             ConfigStorageInstance storage = location.getStorage();
             if (!storage.isGenerallyWriteable())
                 {
                 logger.debug("config creation: skipped non-writeable ["+storage.getProviderID()+"] "+storage.getInstanceID());
                 continue; // skip
+                }
+            if (!location.isWriteable())
+                {
+                logger.debug("config creation: skipped read-only location "+LogSafe.text(location.toLocationString()));
+                continue; // marked read-only by its storage (since 0.9.1)
                 }
 
             ConfigLayerInterface instance = storage.createConfigurationLayer(configName, location, configSchema, this);
@@ -939,8 +1211,15 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
 
 
     @Override
-    public void putGeneric(String fullKey, Object value, ConfigEntryType type, ConfigScope scope) throws ConfigCheckedException
+    public ConfigWriteResult putGeneric(String fullKey, Object value, ConfigEntryType type, ConfigScope scope) throws ConfigCheckedException
         {
+        // the layers before the write, to tell whether the one written to was created for it (also in test mode)
+        Set<ConfigLayerInterface> layersBefore = Collections.newSetFromMap(new IdentityHashMap<>());
+        layersBefore.addAll(getLayers());
+
+        // a key the schema does not declare is not written in strict mode: no read would return it
+        if (isUndeclaredInStrictMode(fullKey))
+            { throw new ConfigCheckedException(ConfigCheckedException.ConfigExceptionReason.INPUT_INVALID); }
         // Validate against scheme before any write attempt (only when a real spec exists).
         ConfigEntrySpecification spec = (configSchema != null) ? configSchema.getSpecification(fullKey) : null;
         if (spec != null && !(spec instanceof org.metabit.platform.support.config.schema.NullConfigEntrySpecification))
@@ -952,27 +1231,18 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
                 }
             }
 
-        // Special handling in TEST_MODE with explicit directories: prefer creating a new layer in the designated test dir
-        boolean preferCreateInTestMode = false;
-        try {
-            ConfigFactorySettings settings = ctx.getSettings();
-            preferCreateInTestMode = settings.getBoolean(org.metabit.platform.support.config.ConfigFeature.TEST_MODE)
-                    && settings.isSet(org.metabit.platform.support.config.ConfigFeature.TESTMODE_DIRECTORIES);
-        } catch (Throwable t) {
-            // ignore, fallback to normal flow
-        }
-        if (preferCreateInTestMode)
+        // Special handling in TEST_MODE with explicit directories: prefer creating a new layer in the designated test dir,
+        // once; before 0.9.1 every write created one more, each hiding the ones below and the storage keeping only the last
+        if (createsInTestDirectoriesOnly() && !hasTestLocationWriteTarget(scope))
             {
             // Try to create the config layer at the intended test location first.
             // If creation is not possible (e.g., directory missing and CREATE_MISSING_PATHS is false),
             // fail fast with NOT_WRITEABLE to avoid accidentally writing into default test resources.
             try
                 {
-                ConfigLayerInterface created = tryToCreateConfigLayer(this.configName, scope, this.configSchema, true);
-                if (created != null)
-                    {
-                    // proceed to normal write flow which will now hit the just-created highest-priority layer
-                    }
+                tryToCreateConfigLayer(this.configName, scope, this.configSchema, true);
+                // the normal flow below then hits the layer in the test directory: explicit test directories rank
+                // highest in their scope (MLIB-191)
                 }
             catch (ConfigCheckedException e)
                 {
@@ -983,13 +1253,15 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
             }
 
         // Priority 1: Update existing entry in the scope (highest priority writeable layer first)
+        boolean testDirectoriesOnly = writesOnlyToTestDirectories(scope);
+        ConfigLayerInterface written = null;
         synchronized(configs)
             {
             for (ConfigLayerInterface configLayer : configs)
                 {
                 if (configLayer.getScope() != scope)
                     { continue; }
-                if (!configLayer.isWriteable())
+                if (!isWriteTarget(configLayer, testDirectoriesOnly))
                     { continue; }
 
                 ConfigEntry entry = configLayer.getEntry(fullKey);
@@ -998,21 +1270,30 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
                     // Update: do not auto-add description on update
                     ConfigEntry updatedEntry = ConfigEntryFactory.createEntryInLayer(fullKey, value, type, this.configSchema, configLayer);
                     configLayer.writeEntry(updatedEntry);
-                    return;
+                    written = configLayer;
+                    break;
                     }
                 }
 
             // Priority 2: Add to an existing writeable layer in the scope (highest priority first)
-            for (ConfigLayerInterface configLayer : configs)
+            if (written == null)
                 {
-                if (configLayer.getScope() != scope)
-                    { continue; }
-                if (!configLayer.isWriteable())
-                    { continue; }
+                for (ConfigLayerInterface configLayer : configs)
+                    {
+                    if (configLayer.getScope() != scope)
+                        { continue; }
+                    if (!isWriteTarget(configLayer, testDirectoriesOnly))
+                        { continue; }
 
-                createAndWriteEntry(configLayer, fullKey, value, type, spec);
-                return;
+                    createAndWriteEntry(configLayer, fullKey, value, type, spec);
+                    written = configLayer;
+                    break;
+                    }
                 }
+            }
+        if (written != null)
+            {
+            return finishWrite(fullKey, written, scope, !layersBefore.contains(written));
             }
 
         // Priority 3: Create a new configuration layer instance
@@ -1042,6 +1323,62 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
             throw e;
             }
         createAndWriteEntry(newLayer, fullKey, value, type, spec);
+        return finishWrite(fullKey, newLayer, scope, !layersBefore.contains(newLayer));
+        }
+
+    /**
+     * After a write into {@code written}: if a higher-ranked layer holds a valid value for the key, reads return that
+     * one, not the value just written. Report it (MLIB-191 F2): WARNING if that layer is in the scope written to,
+     * INFO if it is in a higher scope. Names locations only, never a value.
+     *
+     * @param created whether the layer written to was created for this write
+     * @return what was written where, for the caller of {@code put()}
+     */
+    private ConfigWriteResult finishWrite(String fullKey, ConfigLayerInterface written, ConfigScope scope, boolean created)
+        {
+        ConfigEntrySpecification spec = specificationFor(fullKey);
+        for (ConfigLayerInterface layer : getLayers())
+            {
+            if (layer == written)
+                { break; } // reads return the value written
+            ConfigEntry entry = layer.getEntry(fullKey, spec);
+            if (entry == null)
+                { continue; }
+            ConfigEntry candidate = (spec instanceof NullConfigEntrySpecification) ? entry : SpecifiedConfigEntryWrapper.of(entry, spec);
+            if (!check(fullKey, candidate).isValid())
+                { continue; } // reads skip it too
+            boolean sameScope = (layer.getScope() == scope);
+            String shadowingLocation = locationText(layer);
+            String message = "configuration \""+LogSafe.text(configName)+"\": the value of key \""+LogSafe.text(fullKey)
+                    +"\" was written to ["+scope+"] "+locationText(written)+", but ["+layer.getScope()+"] "+shadowingLocation
+                    +" holds the key and ranks higher, so reading it returns that value.";
+            Map<String, String> attributes = new LinkedHashMap<>();
+            attributes.put("shadowingLocation", shadowingLocation);
+            attributes.put("shadowingScope", layer.getScope().name());
+            ConfigEvent event = ConfigEventBuilder.create()
+                    .severity(sameScope ? ConfigEvent.Severity.WARNING : ConfigEvent.Severity.INFO)
+                    .domain(ConfigEvent.Domain.WRITE)
+                    .kind(ConfigEvent.Kind.SHADOWED)
+                    .detailCode("WRITE_SHADOWED")
+                    .message(message)
+                    .configName(configName)
+                    .keyPath(fullKey)
+                    .scope(scope)
+                    .location(written.getLocation())
+                    .attributes(attributes)
+                    .remediation(ConfigEvent.Remediation.ADJUST_SCOPE)
+                    .remediationMessage(sameScope
+                            ? "Change or remove the value at the location named, or write to a higher scope."
+                            : "Write to the scope named, or remove the value there, if the written value is to take effect.")
+                    .build();
+            if (sameScope)
+                { logger.warn(message); }
+            else
+                { logger.info(message); }
+            EventRecorder.record(event, this, ctx);
+            return new WriteResult(written.getLocation(), scope, created, layer.getLocation(), event);
+            }
+        return new WriteResult(written.getLocation(), scope, created, null, null);
         }
 
     private void createAndWriteEntry(ConfigLayerInterface layer, String fullKey, Object value, ConfigEntryType type, ConfigEntrySpecification spec)
@@ -1223,26 +1560,25 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
 
 
     /**
-     * get notified when the configuration changes.
-     * Note: The scopes for which notifications are sent exclude RUNTIME by default.
-     * You can set the scope filter globally with the parameter UPDATE_CHECK_SCOPES
+     * get notified when the configuration changes: once per changed layer, with its location, after it has been read
+     * anew. Layers that appear later (a file created after subscribing) notify too.
+     * The scopes checked for changes are set factory-wide with UPDATE_CHECK_SCOPES (default: all).
      *
      * @param listener the listener to be executed upon an update.
      */
     public void subscribeToUpdates(Consumer<ConfigLocation> listener)
         {
         checkClosed();
-        // Subscribe to all current layers
-        synchronized(configs)
+        synchronized (configs)
             {
-            for (ConfigLayerInterface config : configs)
-                { changeNotifier.subscribeToConfigLocationUpdates(config.getLocation(), listener); }
+            startTracking();
+            locationSubscribers.add(listener);
             }
-        // Planned: subscribe to dynamically added layers
         }
 
     /**
-     * subscribe to updates for individual entries
+     * subscribe to updates for individual entries: called with the location of each layer in which the entry's value
+     * changed, appeared or disappeared, after that layer has been read anew.
      *
      * @param fullKey  full key of the configuration entry to which receive update notifications for
      * @param listener the listener to be executed upon an update.
@@ -1250,7 +1586,23 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
     public void subscribeToUpdates(String fullKey, Consumer<ConfigLocation> listener)
         {
         checkClosed();
-        changeNotifier.subscribeToEntryUpdates(fullKey, listener);
+        synchronized (configs)
+            {
+            startTracking();
+            entrySubscribers.computeIfAbsent(fullKey, k->new CopyOnWriteArraySet<>()).add(listener);
+            digests.addKey(fullKey);
+            }
+        }
+
+    /** note what the layers hold now, if not done yet: the baseline subscribers are told changes against. */
+    private void startTracking()
+        {
+        if (digests == null)
+            {
+            digests = new ChangeDigests();
+            for (ConfigLayerInterface layer : configs)
+                { digests.capture(layer, entrySubscribers.keySet()); }
+            }
         }
 
     /**
@@ -1261,7 +1613,14 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
     public void unsubscribeFromUpdates(Consumer<ConfigLocation> listener)
         {
         checkClosed();
-        changeNotifier.unsubscribeFromUpdates(listener);
+        synchronized (configs)
+            {
+            locationSubscribers.remove(listener);
+            entrySubscribers.values().forEach(set->set.remove(listener));
+            entrySubscribers.values().removeIf(Set::isEmpty);
+            if (locationSubscribers.isEmpty() && entrySubscribers.isEmpty())
+                { digests = null; } // nobody to tell: no need to keep track
+            }
         }
 
     @Override

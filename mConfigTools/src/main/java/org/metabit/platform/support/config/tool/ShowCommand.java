@@ -51,6 +51,7 @@ public class ShowCommand implements Callable<Integer>
                         {
                         String key = it.next();
                         ConfigEntry entry = cfg.getConfigEntryFromFullKey(key, EnumSet.allOf(ConfigScope.class));
+                        if (entry == null) continue; // no valid value; the library warned about the rejected one
                         OutputFormatter.putNestedValue(data, key, OutputFormatter.entryValue(entry));
                         }
                     OutputFormatter.printHierarchical(data, 0, ctx.verbose, cfg, null);
@@ -63,6 +64,7 @@ public class ShowCommand implements Callable<Integer>
                         {
                         String key = it.next();
                         ConfigEntry entry = cfg.getConfigEntryFromFullKey(key, EnumSet.allOf(ConfigScope.class));
+                        if (entry == null) continue; // no valid value; the library warned about the rejected one
                         System.out.printf("%s,%s,%s,%s%n", key, OutputFormatter.displayString(entry), entry.getScope(), entry.getLocation());
                         }
                     }
@@ -74,6 +76,7 @@ public class ShowCommand implements Callable<Integer>
                         {
                         String key = it.next();
                         ConfigEntry entry = cfg.getConfigEntryFromFullKey(key, EnumSet.allOf(ConfigScope.class));
+                        if (entry == null) continue; // no valid value; the library warned about the rejected one
                         OutputFormatter.putNestedValue(data, key, OutputFormatter.entryValue(entry));
                         }
                     if (ctx.format == Main.OutputFormat.JSON)
@@ -94,6 +97,7 @@ public class ShowCommand implements Callable<Integer>
                     OutputFormatter.reportEvents(configFactory.getEvents(), ctx.format);
                     OutputFormatter.reportEvents(cfg.getEvents(), ctx.format);
                     }
+                return OutputFormatter.reportIncompleteness(configFactory.getEvents(), ctx.format, ctx.showEvents, 0);
                 }
             }
         catch (Exception e)
@@ -101,6 +105,5 @@ public class ShowCommand implements Callable<Integer>
             System.err.println("Error: "+e.getMessage());
             return 1;
             }
-        return 0;
         }
 }

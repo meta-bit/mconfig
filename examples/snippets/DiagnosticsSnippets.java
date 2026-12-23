@@ -2,6 +2,10 @@ package com.example.snippets;
 
 import org.metabit.platform.support.config.*;
 
+import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.EnumSet;
 import java.util.Set;
 
@@ -54,6 +58,30 @@ class DiagnosticsSnippets
             System.out.printf("%-12s %s  %s%n", candidate.getScope(), candidate.getURI(), candidate.getValidationResult());
             }
         // snippet:end diagnostics
+        }
+
+    void locationDirectories(ConfigFactory factory, Configuration cfg)
+        {
+        // snippet:start location-directory
+        // directory of each file this configuration was read from
+        for (ConfigLocation loc : cfg.getSourceLocations())
+            {
+            URI uri = loc.getURI("", null);
+            if (!"file".equals(uri.getScheme()))
+                { continue; }                   // JAR, environment, Vault, Kubernetes, ...: no directory
+            Path path = Paths.get(uri);         // the file; a directory for mounted secrets
+            Path directory = Files.isDirectory(path) ? path : path.getParent();
+            System.out.printf("%-12s %s%n", loc.getScope(), directory);
+            }
+
+        // a file location in the search list is the directory itself, also one that does not exist yet
+        for (ConfigLocation loc : factory.getSearchList())
+            {
+            URI uri = loc.getURI("", null);
+            if ("file".equals(uri.getScheme()))
+                { System.out.printf("%-12s %s%n", loc.getScope(), Paths.get(uri)); }
+            }
+        // snippet:end location-directory
         }
 
     ConfigFactory verboseEvents()

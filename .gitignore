@@ -19,3 +19,6 @@ dependency-reduced-pom.xml
 /__local/
 /.output.txt
 /*.log
+# site-ownership verification tokens (search engines): deployed with the site, never committed
+/documentation/src/site/markdown/google*.html
+/devdocs/from_metabit_utils/

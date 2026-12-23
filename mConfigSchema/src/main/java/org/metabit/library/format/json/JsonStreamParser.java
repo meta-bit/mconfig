@@ -54,7 +54,7 @@ public class JsonStreamParser
         // specific message
         public JsonParsingException(int line, int column, String msg)
             {
-            super((msg == null ? "invalid input at " : msg)+line+":"+column);
+            super((msg == null ? "invalid input" : msg)+" at "+line+":"+column);
             this.line = line;
             this.column = column;
             }
@@ -215,7 +215,7 @@ public class JsonStreamParser
         if ((input == null) || (consumer == null)) throw new IllegalArgumentException("null parameter"); // guard clause
         this.input = input;
         this.output = consumer;
-        this.line = 0;
+        this.line = 1; // lines count from 1, like columns and the other formats' error positions (was 0 before 0.9.1)
         this.column = 0;
         this.level = 0;
         this.putback = false;
@@ -503,7 +503,7 @@ public class JsonStreamParser
                         }
                     else
                         {
-                        throw new JsonParsingException(line, column, "invalid character in number at ");
+                        throw new JsonParsingException(line, column, "invalid character in number");
                         }
                 }
 
@@ -521,8 +521,8 @@ public class JsonStreamParser
                 int exponent = Integer.parseInt(sb2.toString()); // may throw a parse error
                 if (Math.abs(exponent) <= 307) // max of what fits into a Double
                     { output.consumeNumberDouble(line, column, level, Double.parseDouble(sb.toString()+'e'+sb2.toString())); }
-                else
-                    { output.consumeNumberBigDecimal(line, column, level, new BigDecimal(sb.toString())); }
+                else // the exponent belongs to the number (was dropped: 1e400 came out as 1)
+                    { output.consumeNumberBigDecimal(line, column, level, new BigDecimal(sb.toString()+'e'+sb2.toString())); }
                 }
             else if (hasDecimals)
                 {

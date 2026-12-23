@@ -10,6 +10,7 @@ import org.metabit.platform.support.config.spi.ConfigEntryMetadata;
 import org.metabit.platform.support.config.spi.GenericConfigEntryLeaf;
 import org.metabit.platform.support.config.spi.LogSafe;
 import org.metabit.platform.support.config.spi.SecretConfigEntryLeaf;
+import org.metabit.platform.support.config.spi.TransportSecurity;
 import org.metabit.platform.support.config.interfaces.*;
 import org.metabit.platform.support.config.spi.InMemoryLayer;
 
@@ -62,9 +63,15 @@ public class KubernetesConfigStorage implements ConfigStorageInstance
 
     private          ConfigFactoryContext         context;
     private          ConfigLoggingInterface       logger;
-    private          java.net.http.HttpClient     httpClient;
+    private volatile java.net.http.HttpClient     httpClient; // null once closed; read by the watch threads
     private final    Map<String, WatchHandle>     watches = new ConcurrentHashMap<>();
-    private volatile boolean                      changed = false;
+    // per resource ("ns/kind/name"), since 0.9.1; one flag for all before, taken by whichever location asked first
+    private final    Set<String>                  changedResources = ConcurrentHashMap.newKeySet(); // a watch reported a change
+    private final    Map<String, Long>            readAgainAt      = new ConcurrentHashMap<>(); // watch lost or read failed: when to read anew
+    private final    Map<String, Long>            retryDelay       = new ConcurrentHashMap<>(); // current backoff, ms
+    private final    Map<String, K8sResourceData> lastRead         = new HashMap<>(); // a copy, for a read that fails (guarded by itself)
+    private static final long                     RETRY_DELAY_MIN_MS = 1000;
+    private static final long                     RETRY_DELAY_MAX_MS = 60_000;
 
     private          long                       maxValueSize = KubernetesFeatures.MAX_VALUE_SIZE_CEILING;
     private          String                     namespace   = FALLBACK_NAMESPACE;
@@ -273,7 +280,7 @@ public class KubernetesConfigStorage implements ConfigStorageInstance
         detectNamespace();
 
         // The ServiceAccount token is sent only over https, unless explicitly allowed.
-        this.tokenTransportAllowed = isSecureTransport(apiEndpoint) || allowInsecureTransport;
+        this.tokenTransportAllowed = TransportSecurity.isSecure(apiEndpoint) || allowInsecureTransport;
         if (!tokenTransportAllowed)
             {
             logger.warn("Kubernetes: the API endpoint is not https ("+LogSafe.text(apiEndpoint)+"); the ServiceAccount token is not sent. "
@@ -383,11 +390,6 @@ public class KubernetesConfigStorage implements ConfigStorageInstance
         return trustAllInstalled;
         }
 
-    static boolean isSecureTransport(String endpoint)
-        {
-        return endpoint != null && endpoint.trim().toLowerCase(java.util.Locale.ROOT).startsWith("https://");
-        }
-
 
     @Override
     public void updateConfigurationLayers(String sanitizedConfigName, ConfigStorageLocation possibleSource, LayeredConfigurationInterface layeredCfg)
@@ -433,31 +435,83 @@ public class KubernetesConfigStorage implements ConfigStorageInstance
 
             HttpResponse<InputStream> response = httpClient.send(reqBuilder.build(), HttpResponse.BodyHandlers.ofInputStream());
             String body = readBoundedBody(response);
+            int status = response.statusCode();
 
-            if (response.statusCode() == 200)
+            if (status == 200)
                 {
                 K8sResourceData resourceData = parseK8sResponse(body, isSecretResource);
+                remember(spec, resourceData);
+                retryDelay.remove(spec.toString());
                 processResourceData(resourceData, possibleSource, layeredCfg, isSecretResource);
-                ensureWatch(spec.namespace, spec.kind, spec.name);
+                ensureWatch(spec.namespace, spec.kind, spec.name, resourceData.getResourceVersion());
                 }
-            else if (response.statusCode() != 404)
+            else if (status == 404)
                 {
+                remember(spec, null); // deleted: its values go
+                ensureWatch(spec.namespace, spec.kind, spec.name, null); // so its creation is noticed
+                }
+            else if (status == 401 || status == 403)
+                {
+                remember(spec, null); // access refused: an answer, not an outage; the values go
+                readAgainLater(spec.toString());
                 EventRecorder.recordSourceUnavailable(context, possibleSource, "KUBERNETES_READ_FAILED",
-                        "Kubernetes: Failed to fetch "+LogSafe.text(spec)+" (HTTP "+response.statusCode()+"): "+LogSafe.text(body));
+                        "Kubernetes: Failed to fetch "+LogSafe.text(spec)+" (HTTP "+status+"): "+LogSafe.text(body));
+                }
+            else
+                {
+                keepValuesReadBefore(spec, possibleSource, layeredCfg, isSecretResource, "KUBERNETES_READ_FAILED",
+                        "Kubernetes: Failed to fetch "+LogSafe.text(spec)+" (HTTP "+status+"): "+LogSafe.text(body));
                 }
             }
         catch (ResponseTooLargeException e)
             {
-            EventRecorder.recordSourceUnavailable(context, possibleSource, "KUBERNETES_RESPONSE_TOO_LARGE",
+            keepValuesReadBefore(spec, possibleSource, layeredCfg, isSecretResource, "KUBERNETES_RESPONSE_TOO_LARGE",
                     "Kubernetes: response for "+LogSafe.text(spec)+" larger than "+MAX_RESPONSE_SIZE+" bytes; refused");
             }
         catch (Exception e)
             {
             // a failure while handling a Secret's response may quote its content; name the type only
-            EventRecorder.recordSourceUnavailable(context, possibleSource, "KUBERNETES_READ_FAILED",
+            keepValuesReadBefore(spec, possibleSource, layeredCfg, isSecretResource, "KUBERNETES_READ_FAILED",
                     "Kubernetes: Failed to fetch "+LogSafe.text(spec)+": "
                     +(isSecretResource ? e.getClass().getSimpleName() : LogSafe.text(e.getMessage())));
             }
+        }
+
+    /**
+     * a read that fails keeps what was read before, as before 0.9.1, when nothing was read again; reported, and read
+     * again later (with a growing delay).
+     */
+    private void keepValuesReadBefore(K8sResourceSpec spec, ConfigStorageLocation location, LayeredConfigurationInterface layeredCfg,
+                                      boolean isSecretResource, String problem, String message)
+        {
+        K8sResourceData previous;
+        synchronized (lastRead)
+            {
+            K8sResourceData data = lastRead.get(spec.toString());
+            previous = (data == null) ? null : data.copy();
+            }
+        EventRecorder.recordSourceUnavailable(context, location, problem,
+                message+((previous != null) ? "; the values read before stay in use" : ""));
+        if (previous != null)
+            { processResourceData(previous, location, layeredCfg, isSecretResource); }
+        readAgainLater(spec.toString());
+        }
+
+    /** keep a copy of what was read, wiping the one before; null forgets the resource. */
+    private void remember(K8sResourceSpec spec, K8sResourceData data)
+        {
+        K8sResourceData old;
+        synchronized (lastRead)
+            { old = (data == null) ? lastRead.remove(spec.toString()) : lastRead.put(spec.toString(), data.copy()); }
+        if (old != null)
+            { old.wipe(); }
+        }
+
+    /** the resource is due for a read after a delay that doubles with each failure, 1 s to 60 s. */
+    private void readAgainLater(String resource)
+        {
+        long delay = retryDelay.merge(resource, RETRY_DELAY_MIN_MS, (old, ignored)->Math.min(old*2, RETRY_DELAY_MAX_MS));
+        readAgainAt.put(resource, System.currentTimeMillis()+delay);
         }
 
 
@@ -564,15 +618,26 @@ public class KubernetesConfigStorage implements ConfigStorageInstance
             }
         }
 
-    private void ensureWatch(String ns, String kind, String name)
+    /**
+     * watch a resource, from the given resource version on (so the current state is not reported as a change). When the
+     * watch ends (the API server closes watches after a while, or a "410 Gone" says the version is too old), the
+     * resource is due for a read, which starts a new watch; after an error, with a growing delay. Each event line is
+     * read with a size limit, and only its type is looked at: the object, a Secret's data included, is never kept.
+     */
+    private void ensureWatch(String ns, String kind, String name, String resourceVersion)
         {
+        HttpClient client = this.httpClient;
+        if (client == null) return; // closed
         String watchKey = ns+"/"+kind+"/"+name;
-        if (watches.containsKey(watchKey)) return;
+        WatchHandle handle = new WatchHandle();
+        if (watches.putIfAbsent(watchKey, handle) != null) return; // watched already
 
         // the same resource path as the read; before 0.9.0 "kind+s" gave /secretss for a "secrets/..." handle
         // and /ConfigMaps for mixed case, so such watches never worked (MLIB-160)
         String plural = "configmap".equalsIgnoreCase(kind) ? "configmaps" : "secrets";
         String path = API_V1_NAMESPACES+ns+"/"+plural+WATCH_PARAMS+name;
+        if ((resourceVersion != null) && resourceVersion.matches("[0-9A-Za-z._-]{1,64}"))
+            { path += "&resourceVersion="+resourceVersion; }
 
         HttpRequest.Builder reqBuilder = HttpRequest.newBuilder()
                 .uri(URI.create(apiEndpoint+path))
@@ -580,51 +645,136 @@ public class KubernetesConfigStorage implements ConfigStorageInstance
 
         addAuthorization(reqBuilder);
 
-        WatchHandle handle = new WatchHandle();
-        watches.put(watchKey, handle);
-
-        httpClient.sendAsync(reqBuilder.build(), HttpResponse.BodyHandlers.ofLines())
+        client.sendAsync(reqBuilder.build(), HttpResponse.BodyHandlers.ofInputStream())
                 .thenAccept(response->
                     {
                     if (response.statusCode() == 200)
                         {
-                        handle.setStream(response.body());
-                        new Thread(()->
-                            {
-                            try (java.util.stream.Stream<String> lines = response.body())
-                                {
-                                lines.forEach(line->
-                                    {
-                                    if (line.contains("\"MODIFIED\"") || line.contains("\"ADDED\"") || line.contains("\"DELETED\""))
-                                        {
-                                        logger.info("Kubernetes: Change detected for "+LogSafe.text(watchKey));
-                                        changed = true;
-                                        }
-                                    });
-                                }
-                            catch (Exception e)
-                                {
-                                logger.debug("Kubernetes: Watch stream closed for "+LogSafe.text(watchKey)+": "+LogSafe.text(e.getMessage()));
-                                }
-                            finally
-                                {
-                                watches.remove(watchKey);
-                                handle.close();
-                                }
-                            }, "k8s-watch-"+watchKey).start();
+                        if (handle.setStream(response.body()))
+                            { new Thread(()->followWatch(watchKey, handle, response.body()), "k8s-watch-"+watchKey).start(); }
+                        else
+                            { watches.remove(watchKey, handle); } // closed while the request was under way
                         }
                     else
                         {
-                        logger.warn("Kubernetes: Watch failed for "+LogSafe.text(watchKey)+" (HTTP "+response.statusCode()+")");
+                        try { response.body().close(); } catch (IOException ignored) { }
+                        if (!retryDelay.containsKey(watchKey)) // once, not at every retry
+                            { logger.warn("Kubernetes: Watch failed for "+LogSafe.text(watchKey)+" (HTTP "+response.statusCode()+"); reading it again from time to time instead"); }
                         watches.remove(watchKey);
+                        readAgainLater(watchKey);
                         }
                     })
                 .exceptionally(ex->
                     {
                     logger.warn("Kubernetes: Watch error for "+LogSafe.text(watchKey)+": "+LogSafe.text(ex.getMessage()));
                     watches.remove(watchKey);
+                    readAgainLater(watchKey);
                     return null;
                     });
+        }
+
+    private void followWatch(String watchKey, WatchHandle handle, InputStream body)
+        {
+        long started = System.currentTimeMillis();
+        boolean failed = false;
+        try (InputStream in = new java.io.BufferedInputStream(body))
+            {
+            byte[] line;
+            while ((line = readWatchLine(in)) != null)
+                {
+                String type = watchEventType(line);
+                Arrays.fill(line, (byte) 0); // a Secret's event carries its data
+                if ("ERROR".equals(type)) // e.g. 410 Gone: the version is too old; read anew, then watch again
+                    {
+                    logger.debug("Kubernetes: Watch for "+LogSafe.text(watchKey)+" ended by the API server");
+                    break;
+                    }
+                if (!"BOOKMARK".equals(type)) // ADDED, MODIFIED, DELETED; anything unknown counts as a change
+                    {
+                    logger.info("Kubernetes: Change detected for "+LogSafe.text(watchKey));
+                    changedResources.add(watchKey);
+                    }
+                }
+            }
+        catch (ResponseTooLargeException e)
+            {
+            failed = true;
+            logger.warn("Kubernetes: Watch event for "+LogSafe.text(watchKey)+" larger than "+MAX_RESPONSE_SIZE+" bytes; watch dropped");
+            }
+        catch (Exception e)
+            {
+            failed = true;
+            logger.debug("Kubernetes: Watch stream closed for "+LogSafe.text(watchKey)+": "+e.getClass().getSimpleName());
+            }
+        finally
+            {
+            watches.remove(watchKey, handle);
+            handle.close();
+            }
+        if (handle.isClosedByUs() || (httpClient == null))
+            { return; } // storage closing
+        // a watch that ends within seconds (a server ending each one at once) counts as failed: read again with a growing
+        // delay, not at every check; one that ran for a while ended normally: read anew now, which watches again
+        boolean shortLived = System.currentTimeMillis()-started < WATCH_MIN_LIFETIME_MS;
+        if (failed || shortLived)
+            { readAgainLater(watchKey); }
+        else
+            {
+            retryDelay.remove(watchKey);
+            readAgainAt.put(watchKey, System.currentTimeMillis());
+            }
+        }
+
+    private static final long WATCH_MIN_LIFETIME_MS = 5000;
+
+    /**
+     * one line of a watch stream, at most {@link #MAX_RESPONSE_SIZE} bytes; buffers left behind are wiped.
+     *
+     * @return the line without its line end; null at the end of the stream
+     * @throws ResponseTooLargeException if the line is longer
+     */
+    static byte[] readWatchLine(InputStream in) throws IOException
+        {
+        byte[] buffer = new byte[8192];
+        int length = 0;
+        int c;
+        while ((c = in.read()) != -1)
+            {
+            if (c == '\n')
+                { break; }
+            if (length == buffer.length)
+                {
+                if (length >= MAX_RESPONSE_SIZE)
+                    {
+                    Arrays.fill(buffer, (byte) 0);
+                    throw new ResponseTooLargeException();
+                    }
+                byte[] larger = Arrays.copyOf(buffer, Math.min(length*2, MAX_RESPONSE_SIZE+1));
+                Arrays.fill(buffer, (byte) 0);
+                buffer = larger;
+                }
+            buffer[length++] = (byte) c;
+            }
+        if ((c == -1) && (length == 0))
+            { return null; }
+        byte[] line = Arrays.copyOf(buffer, length);
+        Arrays.fill(buffer, (byte) 0);
+        return line;
+        }
+
+    private static final java.util.regex.Pattern WATCH_EVENT_TYPE = java.util.regex.Pattern.compile("^\\s*\\{\\s*\"type\"\\s*:\\s*\"([A-Za-z]+)\"");
+
+    /**
+     * the type of a watch event: the API server writes it first ({@code {"type":"MODIFIED","object":...}}), so only the
+     * line's start is looked at. Before 0.9.1 the whole line was searched, so "ADDED" in a value counted as well.
+     *
+     * @return ADDED, MODIFIED, DELETED, BOOKMARK, ERROR; null if the line does not start that way
+     */
+    static String watchEventType(byte[] line)
+        {
+        String start = new String(line, 0, Math.min(line.length, 64), StandardCharsets.ISO_8859_1);
+        java.util.regex.Matcher m = WATCH_EVENT_TYPE.matcher(start);
+        return m.find() ? m.group(1) : null;
         }
 
     /**
@@ -637,6 +787,7 @@ public class KubernetesConfigStorage implements ConfigStorageInstance
         {
         final Map<String, byte[]> data = new HashMap<>();
         final Map<String, byte[]> binaryData = new HashMap<>();
+        final String[] resourceVersion = new String[1];
 
         try
             {
@@ -645,6 +796,7 @@ public class KubernetesConfigStorage implements ConfigStorageInstance
                 private String  currentKey;
                 private boolean inData       = false;
                 private boolean inBinaryData = false;
+                private boolean inMetadata   = false;
 
                 @Override
                 public void consumeObjectEntryStart(int line, int column, int level, String key)
@@ -653,8 +805,9 @@ public class KubernetesConfigStorage implements ConfigStorageInstance
                         {
                         inData = "data".equals(key);
                         inBinaryData = "binaryData".equals(key);
+                        inMetadata = "metadata".equals(key);
                         }
-                    if (level == 2 && (inData || inBinaryData))
+                    if (level == 2 && (inData || inBinaryData || inMetadata))
                         {
                         currentKey = key;
                         }
@@ -663,7 +816,9 @@ public class KubernetesConfigStorage implements ConfigStorageInstance
                 @Override
                 public void consumeString(int line, int column, int level, String string)
                     {
-                    if (level == 2 && (inData || inBinaryData) && currentKey != null)
+                    if (level == 2 && inMetadata && "resourceVersion".equals(currentKey))
+                        { resourceVersion[0] = string; } // where a watch starts, so it does not report the current state as a change
+                    else if (level == 2 && (inData || inBinaryData) && currentKey != null)
                         {
                         try
                             {
@@ -727,6 +882,7 @@ public class KubernetesConfigStorage implements ConfigStorageInstance
                         {
                         inData = false;
                         inBinaryData = false;
+                        inMetadata = false;
                         }
                     }
 
@@ -741,7 +897,7 @@ public class KubernetesConfigStorage implements ConfigStorageInstance
             {
             logger.warn("Kubernetes: JSON parsing failed: "+LogSafe.text(e.getMessage()));
             }
-        return new K8sResourceData(data, binaryData);
+        return new K8sResourceData(data, binaryData, resourceVersion[0]);
         }
 
     @Override
@@ -824,27 +980,52 @@ public class KubernetesConfigStorage implements ConfigStorageInstance
     @Override
     public boolean hasChangedSincePreviousCheck(Object storageInstanceHandle)
         {
-        boolean state = changed;
-        changed = false;
-        return state;
+        String resource = resourceOf(storageInstanceHandle);
+        if (resource == null)
+            { return false; }
+        if (changedResources.remove(resource))
+            { return true; } // a watch reported a change
+        Long due = readAgainAt.get(resource);
+        if ((due != null) && (System.currentTimeMillis() >= due))
+            {
+            readAgainAt.remove(resource, due);
+            return true; // the watch ended, or a read failed: read anew (which watches again)
+            }
+        return false;
         }
 
     @Override
     public void triggerChangeCheck(Object storageInstanceHandle)
         {
-        // Change check is primarily handled by background watches.
+        String resource = resourceOf(storageInstanceHandle);
+        if (resource != null)
+            { changedResources.add(resource); }
+        }
+
+    /** @return the resource a location handle names, as "ns/kind/name"; null if it names none */
+    private String resourceOf(Object handle)
+        {
+        if (handle == null)
+            { return null; }
+        K8sResourceSpec spec = K8sResourceSpec.parse(handle.toString(), this.namespace);
+        return (spec == null) ? null : spec.toString();
         }
 
     @Override
     public void close()
         {
         stopTokenWatcher();
+        httpClient = null; // first: an ending watch then starts no new one
         for (WatchHandle handle : watches.values())
             {
-            handle.close();
+            handle.shutdown();
             }
         watches.clear();
-        httpClient = null;
+        synchronized (lastRead)
+            {
+            lastRead.values().forEach(K8sResourceData::wipe);
+            lastRead.clear();
+            }
         byte[] oldToken = this.token;
         this.token = null;
         if (oldToken != null)
@@ -1045,12 +1226,26 @@ public class KubernetesConfigStorage implements ConfigStorageInstance
 
     private static class WatchHandle
     {
-        private java.util.stream.Stream<String> stream;
+        private InputStream stream;
+        private boolean     closedByUs; // closed by close(), not ended by the server
 
-        public synchronized void setStream(java.util.stream.Stream<String> stream)
+        /** @return false if the storage closed meanwhile; the stream is then closed at once */
+        public synchronized boolean setStream(InputStream stream)
             {
             this.stream = stream;
+            if (closedByUs)
+                { close(); }
+            return !closedByUs;
             }
+
+        /** the storage closes: end the watch for good. */
+        public synchronized void shutdown()
+            {
+            closedByUs = true;
+            close();
+            }
+
+        public synchronized boolean isClosedByUs() { return closedByUs; }
 
         public synchronized void close()
             {
@@ -1113,16 +1308,47 @@ public class KubernetesConfigStorage implements ConfigStorageInstance
     {
         private final Map<String, byte[]> data;
         private final Map<String, byte[]> binaryData;
+        private final String              resourceVersion; // metadata.resourceVersion; null if not known
 
         public K8sResourceData(Map<String, byte[]> data, Map<String, byte[]> binaryData)
             {
+            this(data, binaryData, null);
+            }
+
+        K8sResourceData(Map<String, byte[]> data, Map<String, byte[]> binaryData, String resourceVersion)
+            {
             this.data = data;
             this.binaryData = binaryData;
+            this.resourceVersion = resourceVersion;
             }
 
         public Map<String, byte[]> getData() { return data; }
 
         public Map<String, byte[]> getBinaryData() { return binaryData; }
+
+        String getResourceVersion() { return resourceVersion; }
+
+        /** @return a copy with arrays of its own: a configuration wipes its layers when closed */
+        K8sResourceData copy()
+            { return new K8sResourceData(deepCopy(data), deepCopy(binaryData), resourceVersion); }
+
+        void wipe()
+            {
+            for (Map<String, byte[]> map : Arrays.asList(data, binaryData))
+                {
+                if (map != null)
+                    { map.values().forEach(b->{ if (b != null) Arrays.fill(b, (byte) 0); }); }
+                }
+            }
+
+        private static Map<String, byte[]> deepCopy(Map<String, byte[]> map)
+            {
+            if (map == null)
+                { return null; }
+            Map<String, byte[]> copy = new HashMap<>();
+            map.forEach((k, v)->copy.put(k, (v == null) ? null : v.clone()));
+            return copy;
+            }
     }
 
     private static class KubernetesConfigLayer extends InMemoryLayer

@@ -1,3 +1,6 @@
+---
+description: "mConfig's consolidated design: layered stack, scopes and priorities, self-configuration, core components, operational modes and security."
+---
 # 4.4 mConfig Consolidated Design Document
 
 ## 4.4.1 Overview
@@ -164,7 +167,7 @@ A leaf node in the configuration tree, containing the value and metadata (like t
 - `ADDITIONAL_RUNTIME_DIRECTORIES` and `ADDITIONAL_USER_DIRECTORIES` allow adding custom search paths at runtime.
 - Support the `SCOPENAME ":" PATH` format, allowing paths to be assigned to another scope than their default scope.
   **Exception: POLICY.** In productive mode a `POLICY:` entry fails with a `ConfigException` unless the application
-  set `ALLOW_APPLICATION_POLICY_LOCATIONS` in code. The same guard applies to a secrets provider with scope POLICY
+  set `ALLOW_APPLICATION_POLICY_LOCATIONS` in code. The same guard applies to a secret access instance with scope POLICY
   and to POLICY sources added with `ConfigFactoryBuilder.addSource()`. Storages' own, OS-derived POLICY locations are
   not affected. See [Config Features](25_config_features.md#policy-locations-registered-by-the-application).
 - Prepended to the search list of their respective scope, ensuring they take precedence over default locations.
@@ -218,13 +221,23 @@ A `ConfigEntry` is treated as a secret if its `ConfigEntrySpecification` (from a
 - `ConfigEntryFactory` automatically creates a `SecretConfigEntryLeaf` if the schema marks the key as a secret.
 - **Intelligent Type Selection**: When creating a secret entry, the factory chooses a `SecretType` (e.g., `PLAIN_TEXT` vs `SYMMETRIC_KEY`) based on the requested `ConfigEntryType`.
 
-### 4.4.6.3 External Secrets Providers
-External authentication (e.g., towards networked sources like HashiCorp Vault) 
-can be integrated via specialized modules implementing `ConfigSecretsProvider` and `ConfigSecretsInstance`, contributed through the module descriptor (needs `mconfigsecrets`; mConfig ships no provider).
-- Secret providers are initialized during the configuration loading phase.
-- They can receive a `ConfigurationPhaseWrapper` to access 
-partially loaded configurations for their own initialization
-(e.g., to read the Vault address from a local file).
+### 4.4.6.3 Secret Stores and Secret Access
+Terms as in the [Glossary](47_glossary.md): a *secret store* (commonly *secrets provider*) keeps secrets and
+guards access to them; a *connector* module gives mConfig access to it over its protocol or library (*mediated
+access*). With *direct access*, mConfig reads the secret itself, with nothing external in between (mounted Kubernetes
+Secret volumes; planned: Java KeyStore / PKCS#12 files, encrypted values).
+
+How a module delivers secrets is a separate question:
+- **Whole configurations** go through the storage SPI. The connectors for HashiCorp Vault, AWS Secrets Manager and
+  Kubernetes Secrets work this way; their entries arrive marked secret.
+- **Single secrets on request** (an OS credential store, a KMS, an HSM, a key store file) go through
+  `ConfigSecretAccess` and `ConfigSecretAccessInstance` (since 0.9.1; `ConfigSecretsProvider` /
+  `ConfigSecretsInstance` in 0.9.0), contributed through the module descriptor (`.secretAccess(...)`; needs
+  `mconfigsecrets`, which presents each one as a storage provider). No module of mConfig uses it yet.
+  - Its instances start with the factory, like storage instances.
+  - `defaultInstances()` and `open()` receive a `BootstrapConfigContext`, through which the module reads its own
+    bootstrap configuration from the scopes already available (e.g., the address of its secret store from a local
+    file).
 
 ## 4.4.7 Format Specifics
 

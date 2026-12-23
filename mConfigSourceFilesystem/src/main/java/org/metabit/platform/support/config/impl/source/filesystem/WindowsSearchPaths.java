@@ -69,8 +69,8 @@ class WindowsSearchPaths implements SearchPathInitializer
                 storage.logInfo("XDG_CONFIG_HOME contains an invalid path, ignoring: " + xdgConfig);
                 }
             }
-        // application roaming path
-        storage.addAbsolutePathToSearchList(searchList, getEnv("AppData"), ConfigScope.USER, companyName, applicationName, subDir);
+        // application roaming path; Microsoft's place for user settings, so new USER files go here (since 0.9.1)
+        storage.addPreferredAbsolutePathToSearchList(searchList, getEnv("AppData"), ConfigScope.USER, companyName, applicationName, subDir);
         // "%LocalAppData%" -- this is not to be moved with the user (no roaming)
         storage.addAbsolutePathToSearchList(searchList, getEnv("LocalAppData"), ConfigScope.USER, companyName, applicationName, subDir);
         // application userdata path
@@ -106,7 +106,8 @@ class WindowsSearchPaths implements SearchPathInitializer
         // HOST scope. hardware/sandbox specific
 
         // 1st Priority: %ProgramData% (The gold standard for file-based machine config).
-        storage.addAbsolutePathToSearchList(searchList, getEnv("ProgramData"), ConfigScope.HOST, companyName, applicationName, subDir);
+        // where new HOST files go (since 0.9.1)
+        storage.addPreferredAbsolutePathToSearchList(searchList, getEnv("ProgramData"), ConfigScope.HOST, companyName, applicationName, subDir);
 
         // 2nd Priority: Windows Registry (HKLM\Software\...)
         // -- this is not a directory; separate mConfig modules for Windows Registry handle the access. No init here.

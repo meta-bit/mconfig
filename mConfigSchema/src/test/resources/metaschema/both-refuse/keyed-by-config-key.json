@@ -1,0 +1,5 @@
+{
+  "x-why": "an object keyed by configuration key is not a schema; it would parse to an empty one",
+  "server/port": { "TYPE": "NUMBER", "DEFAULT": 8080 },
+  "server/host": { "TYPE": "STRING" }
+}

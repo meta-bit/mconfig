@@ -1,0 +1,4 @@
+[
+  { "KEY": "server/port", "TYPE": " NUMBER ", "WRITE_SCOPE": "user", "ARITY": "1 .. 5",
+    "x-why": "mConfig trims enumerated values and ignores their case; the canonical form has neither blanks nor lower case" }
+]

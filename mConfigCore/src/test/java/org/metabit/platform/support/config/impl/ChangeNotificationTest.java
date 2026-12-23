@@ -2,89 +2,85 @@ package org.metabit.platform.support.config.impl;
 
 import org.junit.jupiter.api.Test;
 import org.metabit.platform.support.config.*;
-import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
+import org.metabit.platform.support.config.interfaces.ConfigLayerInterface;
 import org.metabit.platform.support.config.mockups.MockConfigFactory;
-
 import org.metabit.platform.support.config.spi.InMemoryLayer;
-import org.metabit.platform.support.config.source.core.InMemoryLayerStorage;
 
-import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+/**
+ * location subscribers: a value written at RUNTIME is found by the factory's change check, the layer is read anew, and
+ * the subscriber is told afterwards, with the layer's location.
+ */
 public class ChangeNotificationTest
 {
-    @Test
-    void testBasicNotification() throws InterruptedException
+    private static InMemoryLayer runtimeLayer(LayeredConfiguration cfg)
         {
-        MockConfigFactory factory = new MockConfigFactory();
-        Configuration cfg = factory.getConfig("test");
-        LayeredConfiguration layeredCfg = (LayeredConfiguration) cfg;
-
-        // Ensure we have an entry.
-        cfg.put("testkey", "initial", ConfigScope.RUNTIME);
-        
-        // Initial check to prime the EntryChangeChecker
-        layeredCfg.changeChecker.checkAndNotify(layeredCfg.configs, layeredCfg.changeNotifier);
-
-        CountDownLatch latch = new CountDownLatch(1);
-        AtomicReference<ConfigLocation> notifiedLocation = new AtomicReference<>();
-        
-        cfg.subscribeToUpdates(loc -> 
-            {
-            notifiedLocation.set(loc);
-            latch.countDown();
-            });
-            
-        // Now change the value
-        cfg.put("testkey", "changed", ConfigScope.RUNTIME);
-        
-        // InMemoryLayerStorage requires manual trigger of change flag for this test
-        InMemoryLayer layer = null;
-        for (org.metabit.platform.support.config.interfaces.ConfigLayerInterface l : layeredCfg.configs)
+        for (ConfigLayerInterface l : cfg.layersSnapshot())
             {
             if (l instanceof InMemoryLayer)
-                {
-                layer = (InMemoryLayer) l;
-                break;
-                }
+                { return (InMemoryLayer) l; }
             }
-        assertNotNull(layer);
-        InMemoryLayerStorage source = (InMemoryLayerStorage) layer.getLocation().getStorage();
-        source.triggerChangeCheck(null);
-        
-        // Now run the checker again
-        layeredCfg.changeChecker.checkAndNotify(layeredCfg.configs, layeredCfg.changeNotifier);
-        
-        assertTrue(latch.await(5, TimeUnit.SECONDS), "Notification should be received after change");
-        assertEquals(layer.getLocation(), notifiedLocation.get());
+        return null;
         }
 
     @Test
-    void testUnsubscribe() throws InterruptedException
+    void subscriberIsToldAfterTheChange() throws InterruptedException
         {
         MockConfigFactory factory = new MockConfigFactory();
         Configuration cfg = factory.getConfig("test");
-        LayeredConfiguration layeredCfg = (LayeredConfiguration) cfg;
+        cfg.put("testkey", "initial", ConfigScope.RUNTIME);
 
-        CountDownLatch latch = new CountDownLatch(1);
-        java.util.function.Consumer<ConfigLocation> listener = loc -> latch.countDown();
-        
+        LinkedBlockingQueue<String> seen = new LinkedBlockingQueue<>();
+        LinkedBlockingQueue<ConfigLocation> where = new LinkedBlockingQueue<>();
+        cfg.subscribeToUpdates(loc ->
+            {
+            where.add(loc);
+            seen.add(cfg.getString("testkey"));
+            });
+
+        cfg.put("testkey", "changed", ConfigScope.RUNTIME); // the in-memory storage notes the change
+        factory.ctx.getSourceChangeChecker().checkNow();
+
+        assertEquals("changed", seen.poll(5, TimeUnit.SECONDS), "told, and reading in the listener gives the new value");
+        assertEquals(runtimeLayer((LayeredConfiguration) cfg).getLocation(), where.poll());
+        assertNull(seen.poll(300, TimeUnit.MILLISECONDS), "told once");
+        }
+
+    @Test
+    void nothingChangedNothingTold() throws InterruptedException
+        {
+        MockConfigFactory factory = new MockConfigFactory();
+        Configuration cfg = factory.getConfig("test");
+        cfg.put("testkey", "initial", ConfigScope.RUNTIME);
+        factory.ctx.getSourceChangeChecker().checkNow(); // the write before subscribing is not news
+        LinkedBlockingQueue<ConfigLocation> where = new LinkedBlockingQueue<>();
+        cfg.subscribeToUpdates(where::add);
+
+        cfg.put("testkey", "initial", ConfigScope.RUNTIME); // the same value again
+        factory.ctx.getSourceChangeChecker().checkNow();
+
+        assertNull(where.poll(500, TimeUnit.MILLISECONDS), "the value is what it was: no notification");
+        }
+
+    @Test
+    void unsubscribedIsNotTold() throws InterruptedException
+        {
+        MockConfigFactory factory = new MockConfigFactory();
+        Configuration cfg = factory.getConfig("test");
+        LinkedBlockingQueue<ConfigLocation> where = new LinkedBlockingQueue<>();
+        Consumer<ConfigLocation> listener = where::add;
         cfg.subscribeToUpdates(listener);
         cfg.unsubscribeFromUpdates(listener);
-            
-        // Trigger a change
-        // MockConfigFactory manually adds an InMemoryLayerStorage to search list
-        ConfigStorageLocation loc = factory.ctx.getSearchList().getEntries().get(0);
-        InMemoryLayerStorage source = (InMemoryLayerStorage) loc.getStorage();
-        
-        assertNotNull(source);
-        source.triggerChangeCheck(null);
-        layeredCfg.changeChecker.checkAndNotify(layeredCfg.configs, layeredCfg.changeNotifier);
-        
-        assertFalse(latch.await(1, TimeUnit.SECONDS), "Notification should NOT be received after unsubscribe");
+
+        cfg.put("testkey", "value", ConfigScope.RUNTIME);
+        factory.ctx.getSourceChangeChecker().checkNow();
+
+        assertNull(where.poll(500, TimeUnit.MILLISECONDS), "Notification should NOT be received after unsubscribe");
         }
 }
 //___EOF___

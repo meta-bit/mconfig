@@ -36,4 +36,11 @@ public class CommonOptions
 
     @Option(names = {"-W", "--whitesmiths"}, description = "Use Moderate Whitesmiths indentation for JSON/YAML/TOML output")
     public boolean whitesmiths;
+
+    @Option(names = {"-P", "--path"}, paramLabel = "[SCOPE:]DIR",
+            description = "Also search this directory (repeatable); RUNTIME scope unless a scope is given, e.g. USER:/tmp/conf")
+    public java.util.List<String> paths;
+
+    @Option(names = {"--exclusive"}, description = "Search only the directories given with -P: no standard directories, environment variables or bundled files")
+    public boolean exclusive;
 }

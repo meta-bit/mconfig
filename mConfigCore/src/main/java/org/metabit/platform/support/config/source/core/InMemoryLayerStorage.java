@@ -22,6 +22,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * in-memory storage: one layer per configuration in one fixed scope, not persisted. Core contributes two:
@@ -33,7 +34,7 @@ public class InMemoryLayerStorage implements ConfigStorageInstance
     private       ConfigFactoryContext              ctx;
     private       ConfigStorageLocation             ourLocation;
     private final Map<String, ConfigLayerInterface> configInstances;
-    private       boolean                           hasChanged;
+    private final AtomicBoolean                     hasChanged = new AtomicBoolean(); // set by writers, taken by the change check
     private final ConfigScope                       fixedScope;
 
     /** an in-memory storage for the RUNTIME scope. */
@@ -49,7 +50,6 @@ public class InMemoryLayerStorage implements ConfigStorageInstance
         {
         this.configInstances = new HashMap<>();
         this.fixedScope = scope;
-        this.hasChanged = false;
         }
 
     /**
@@ -123,6 +123,9 @@ public class InMemoryLayerStorage implements ConfigStorageInstance
     public ConfigLayerInterface createConfigurationLayer(String sanitizedConfigName, ConfigStorageLocation location, ConfigSchema configScheme, LayeredConfigurationInterface layeredConfiguration)
         {
         logger.debug("trying to create config \""+sanitizedConfigName+"\" inside memory storage for scope "+location.getScope());
+        ConfigLayerInterface existing = this.configInstances.get(sanitizedConfigName);
+        if (existing != null)
+            { return existing; } // one layer per configuration: replacing it would lose what was written to it
         InMemoryLayer instance = new InMemoryLayer(ctx, location, location.getScope());
         this.configInstances.put(sanitizedConfigName, instance);
         return instance;
@@ -139,15 +142,13 @@ public class InMemoryLayerStorage implements ConfigStorageInstance
     @Override
     public boolean hasChangedSincePreviousCheck(Object storageInstanceHandle)
         {
-        boolean tmp = hasChanged;
-        hasChanged = false;
-        return tmp;
+        return hasChanged.getAndSet(false); // one location: the factory's change check is the only one asking
         }
 
     @Override
     public void triggerChangeCheck(Object storageInstanceHandle)
         {
-        hasChanged = true;
+        hasChanged.set(true);
         }
 
     @Override

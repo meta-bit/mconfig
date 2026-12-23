@@ -2,7 +2,6 @@ package org.metabit.platform.support.config.spi;
 
 import org.metabit.platform.support.config.*;
 import org.metabit.platform.support.config.impl.util.ConfigTypeConverter;
-import org.metabit.platform.support.config.interfaces.ConfigStorageInstance;
 import org.metabit.platform.support.config.interfaces.SecretType;
 import org.metabit.platform.support.config.interfaces.SecretValue;
 
@@ -130,8 +129,7 @@ public class GenericConfigEntryLeaf extends AbstractConfigEntry implements Secre
     @Override
     public void putString(String newValue) throws ConfigCheckedException
         {
-        ConfigStorageInstance storage = this.meta.getLocation().getStorage();
-        if (!storage.isGenerallyWriteable())
+        if (!this.meta.getLocation().isWriteable()) // storage and read-only marks (MLIB-197)
             {
             throw new ConfigCheckedException(ConfigCheckedException.ConfigExceptionReason.NOT_WRITEABLE);
             }
@@ -142,10 +140,9 @@ public class GenericConfigEntryLeaf extends AbstractConfigEntry implements Secre
     @Override
     public void putValue(Object newValue, ConfigEntryType newValueType) throws ConfigCheckedException
         {
-        ConfigStorageInstance storage = this.meta.getLocation().getStorage();
-        if (!storage.isGenerallyWriteable())
+        if (!this.meta.getLocation().isWriteable()) // storage and read-only marks (MLIB-197)
             {
-                throw new ConfigCheckedException(ConfigCheckedException.ConfigExceptionReason.NOT_WRITEABLE);
+            throw new ConfigCheckedException(ConfigCheckedException.ConfigExceptionReason.NOT_WRITEABLE);
             }
         this.value = newValue;
         this.type = newValueType;

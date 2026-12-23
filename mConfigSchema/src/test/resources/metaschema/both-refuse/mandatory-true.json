@@ -1,0 +1,3 @@
+[
+  { "KEY": "server/port", "TYPE": "NUMBER", "MANDATORY": true, "x-why": "the MANDATORY block is an object; an entry that must be present uses FLAGS MANDATORY" }
+]

@@ -42,8 +42,9 @@ compiled against the current API on every build.
 - **Override a value per deployment or container:** environment variable
   `<APP>_<CONFIG>_<KEY>` with `mconfigsourceenvvar`; `/` becomes `_`, a literal `_` becomes `__`
   (Templates, section 4).
-- **Hot reload, also for Kubernetes ConfigMaps:** read values on use; `subscribeToUpdates()` only to
-  react (Templates, sections 5 and 6).
+- **Hot reload, also for Kubernetes ConfigMaps and Secrets, Vault and AWS Secrets Manager:** read values on use;
+  `subscribeToUpdates()` only to react (Templates, sections 5 and 6). Since 0.9.1 every storage's changes reach
+  running configurations, except the Windows registry (read at start).
 - **Passwords and tokens:** `"SECRET": true` in the schema plus `getSecret()`; there is no Secret
   entry type (Section 4.3; Templates, section 7).
 - **Tests that leave the machine's configuration alone:** `builder.setTestMode(true)`; environment variables
@@ -107,6 +108,14 @@ e.g., `src/main/resources/.config/metabit/demoApp/network.properties` and `src/m
 ### 2.3 Module Selection
 - `mconfigbasic`: lightweight, purely file-based Java projects. Core, schema, secrets, filesystem, JAR, java-properties, util.
 - `mconfigstandard`: cloud-native environments needing environment variables, JSON/YAML/TOML (Jackson), INI, slf4j, or the Windows registry.
+
+**Comments:** mConfig keeps comments and entry order when it writes `.properties`, INI, TOML (`mconfigformattoml`)
+and YAML via SnakeYAML. The Jackson modules in `mconfigstandard` drop comments in YAML/TOML files. If a project writes
+YAML or TOML that people edit, add `mconfigformatyamlwithsnakeyaml` / `mconfigformattoml` and set
+`DISABLED_MODULE_IDS=format-yaml-jackson,format-toml-jackson` in the component file
+(`documentation/src/site/markdown/24_comment_handling.md`). 
+Never round-trip a configuration file through
+`java.util.Properties.store()` or a data-binding library; that loses comments and order. Use mConfig instead.
 
 Artifact IDs are lowercase; `groupId` is `org.metabit.platform.support.config`.
 
@@ -210,12 +219,16 @@ Security-relevant, and easy to get subtly wrong. There is no "Secret" entry type
 - **Scope of protection**: mConfig prevents *accidental disclosure*. It does not protect secrets in
   process memory (heap dumps, debuggers, same-process code); do not describe it as doing so.
   Wipe-on-close covers in-memory, env-var, Vault, AWS and Kubernetes layers, not file layers yet.
-- **Sources**: Vault, AWS Secrets Manager and Kubernetes are opt-in *storage modules*, not secrets
-  providers. The extension point is `ConfigSecretsProvider` / `ConfigSecretsInstance` (core), contributed
-  by a module through `.secretsProvider(...)` in its descriptor; the module needs `mconfigsecrets`, which turns
-  providers into storages (without it a provider is refused: `SECRETS_ADAPTER_MISSING`). Applications add an
-  instance with `addSource(SourceSpec.of(scope, StorageInstanceSpec.builder("<providerID>")...build(), null))`.
-  mConfig ships no provider - do not generate code that assumes one (e.g. an ID "hashicorp-vault"). The old
+- **Sources**: secret values come from secret stores (what users call *secrets providers*) through opt-in
+  *connector* modules: Vault, AWS Secrets Manager, and Kubernetes (API, and mounted Secret volumes through
+  `mconfigsourcemountedsecrets`, which it brings along). They deliver whole configurations as storages. Never write
+  that mConfig "ships no secrets provider": in the everyday sense these are secrets providers.
+  The separate interface for single secrets on request is `ConfigSecretAccess` / `ConfigSecretAccessInstance` (core;
+  since 0.9.1, `ConfigSecretsProvider` / `ConfigSecretsInstance` in 0.9.0), contributed by a module through
+  `.secretAccess(...)` in its descriptor; the module needs `mconfigsecrets`, which turns secret accesses into storages
+  (without it one is refused: `SECRETS_ADAPTER_MISSING`). Applications add an instance with
+  `addSource(SourceSpec.of(scope, StorageInstanceSpec.builder("<accessID>")...build(), null))`. No module of mConfig
+  implements it yet - do not generate code that assumes one (e.g. an ID "keychain"). The old
   `ConfigSecretsProviderInterface`, `addSecretsProvider()` and `SECRETS_PROVIDER*` settings are removed.
 - **Where values may go**: a secret stays intact in its own storage (writing back to the same file
   keeps it), but never goes into another context: `ConfigMapper.saveTo()` leaves it out, CLI and
@@ -308,8 +321,15 @@ Full definitions: `documentation/src/site/markdown/47_glossary.md`. Use the term
   `.config/<company>/<app>/mconfig.properties`. Not the SPI `ConfigFactoryComponent`, which is a
   **factory hook** and is renamed `ConfigFactoryHook` (and `getComponentID()` → `getHookID()`) since 0.9.0.
 - **Provider**: the plug-in for one kind of external system, creating or supplying instances
-  (Terraform/OAuth sense): storage provider (`ConfigStorageProvider`, planned 0.9.0), secrets provider.
-  The ServiceLoader "service provider" is Java's term, not mConfig's.
+  (Terraform/OAuth sense): storage provider (`ConfigStorageProvider`). The ServiceLoader "service provider" is Java's
+  term, not mConfig's. "Secrets provider" is the everyday word for a secret store or its connector; do not use it for
+  the interface.
+- **Secret store**: external system keeping and guarding secrets (Vault, AWS Secrets Manager, Kubernetes, OS credential
+  store, HSM). **Connector**: module giving mConfig access to one. **Direct access**: mConfig reads the secret
+  itself, nothing external in between (mounted Kubernetes Secret volumes; planned: Java KeyStore / PKCS#12 files,
+  encrypted values); **mediated access**: an external system, library or protocol sits in between and guards the
+  secret (Vault, AWS Secrets Manager, Kubernetes API; planned: OS credential stores). **Secret access** (`ConfigSecretAccess`, since 0.9.1): the interface for single
+  secrets on request, for either kind; whole configurations use the storage SPI.
 - **Module** (since 0.9.0): a JAR announcing itself through `ConfigModuleInterface` / `ConfigModuleDescriptor`;
   not a JPMS module. **Contribution**: one thing a module adds (storage, format, logger, factory hook, …).
   **Capability**: a job only one module may do at a time (e.g. `kubernetes`); it owns a feature prefix.

@@ -1,0 +1,3 @@
+[
+  { "KEY": "server/port", "TYPE": "NUMBER", "DEFAULT": 8080, "DESCRIPTION": "SchemaDiscoveryIT: a schema on the class path applies" }
+]

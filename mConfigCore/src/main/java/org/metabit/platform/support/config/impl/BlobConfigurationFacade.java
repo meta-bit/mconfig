@@ -96,83 +96,83 @@ public class BlobConfigurationFacade extends AbstractConfiguration implements Co
         }
 
     @Override
-    public void put(String fullKey, List<String> value, ConfigScope scope)
+    public ConfigWriteResult put(String fullKey, List<String> value, ConfigScope scope)
             throws ConfigException
         {
-        try { putGeneric(fullKey, value, ConfigEntryType.MULTIPLE_STRINGS, scope); }
+        try { return putGeneric(fullKey, value, ConfigEntryType.MULTIPLE_STRINGS, scope); }
         catch (ConfigCheckedException e) { throw new ConfigException(e); }
         }
 
     @Override
-    public void put(String fullKey, Integer value, ConfigScope scope)
+    public ConfigWriteResult put(String fullKey, Integer value, ConfigScope scope)
             throws ConfigException
         {
-        try { putGeneric(fullKey, value, ConfigEntryType.NUMBER, scope); }
+        try { return putGeneric(fullKey, value, ConfigEntryType.NUMBER, scope); }
         catch (ConfigCheckedException e) { throw new ConfigException(e); }
         }
 
     @Override
-    public void put(String fullKey, Double value, ConfigScope scope)
+    public ConfigWriteResult put(String fullKey, Double value, ConfigScope scope)
             throws ConfigException
         {
-        try { putGeneric(fullKey, value, ConfigEntryType.NUMBER, scope); }
+        try { return putGeneric(fullKey, value, ConfigEntryType.NUMBER, scope); }
         catch (ConfigCheckedException e) { throw new ConfigException(e); }
         }
 
     @Override
-    public void put(String fullKey, BigInteger value, ConfigScope scope)
+    public ConfigWriteResult put(String fullKey, BigInteger value, ConfigScope scope)
             throws ConfigException
         {
-        try { putGeneric(fullKey, value, ConfigEntryType.NUMBER, scope); }
+        try { return putGeneric(fullKey, value, ConfigEntryType.NUMBER, scope); }
         catch (ConfigCheckedException e) { throw new ConfigException(e); }
         }
 
     @Override
-    public void put(String fullKey, BigDecimal value, ConfigScope scope)
+    public ConfigWriteResult put(String fullKey, BigDecimal value, ConfigScope scope)
             throws ConfigException
         {
-        try { putGeneric(fullKey, value, ConfigEntryType.NUMBER, scope); }
+        try { return putGeneric(fullKey, value, ConfigEntryType.NUMBER, scope); }
         catch (ConfigCheckedException e) { throw new ConfigException(e); }
         }
 
     @Override
-    public void put(String fullKey, Boolean value, ConfigScope scope)
+    public ConfigWriteResult put(String fullKey, Boolean value, ConfigScope scope)
             throws ConfigException
         {
-        try { putGeneric(fullKey, value, ConfigEntryType.BOOLEAN, scope); }
+        try { return putGeneric(fullKey, value, ConfigEntryType.BOOLEAN, scope); }
         catch (ConfigCheckedException e) { throw new ConfigException(e); }
         }
 
     @Override
-    public void put(String fullKey, String value, ConfigScope scope)
+    public ConfigWriteResult put(String fullKey, String value, ConfigScope scope)
             throws ConfigException
         {
-        try { putGeneric(fullKey, value, ConfigEntryType.STRING, scope); }
+        try { return putGeneric(fullKey, value, ConfigEntryType.STRING, scope); }
         catch (ConfigCheckedException e) { throw new ConfigException(e); }
         }
 
     @Override
-    public void put(String fullKey, byte[] value, ConfigScope scope)
+    public ConfigWriteResult put(String fullKey, byte[] value, ConfigScope scope)
             throws ConfigException
         {
-        try { putGeneric(fullKey, value, ConfigEntryType.BYTES, scope); }
+        try { return putGeneric(fullKey, value, ConfigEntryType.BYTES, scope); }
         catch (ConfigCheckedException e) { throw new ConfigException(e); }
         }
 
     @Override
-    public void put(String fullKey, Long value, ConfigScope scope)
+    public ConfigWriteResult put(String fullKey, Long value, ConfigScope scope)
             throws ConfigException
         {
-        try { putGeneric(fullKey, value, ConfigEntryType.NUMBER, scope); }
+        try { return putGeneric(fullKey, value, ConfigEntryType.NUMBER, scope); }
         catch (ConfigCheckedException e) { throw new ConfigException(e); }
         }
 
     @Override
-    protected void putGeneric(String fullKey, Object value, ConfigEntryType type, ConfigScope scope)
+    protected ConfigWriteResult putGeneric(String fullKey, Object value, ConfigEntryType type, ConfigScope scope)
             throws ConfigCheckedException
         {
-        if (value == null)
-            return; // ignore
+        if (value == null) // nothing to write; ignored silently before 0.9.1
+            throw new ConfigException(ConfigException.ConfigExceptionReason.ARGUMENT_INVALID);
         if ((fullKey == null) || (fullKey.isEmpty()))
             {
             byte[] bytes;
@@ -184,8 +184,7 @@ public class BlobConfigurationFacade extends AbstractConfiguration implements Co
                 {
                 bytes = String.valueOf(value).getBytes(StandardCharsets.UTF_8);
                 }
-            inner.putBlob(bytes, scope);
-            return;
+            return inner.putBlob(bytes, scope);
             }
         // else
         logger.warn("BLOB write access attempted with invalid key: "+fullKey);
@@ -194,138 +193,138 @@ public class BlobConfigurationFacade extends AbstractConfiguration implements Co
 
     /** {@inheritDoc} */
     @Override
-    public void put(final String fullKey, final byte[] value, final EnumSet<ConfigScope> scopes)
+    public ConfigWriteResult put(final String fullKey, final byte[] value, final EnumSet<ConfigScope> scopes)
             throws ConfigException
         {
         if (value == null)
-            return; // ignore
+            throw new ConfigException(ConfigException.ConfigExceptionReason.ARGUMENT_INVALID); // ignored before 0.9.1
         if ((fullKey == null) || ("".equalsIgnoreCase(fullKey)))
             {
-            inner.putBlob(value, scopes);
-            return;
+            return inner.putBlob(value, scopes);
             }
         // else
         logger.warn("BLOB write access attempted with invalid key: "+fullKey);
+        throw new UnsupportedOperationException("invalid with BLOB configurations: nested keys not supported"); // ignored before 0.9.1
         }
 
     @Override
-    public void put(String fullKey, List<String> value, EnumSet<ConfigScope> scopes)
+    public ConfigWriteResult put(String fullKey, List<String> value, EnumSet<ConfigScope> scopes)
             throws ConfigException
         {
         if (value == null)
-            return; // ignore
+            throw new ConfigException(ConfigException.ConfigExceptionReason.ARGUMENT_INVALID); // ignored before 0.9.1
         if ((fullKey == null) || ("".equalsIgnoreCase(fullKey)))
             {
-            inner.putBlob(String.join("|", value).getBytes(StandardCharsets.UTF_8), scopes); // Heuristic
-            return;
+            return inner.putBlob(String.join("|", value).getBytes(StandardCharsets.UTF_8), scopes); // Heuristic
             }
         // else
         logger.warn("BLOB write access attempted with invalid key: "+fullKey);
+        throw new UnsupportedOperationException("invalid with BLOB configurations: nested keys not supported"); // ignored before 0.9.1
         }
 
     @Override
-    public void put(String fullKey, Integer value, EnumSet<ConfigScope> scopes)
+    public ConfigWriteResult put(String fullKey, Integer value, EnumSet<ConfigScope> scopes)
             throws ConfigException
         {
         if (value == null)
-            return; // ignore
+            throw new ConfigException(ConfigException.ConfigExceptionReason.ARGUMENT_INVALID); // ignored before 0.9.1
         if ((fullKey == null) || ("".equalsIgnoreCase(fullKey)))
             {
-            inner.putBlob(String.valueOf(value).getBytes(StandardCharsets.UTF_8), scopes);
-            return;
+            return inner.putBlob(String.valueOf(value).getBytes(StandardCharsets.UTF_8), scopes);
             }
         // else
         logger.warn("BLOB write access attempted with invalid key: "+fullKey);
+        throw new UnsupportedOperationException("invalid with BLOB configurations: nested keys not supported"); // ignored before 0.9.1
         }
 
     @Override
-    public void put(String fullKey, Double value, EnumSet<ConfigScope> scopes)
+    public ConfigWriteResult put(String fullKey, Double value, EnumSet<ConfigScope> scopes)
             throws ConfigException
         {
         if (value == null)
-            return; // ignore
+            throw new ConfigException(ConfigException.ConfigExceptionReason.ARGUMENT_INVALID); // ignored before 0.9.1
         if ((fullKey == null) || ("".equalsIgnoreCase(fullKey)))
             {
-            inner.putBlob(String.valueOf(value).getBytes(StandardCharsets.UTF_8), scopes);
-            return;
+            return inner.putBlob(String.valueOf(value).getBytes(StandardCharsets.UTF_8), scopes);
             }
         // else
         logger.warn("BLOB write access attempted with invalid key: "+fullKey);
+        throw new UnsupportedOperationException("invalid with BLOB configurations: nested keys not supported"); // ignored before 0.9.1
         }
 
     @Override
-    public void put(String fullKey, BigInteger value, EnumSet<ConfigScope> scopes)
+    public ConfigWriteResult put(String fullKey, BigInteger value, EnumSet<ConfigScope> scopes)
             throws ConfigException
         {
         if (value == null)
-            return; // ignore
+            throw new ConfigException(ConfigException.ConfigExceptionReason.ARGUMENT_INVALID); // ignored before 0.9.1
         if ((fullKey == null) || ("".equalsIgnoreCase(fullKey)))
             {
-            inner.putBlob(String.valueOf(value).getBytes(StandardCharsets.UTF_8), scopes);
-            return;
+            return inner.putBlob(String.valueOf(value).getBytes(StandardCharsets.UTF_8), scopes);
             }
         // else
         logger.warn("BLOB write access attempted with invalid key: "+fullKey);
+        throw new UnsupportedOperationException("invalid with BLOB configurations: nested keys not supported"); // ignored before 0.9.1
         }
 
     @Override
-    public void put(String fullKey, BigDecimal value, EnumSet<ConfigScope> scopes)
+    public ConfigWriteResult put(String fullKey, BigDecimal value, EnumSet<ConfigScope> scopes)
             throws ConfigException
         {
         if (value == null)
-            return; // ignore
+            throw new ConfigException(ConfigException.ConfigExceptionReason.ARGUMENT_INVALID); // ignored before 0.9.1
         if ((fullKey == null) || ("".equalsIgnoreCase(fullKey)))
             {
-            inner.putBlob(String.valueOf(value).getBytes(StandardCharsets.UTF_8), scopes);
-            return;
+            return inner.putBlob(String.valueOf(value).getBytes(StandardCharsets.UTF_8), scopes);
             }
         // else
         logger.warn("BLOB write access attempted with invalid key: "+fullKey);
+        throw new UnsupportedOperationException("invalid with BLOB configurations: nested keys not supported"); // ignored before 0.9.1
         }
 
     @Override
-    public void put(String fullKey, Boolean value, EnumSet<ConfigScope> scopes)
+    public ConfigWriteResult put(String fullKey, Boolean value, EnumSet<ConfigScope> scopes)
             throws ConfigException
         {
         if (value == null)
-            return; // ignore
+            throw new ConfigException(ConfigException.ConfigExceptionReason.ARGUMENT_INVALID); // ignored before 0.9.1
         if ((fullKey == null) || ("".equalsIgnoreCase(fullKey)))
             {
-            inner.putBlob(String.valueOf(value).getBytes(StandardCharsets.UTF_8), scopes);
-            return;
+            return inner.putBlob(String.valueOf(value).getBytes(StandardCharsets.UTF_8), scopes);
             }
         // else
         logger.warn("BLOB write access attempted with invalid key: "+fullKey);
+        throw new UnsupportedOperationException("invalid with BLOB configurations: nested keys not supported"); // ignored before 0.9.1
         }
 
     @Override
-    public void put(String fullKey, String value, EnumSet<ConfigScope> scopes)
+    public ConfigWriteResult put(String fullKey, String value, EnumSet<ConfigScope> scopes)
             throws ConfigException
         {
         if (value == null)
-            return; // ignore
+            throw new ConfigException(ConfigException.ConfigExceptionReason.ARGUMENT_INVALID); // ignored before 0.9.1
         if ((fullKey == null) || ("".equalsIgnoreCase(fullKey)))
             {
-            inner.putBlob(value.getBytes(StandardCharsets.UTF_8), scopes);
-            return;
+            return inner.putBlob(value.getBytes(StandardCharsets.UTF_8), scopes);
             }
         // else
         logger.warn("BLOB write access attempted with invalid key: "+fullKey);
+        throw new UnsupportedOperationException("invalid with BLOB configurations: nested keys not supported"); // ignored before 0.9.1
         }
 
     @Override
-    public void put(String fullKey, Long value, EnumSet<ConfigScope> scopes)
+    public ConfigWriteResult put(String fullKey, Long value, EnumSet<ConfigScope> scopes)
             throws ConfigException
         {
         if (value == null)
-            return; // ignore
+            throw new ConfigException(ConfigException.ConfigExceptionReason.ARGUMENT_INVALID); // ignored before 0.9.1
         if ((fullKey == null) || ("".equalsIgnoreCase(fullKey)))
             {
-            inner.putBlob(String.valueOf(value).getBytes(StandardCharsets.UTF_8), scopes);
-            return;
+            return inner.putBlob(String.valueOf(value).getBytes(StandardCharsets.UTF_8), scopes);
             }
         // else
         logger.warn("BLOB write access attempted with invalid key: "+fullKey);
+        throw new UnsupportedOperationException("invalid with BLOB configurations: nested keys not supported"); // ignored before 0.9.1
         }
 
     // -------------------------------------------------------------------------

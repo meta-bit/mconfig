@@ -1,3 +1,6 @@
+---
+description: "Read configuration from Apache ZooKeeper with mConfig's experimental ZooKeeper source: bootstrap settings, znode layout, usage, test mode."
+---
 # ZooKeeper Configuration Source (Experimental)
 
 The `mConfigSourceZooKeeper` module allows mConfig to retrieve configuration data from an Apache ZooKeeper ensemble. This is particularly useful for cluster-wide or organization-wide settings.

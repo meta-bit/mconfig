@@ -39,6 +39,7 @@ public class SimpleKeyConfigEntryWrapper implements ConfigEntry
     @Override public java.time.Duration getValueAsDuration() throws ConfigCheckedException { return delegate.getValueAsDuration(); }
     @Override public ConfigScope getScope() { return delegate.getScope(); }
     @Override public ConfigEntryType getType() { return delegate.getType(); }
+    @Override public ConfigEntryType getStorageType() { return delegate.getStorageType(); }
     @Override public ConfigLocation getLocation() { return delegate.getLocation(); }
     @Override public java.net.URI getURI() { return delegate.getURI(); }
     @Override public org.metabit.platform.support.config.interfaces.ConfigEntrySpecification getSpecification() throws ConfigCheckedException { return delegate.getSpecification(); }

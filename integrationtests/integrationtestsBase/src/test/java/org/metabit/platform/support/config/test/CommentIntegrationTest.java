@@ -45,6 +45,8 @@ class CommentIntegrationTest {
         java.net.URI entryUri = entry.getURI();
         assertNotNull(entryUri, "Entry URI should not be null");
         java.nio.file.Path filePath = java.nio.file.Paths.get(entryUri);
+        // test mode with a test directory: the write goes there, never into the bundled test resources (MLIB-191)
+        assertTrue(filePath.toAbsolutePath().startsWith(tempDir.toAbsolutePath()), "written outside the test directory: "+filePath);
         String fileContent = java.nio.file.Files.readString(filePath);
         // Debug aid on failure
         System.out.println("[DEBUG_LOG] Config file path: " + filePath);

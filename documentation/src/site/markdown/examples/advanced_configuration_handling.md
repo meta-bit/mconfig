@@ -1,3 +1,6 @@
+---
+description: "Advanced mConfig examples: scoped writes, format order, strict schemas, missing values, update subscriptions and storage priorities."
+---
 # Advanced Configuration Handling
 
 This page collects higher-level patterns for controlling how mConfig resolves, validates, and writes configuration data.
@@ -83,15 +86,18 @@ try (ConfigFactory factory = ConfigFactoryBuilder.create("ACME", "ourApp")
     }
 ```
 
-## 8. Use secrets providers
-Secrets marked `"SECRET": true` in a schema are read from the ordinary storages. A secrets provider (a module's
-`ConfigSecretsProvider`; needs `mconfigsecrets`) can supply single secrets on request. mConfig ships none, so the
-ID below stands for your own or a third-party provider. Add an instance as a source:
+## 8. Use secret stores
+Secrets marked `"SECRET": true` in a schema are read from the ordinary storages. Secret stores (secrets providers)
+such as Vault, AWS Secrets Manager and Kubernetes (API and mounted Secret volumes) are reached through connector
+modules, which deliver entries already marked secret
+([Where secrets come from](../35_handling_secrets.md#356-where-secrets-come-from)). A module's `ConfigSecretAccess`
+(since 0.9.1; `ConfigSecretsProvider` in 0.9.0; needs `mconfigsecrets`) supplies single secrets on request, e.g. from an OS credential store. mConfig has no such
+module yet, so the ID below stands for your own or a third-party one. Add an instance as a source:
 
 ```java
 ConfigFactoryBuilder builder = ConfigFactoryBuilder.create("ACME", "ourApp")
         .addSource(SourceSpec.of(ConfigScope.USER,
-                                 StorageInstanceSpec.builder("<providerID>").build(),
+                                 StorageInstanceSpec.builder("<accessID>").build(),
                                  null));
 ```
 

@@ -1,0 +1,4 @@
+[
+  { "KEY": "server/port", "TYPE": "NUMBER", "PRECISION": 2,
+    "x-why": "an unknown property, far from every known one: mConfig warns and ignores it (a newer edition may add properties)" }
+]

@@ -34,6 +34,7 @@ public class ConfigFactoryInstanceContext implements ConfigFactoryContext
     private final ConfigSearchList                            searchList;
     private       ClassLoader                                 classLoader;
     private       SourceChangeNotifier                        sourceChangeNotifier;
+    private       SourceChangeChecker                         sourceChangeChecker;
     private final ConfigSchemaRepository                      schemeRepository = new DefaultConfigSchemaRepository();
     private       ConfigFactory                               factory;
     private       List<ConfigSchemaProvider>                  schemaProviders;  // null: not set by a builder
@@ -191,6 +192,18 @@ public class ConfigFactoryInstanceContext implements ConfigFactoryContext
     public void setSourceChangeNotifier(SourceChangeNotifier sourceChangeNotifier)
         {
         this.sourceChangeNotifier = sourceChangeNotifier;
+        }
+
+    /** @return the factory's change checker; null where the factory has none (contexts made by hand in tests) */
+    public SourceChangeChecker getSourceChangeChecker()
+        {
+        return sourceChangeChecker;
+        }
+
+    /** @param sourceChangeChecker the factory's change checker */
+    void setSourceChangeChecker(SourceChangeChecker sourceChangeChecker)
+        {
+        this.sourceChangeChecker = sourceChangeChecker;
         }
 
     /** {@inheritDoc} */

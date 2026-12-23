@@ -124,10 +124,12 @@ the file (never its content) and a `SOURCE_UNAVAILABLE` event with the detail co
   file). mConfig reads mounted directories natively; letting an environment variable choose which file is read is a
   security risk, and it would be hidden "magic". If you need it, send a request; it could come behind a setting.
 
-## Known limitations
+## Rotation
 
-- **Rotation**: change detection for secret directories follows in 0.9.1 (with MLIB-129). Until then a rotated value
-  is seen when the configuration is read anew (a new factory, or after the configuration was released).
+Since 0.9.1 a rotated Secret is seen while the program runs. At every change check (`UPDATE_CHECK_FREQUENCY_MS`,
+default 2 s) mConfig looks at the `..data` link the kubelet swaps on rotation (or, without it, at the files' names,
+sizes and modification times; contents are not read for this), reads the directory anew if it changed, and tells
+subscribers (`subscribeToUpdates`). Before 0.9.1 a rotated value was seen only after a restart.
 
 ## Comparison with other libraries
 
@@ -144,5 +146,6 @@ To be revisited for a general comparison page in the documentation.
 | Collisions | possible (`db.password` and `db/password` give the same name); silently, the file found last wins, in unspecified order | none (flat) | none within a directory; across layers, layer order decides |
 | Trailing newline | kept; optional trim (`AUTO_TRIM_TRAILING_NEW_LINE`) for single-line values only | one trailing newline dropped | one dropped in the text view; bytes unchanged |
 | Size limit | none | none | 1 MiB, lowering only |
+| Rotation | scanned once; contents cached, unless the `ALWAYS_READ` option reads the file on every access | read once | noticed while running (the kubelet's `..data` swap), subscribers told |
 
 Key-value stores such as Consul, etcd and Vault are not directory readers and are not compared here.

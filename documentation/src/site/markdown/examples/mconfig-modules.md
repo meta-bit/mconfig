@@ -1,3 +1,6 @@
+---
+description: "Overview of mConfig modules: what mConfigBasic and mConfigStandard contain, and the optional sources, formats, loggers and tools."
+---
 # mConfig Modules
 
 mConfig is a modular library with which you can pick and choose the components you need.

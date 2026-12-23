@@ -1,3 +1,6 @@
+---
+description: "Understand mConfig's 10-tier scope hierarchy from PRODUCT defaults up to POLICY overrides, plus resolution order and source precedence."
+---
 # 2.0 Scopes
 
 mConfig uses the concept of hierarchical **Scopes** to manage configuration precedence.

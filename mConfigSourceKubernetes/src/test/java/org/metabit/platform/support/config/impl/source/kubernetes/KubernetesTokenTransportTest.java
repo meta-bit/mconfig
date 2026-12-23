@@ -99,15 +99,6 @@ class KubernetesTokenTransportTest
         }
 
     @Test
-    void transportCheck()
-        {
-        assertTrue(KubernetesConfigStorage.isSecureTransport("https://kubernetes.default.svc"));
-        assertFalse(KubernetesConfigStorage.isSecureTransport("http://127.0.0.1:8080"));
-        assertFalse(KubernetesConfigStorage.isSecureTransport("https-proxy.local"));
-        assertFalse(KubernetesConfigStorage.isSecureTransport(null));
-        }
-
-    @Test
     void invalidResourceNamesNeverReachTheApiServer()
         {
         // query, encoded traversal, uppercase, underscore: none is a valid Kubernetes name, none may shape the request path

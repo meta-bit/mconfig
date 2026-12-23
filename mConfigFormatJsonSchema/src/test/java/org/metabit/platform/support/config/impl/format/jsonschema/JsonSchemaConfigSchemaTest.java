@@ -157,6 +157,40 @@ class JsonSchemaConfigSchemaTest
         assertEquals(ConfigEntryType.BOOLEAN, ((ConfigSchemaEntry) schema.getSpecification("after")).getType(), "entries after it are kept");
         }
 
+    /**
+     * values from text formats (.properties, INI, environment variables) arrive as text. Against a JSON type that
+     * admits no string they are read as the number or boolean they stand for (MLIB-198); before 0.9.1 every such value
+     * failed with TYPE. Read and write checks agree on the type; ranges (minimum, maximum) and "integer" vs. decimal
+     * are checked on read only, as the inferred mConfig entry carries neither.
+     */
+    @Test
+    void textValuesAreCheckedAsTheJsonTypeTheyStandFor()
+        {
+        String json = "{\"type\":\"object\",\"properties\":{"
+                +"\"port\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":65535},"
+                +"\"ratio\":{\"type\":\"number\",\"maximum\":1},"
+                +"\"on\":{\"type\":\"boolean\"},"
+                +"\"maybe\":{\"type\":[\"integer\",\"null\"]}}}";
+        JsonSchemaConfigSchema schema = new JsonSchemaConfigSchema(json);
+        String[][] typeCases = {
+                {"port", "5", "true"}, {"port", "abc", "false"}, {"port", "", "false"},
+                {"ratio", "0.5", "true"}, {"ratio", "x", "false"},
+                {"on", "true", "true"}, {"on", "false", "true"}, {"on", "yes", "true"}, {"on", "maybe", "false"},
+                {"maybe", "7", "true"}, {"maybe", "seven", "false"}};
+        for (String[] c : typeCases)
+            {
+            GenericConfigEntryLeaf entry = string(c[0], c[1]);
+            boolean expected = Boolean.parseBoolean(c[2]);
+            assertEquals(expected, schema.checkConfigEntryValidity(c[0], entry), "read: "+c[0]+" = \""+c[1]+"\"");
+            assertEquals(expected, ((ConfigSchemaEntry) schema.getSpecification(c[0])).validateEntry(entry), "write: "+c[0]+" = \""+c[1]+"\"");
+            }
+        // read only: the converted value meets the JSON Schema's other keywords
+        assertFalse(schema.checkConfigEntryValidity("port", string("port", "70000")), "above maximum");
+        assertFalse(schema.checkConfigEntryValidity("ratio", string("ratio", "1.5")), "above maximum");
+        assertFalse(schema.checkConfigEntryValidity("port", string("port", "5.5")), "not an integer");
+        assertTrue(schema.checkConfigEntryValidity("port", string("port", "5.0")), "a whole number");
+        }
+
     private static GenericConfigEntryLeaf string(String key, String value)
         {
         return new GenericConfigEntryLeaf(key, value, ConfigEntryType.STRING, new ConfigEntryMetadata(null));

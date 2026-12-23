@@ -1,0 +1,10 @@
+[
+  { "KEY": "flag",        "TYPE": "BOOLEAN", "DEFAULT": false },
+  { "KEY": "count",       "TYPE": "NUMBER",  "DEFAULT": 5 },
+  { "KEY": "variant",     "TYPE": "ENUM",    "PATTERN": "legacy|modern", "DEFAULT": "legacy" },
+  { "KEY": "plain",       "DEFAULT": "text" },
+  { "KEY": "blob",        "TYPE": "BYTES" },
+  { "KEY": "blobdefault", "TYPE": "BYTES",   "DEFAULT": "AAEC/w==" },
+  { "KEY": "key",         "TYPE": "BYTES",   "SECRET": true },
+  { "KEY": "broken",      "TYPE": "NUMBER",  "DEFAULT": "TBD" }
+]

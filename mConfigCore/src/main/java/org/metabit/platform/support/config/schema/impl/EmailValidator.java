@@ -27,7 +27,7 @@ public class EmailValidator {
 
     public boolean validate(ConfigEntry entry) {
         try {
-            if (entry.getType() == ConfigEntryType.MULTIPLE_STRINGS) {
+            if (entry.getStorageType() == ConfigEntryType.MULTIPLE_STRINGS) {
                 List<String> emails = entry.getValueAsStringList();
                 if (emails == null) return false;
                 for (String email : emails) {

@@ -1,3 +1,6 @@
+---
+description: "Read configuration from the Windows Registry, including Group Policy, and choose between mConfig's JNR-FFI and JNI registry modules."
+---
 # 3.6 Windows Registry Access
 
 mConfig provides two alternative modules for accessing the Windows Registry. 

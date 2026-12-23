@@ -22,7 +22,7 @@ import static org.mockito.Mockito.*;
 class SecretsStorageInstanceTest
 {
     /** a backend: secrets per configuration name; switches for failures and writing. */
-    static final class FakeBackend implements ConfigSecretsInstance
+    static final class FakeBackend implements ConfigSecretAccessInstance
     {
         final Map<String, Map<String, String>> secrets = new HashMap<>();
         final List<String>                     writes  = new ArrayList<>();
@@ -70,8 +70,8 @@ class SecretsStorageInstanceTest
     void setUp() throws ConfigCheckedException
         {
         backend = new FakeBackend();
-        ConfigSecretsProvider provider = mock(ConfigSecretsProvider.class);
-        when(provider.getProviderID()).thenReturn("fake");
+        ConfigSecretAccess provider = mock(ConfigSecretAccess.class);
+        when(provider.getAccessID()).thenReturn("fake");
         when(provider.open(any(), any())).thenReturn(backend);
         instance = new SecretsStorageInstance(provider, StorageCategory.SECRET_STORE_LOCAL, StorageInstanceSpec.builder("fake").build());
         events = new ConfigEventList(100);
@@ -193,8 +193,8 @@ class SecretsStorageInstanceTest
     @Test
     void openReturningNothingIsReported() throws ConfigCheckedException
         {
-        ConfigSecretsProvider provider = mock(ConfigSecretsProvider.class);
-        when(provider.getProviderID()).thenReturn("empty");
+        ConfigSecretAccess provider = mock(ConfigSecretAccess.class);
+        when(provider.getAccessID()).thenReturn("empty");
         when(provider.open(any(), any())).thenReturn(null);
         SecretsStorageInstance none = new SecretsStorageInstance(provider, StorageCategory.SECRET_STORE_LOCAL, StorageInstanceSpec.builder("empty").build());
         ConfigFactoryContext ctx = mock(ConfigFactoryContext.class);
@@ -219,8 +219,8 @@ class SecretsStorageInstanceTest
     @Test
     void anInstanceThatFailsToOpenReadsNothingAndIsReported() throws ConfigCheckedException
         {
-        ConfigSecretsProvider provider = mock(ConfigSecretsProvider.class);
-        when(provider.getProviderID()).thenReturn("broken");
+        ConfigSecretAccess provider = mock(ConfigSecretAccess.class);
+        when(provider.getAccessID()).thenReturn("broken");
         when(provider.open(any(), any())).thenThrow(new ConfigCheckedException(ConfigCheckedException.ConfigExceptionReason.NOT_WRITEABLE));
         SecretsStorageInstance broken = new SecretsStorageInstance(provider, StorageCategory.SECRET_STORE_LOCAL, StorageInstanceSpec.builder("broken").name("x").build());
         ConfigFactoryContext ctx = mock(ConfigFactoryContext.class);
@@ -240,8 +240,8 @@ class SecretsStorageInstanceTest
     /** an instance whose provider keeps the default defaultScope() (a mock would answer null otherwise). */
     private SecretsStorageInstance withCategory(StorageCategory category)
         {
-        ConfigSecretsProvider provider = mock(ConfigSecretsProvider.class);
-        when(provider.getProviderID()).thenReturn("cat");
+        ConfigSecretAccess provider = mock(ConfigSecretAccess.class);
+        when(provider.getAccessID()).thenReturn("cat");
         when(provider.defaultScope(any(), any())).thenCallRealMethod();
         SecretsStorageInstance i = new SecretsStorageInstance(provider, category, StorageInstanceSpec.builder("cat").build());
         ConfigFactoryContext ctx = mock(ConfigFactoryContext.class);
@@ -275,8 +275,8 @@ class SecretsStorageInstanceTest
     @Test
     void theProviderMayChooseTheScopePerInstance() throws ConfigCheckedException
         {
-        ConfigSecretsProvider provider = mock(ConfigSecretsProvider.class);
-        when(provider.getProviderID()).thenReturn("own");
+        ConfigSecretAccess provider = mock(ConfigSecretAccess.class);
+        when(provider.getAccessID()).thenReturn("own");
         StorageInstanceSpec system = StorageInstanceSpec.builder("own").name("system").build();
         when(provider.defaultScope(eq(system), eq(StorageCategory.SECRET_STORE_LOCAL))).thenReturn(ConfigScope.HOST);
         SecretsStorageInstance i = new SecretsStorageInstance(provider, StorageCategory.SECRET_STORE_LOCAL, system);
@@ -287,8 +287,8 @@ class SecretsStorageInstanceTest
     @Test
     void aFailingDefaultScopeGivesNoLocationAndAWarningWithoutItsMessage()
         {
-        ConfigSecretsProvider provider = mock(ConfigSecretsProvider.class);
-        when(provider.getProviderID()).thenReturn("bad");
+        ConfigSecretAccess provider = mock(ConfigSecretAccess.class);
+        when(provider.getAccessID()).thenReturn("bad");
         when(provider.defaultScope(any(), any())).thenThrow(new IllegalStateException("token=hunter2"));
         SecretsStorageInstance i = new SecretsStorageInstance(provider, StorageCategory.SECRET_STORE_LOCAL, StorageInstanceSpec.builder("bad").build());
         ConfigFactoryContext ctx = mock(ConfigFactoryContext.class);

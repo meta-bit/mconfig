@@ -1,3 +1,6 @@
+---
+description: "Manage, inspect, and debug layered application configurations from the command line using the mConfig CLI companion tool."
+---
 # 4.1 mConfig Tool (`mconfig`)
 
 The `mconfig` tool provides a command-line interface for inspecting and managing configurations. It allows you to list available configurations, show effective values, get detailed metadata for specific keys, search for configuration paths, and more.
@@ -16,7 +19,9 @@ It is also distributed as a standalone executable in OS packages such as .deb.
 
 - `list`: List all available configurations for the given company and application.
 - `show`: Print the effective configuration (all keys and values).
-- `get`: Show detailed information for a specific key (value, type, source URI, scope, and description).
+- `get`: Show detailed information for a specific key (value, type, source URI, scope, and description). The type
+  is the one the schema declares; `Stored as:` shows the storage's type where it differs (always with `-v`), e.g.
+  `STRING` for a value from a `.properties` file. JSON, YAML and TOML output carry typed values (`true`, `5`).
 - `search-paths`: List all directories and storage locations where mConfig looks for files.
 - `set`: Set or update a configuration entry. Supports `key=value` pairs or `-K/--key` with `-V/--value`. Requires a target `--scope` unless implied by schema.
 - `monitor`: Monitor a configuration for real-time changes. Keeps running until interrupted.
@@ -49,6 +54,30 @@ It is also distributed as a standalone executable in OS packages such as .deb.
 
   From code, the same report comes from `ConfigFactoryDiagnostics.of(factory)` (a `ModuleReport`), e.g. for a test
   that checks a module was really used.
+- `schema check <file|dir>…` (since 0.9.1): Check schema files the way mConfig reads them at run time: the same
+  file rules (regular file, `FILE_MAX_SIZE`, UTF-8) and the same parser, without company, application or a
+  factory. Directories are searched recursively for `*.mconfig-schema.json`; a file given by name is checked
+  whatever its name, with a warning if mConfig would not look for it. Every problem of a file is listed on its own
+  line, with line and column for JSON syntax errors, followed by the warnings (unknown keys, a `DEFAULT` that does
+  not fit its `TYPE`). Exit code 0 if mConfig would load every file, 1 if it would refuse one, 2 if a file or
+  directory does not exist. `--strict` makes warnings count as failures (exit code 1), e.g. in CI. `-f JSON`, `YAML`
+  and `TOML` for scripts.
+
+  No file content is shown where a secret could be affected: for a file that mentions `SECRET` anywhere, a syntax
+  error is given with line and column only, without the parser's text, which may quote a value. The problems
+  mConfig itself names (missing `KEY`, mistyped or unenforced properties) name keys and properties, never values.
+
+  ```text
+  $ mconfig schema check src/main/resources/.config
+  WARNINGS   src/main/resources/.config/acme/shop/cache.mconfig-schema.json  (cache)
+      warning: a schema: the DEFAULT of key "ttl" does not match its TYPE or PATTERN; it is not used, the key needs a configured value.
+  REFUSED    src/main/resources/.config/acme/shop/db.mconfig-schema.json
+      error: 'password': FLAGS not enforced yet: SECRET (use "SECRET": true)
+  OK         src/main/resources/.config/acme/shop/network.mconfig-schema.json  (network)
+  3 file(s) checked: 1 refused, 1 with warnings.
+  ```
+
+  `schema check` checks the schema file itself; `validate` (experimental) checks configuration values against it.
 
 ### Experimental commands
 
@@ -78,7 +107,9 @@ Do not rely on their output in automation yet.
 
 You can also pass one or more `key=value` pairs as positional arguments after the vector, e.g. `mconfig set acme:app:conf db.port=5432`.
 
-N.B.: Some file formats may lose comments on write access. TOML, .INI, and .PROPERTIES are known to be safe.
+N.B.: `set` keeps the comments and the order of entries in `.properties`, INI and TOML files. It writes YAML and
+JSON5 files through Jackson, which drops their comments; see [2.4 Comment Handling](24_comment_handling.md) for the
+details and current limits.
 
 ### 4.1.2.2 `monitor` command options:
 - `--dump`: Print the full effective configuration before starting the monitor loop.
@@ -102,6 +133,13 @@ Options can be placed both before and after the command (verb).
 - `-v, --verbose`: Enable verbose output (shows source URIs and scopes)
 - `--debug`: Enable debug logging for the CLI and underlying library
 - `-l, --lang=<lang>`: Preferred language for descriptions (default: `en`)
+- `-P, --path=[SCOPE:]DIR` (since 0.9.1, repeatable): Also search this directory, e.g. a temporary one or a copy
+  of a production configuration. Its files are read as they are, `DIR/<config>.<ext>`, without company or
+  application directories below it. Scope RUNTIME unless one is given (`-P USER:/tmp/conf`); a single letter
+  before the colon is a Windows drive. The given directories rank first within their scope.
+- `--exclusive` (since 0.9.1): Search only the directories given with `-P`: no standard directories, no
+  environment variables, no bundled files, no registry. Schema defaults still apply. Use it to see what a directory
+  holds on its own.
 
 Do not underestimate the power of "-v" verbose mode! Try it and see which
 extra information you can get out of it.
@@ -135,6 +173,28 @@ mconfig mailer@smtp/port get
 Without both of them, a single word is the application, as before. For `list` and `search-paths`, which
 take no configuration name, a single word is always the application.
 
+**Scope suffix `%`** (since 0.9.1): `...@KEY%SCOPE` is short for `-S SCOPE`. For `get`, it restricts the scopes read
+(`%USER,HOST` for several); for `set`, it names the scope written to (one only; `-S` wins over the suffix). Other
+commands refuse it. Text after the last `%` that is not a scope name stays part of the key (`@load%max`). In the
+`@KEY=VALUE` form of `set`, everything after `=` is the value, `%` included; put the suffix on the vector and the
+pair in its own argument instead.
+
+```bash
+mconfig mycompany:myapp:database@port%HOST get
+mconfig set mycompany:myapp:database%USER port=5432
+```
+
+**A file in place of the vector** (since 0.9.1): `FILE[@KEY]` names a configuration file directly. Its name without
+extension is the configuration name, and only its directory is searched, as with `-P DIR --exclusive`. Other
+formats of the same name in that directory (`network.properties` next to `network.yaml`) are read too. A schema
+file next to it is not applied. This form is recognised only if the file exists; otherwise the text is read as
+the vector above.
+
+```bash
+mconfig show /tmp/support-case/network.yaml
+mconfig get ./network.properties@port -v
+```
+
 ## 4.1.5 Environment Variables
 
 The tool automatically picks up the following environment variables if the corresponding options are not provided:
@@ -152,7 +212,8 @@ Test/CI note: The CLI does not enable Test Mode by default. For isolated tests, 
    ```
    A search path that cannot be read for lack of access rights is reported on stderr
    (`Warning: search path not readable (permission denied): ...`), also for a directory below a parent
-   without access rights; the list is incomplete then.
+   without access rights; the list is incomplete then. Since 0.9.1 the same holds for `get`, `show`,
+   `search-paths` (which marks the directory `(unreadable)`), `validate` and `set`; see 4.1.7.
 
 2. Show effective configuration:
    ```bash
@@ -198,3 +259,41 @@ Test/CI note: The CLI does not enable Test Mode by default. For isolated tests, 
    mconfig -c "" myapp list
    mconfig :myapp:db get password
    ```
+
+## 4.1.7 Directories You May Not Read, and Exit Codes
+
+Each user sees the configuration their own permissions allow. When you inspect a service running under another
+account, a directory it reads may be closed to you, for instance a HOST directory with database credentials that
+only root may enter. mConfig then shows a plausible value from a lower scope, or the schema default, where the service
+reads another one. So that this does not go unnoticed (since 0.9.1):
+
+- every command prints a warning on stderr for each such directory, and a note that the result may be incomplete;
+  stdout stays machine-readable;
+- `search-paths` lists the directory with the marker `(unreadable)`, in JSON, YAML and TOML as `"readable": false`,
+  in CSV in the last column `Readable`;
+- `get`, `show`, `list`, `search-paths` and `validate` end with exit code 3 instead of 0. `set` keeps 0, since its
+  write is complete.
+
+```text
+$ mconfig mycomp:myapp:db:service get development.mode
+Key:         development.mode
+Value:       false
+Scope:       PRODUCT
+...
+Warning: search path not readable (permission denied): config:[HOST]:files:/etc/opt/mycomp/myapp/db
+Warning: the result may be incomplete; a process with other access rights may see different values.
+$ echo $?
+3
+```
+
+Run the command with the service's rights (`sudo -u <service user> mconfig ...`) to see what the service sees. A
+directory you may enter but not list (`0711`) is not reported: its files are read by name. Once its permissions
+allow it, a directory is read without restarting the application; the library reports the same case with a
+`SKIPPED_PERMISSION_DENIED` event ([Events](45_events.md)).
+
+| Exit code | Meaning                                                             |
+|:----------|:--------------------------------------------------------------------|
+| 0         | success                                                             |
+| 1         | error; also key not found, validation failed                        |
+| 2         | invalid command line                                                |
+| 3         | success, but the result may be incomplete (a directory not readable) |

@@ -474,6 +474,36 @@ class VaultAuthenticationTest
             }
         }
 
+    @Test
+    void invalidBootstrapValueIsReportedByCoreAndTheSchemaDefaultApplies()
+        {
+        // auth/allowInsecureTransport=maybe in vaulttest/invalidflag/vault.properties. The storage reads it through the
+        // factory's real restricted bootstrap configuration; core rejects it against the bundled schema (BOOLEAN), reports
+        // it once, and the schema default (false) applies: no ServiceAccount token over http.
+        ConfigFactoryBuilder builder = ConfigFactoryBuilder.create(COMPANY, "invalidflag");
+        builder.setTestMode(true);
+        builder.setFeature(VaultFeatures.BYPASS_TEST, true);
+        builder.addSource(VaultSource.at(address).path("myapp").build());
+        try (ConfigFactory factory = builder.build())
+            {
+            factory.getConfig("myapp");
+            assertEquals(0, logins.get(), "the invalid value must not count as true: "+requests);
+            List<ConfigEvent> rejected = new ArrayList<>();
+            for (ConfigEvent event : factory.getEvents())
+                {
+                if (event.getKind() == ConfigEvent.Kind.VALUE_REJECTED)
+                    { rejected.add(event); }
+                }
+            assertEquals(1, rejected.size(), "reported once, by core: "+rejected);
+            ConfigEvent event = rejected.get(0);
+            assertEquals("vault", event.getConfigName());
+            assertEquals("auth/allowInsecureTransport", event.getKeyPath());
+            assertEquals(ConfigEvent.Severity.WARNING, event.getSeverity());
+            assertEquals("DEFAULT", event.getAttributes().get("usedInstead"), event.getMessage());
+            assertNotNull(event.getLocation(), "the event names the file holding the value");
+            }
+        }
+
     // --- the module's bootstrap schema (MLIB-183) ---
 
     private ConfigFactoryBuilder tokenOnly(String app)
@@ -640,16 +670,6 @@ class VaultAuthenticationTest
                 }
             return result;
             }
-        }
-
-    @Test
-    void transportCheck()
-        {
-        assertTrue(VaultConfigStorage.isSecureTransport("https://vault.example.com:8200"));
-        assertTrue(VaultConfigStorage.isSecureTransport(" HTTPS://vault"));
-        assertFalse(VaultConfigStorage.isSecureTransport("http://127.0.0.1:8200"));
-        assertFalse(VaultConfigStorage.isSecureTransport("vault.example.com"));
-        assertFalse(VaultConfigStorage.isSecureTransport(null));
         }
 
     @Test

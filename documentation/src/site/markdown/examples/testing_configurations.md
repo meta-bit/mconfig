@@ -1,3 +1,6 @@
+---
+description: "Test with mConfig: enable test mode, provide test-only configuration files, a JUnit example, and set test directories explicitly."
+---
 # Testing Configurations
 
 This example shows how to enable Test Mode and point mConfig at test-specific directories.

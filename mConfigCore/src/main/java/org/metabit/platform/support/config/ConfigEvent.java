@@ -160,6 +160,16 @@ public interface ConfigEvent
         REFUSED_NOT_WRITEABLE,
         BLOCKED_POLICY,
         FAILED_CONVERSION,
+        /**
+         * a value was written and stored, but a higher-ranked layer holds the same key, so reading it returns that
+         * layer's value instead. Severity WARNING if that layer is in the scope written to (typically a read-only
+         * file ranking higher), INFO if it is in a higher scope. Attributes: {@code shadowingLocation},
+         * {@code shadowingScope}; never a value. The event's location is where the value was written.
+         * Detail code {@code WRITE_SHADOWED}; the WARNING is recorded also at {@code EVENTS_DETAIL_LEVEL}
+         * {@code FAILURES_ONLY}.
+         * @since 0.9.1
+         */
+        SHADOWED,
 
         // RELOAD
         APPLIED,

@@ -1,3 +1,6 @@
+---
+description: "Make mConfig predictable in CI/CD pipelines: enable test mode via environment variables, keep test configs in test resources, pin formats."
+---
 # Integration with CI/CD
 
 This example shows how to make mConfig predictable in CI/CD and automated pipelines.

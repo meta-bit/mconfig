@@ -27,14 +27,20 @@
         <!-- test frameworks for all modules. JUnit stays on 5.x: JUnit 6 needs Java 17, mConfig builds for Java 11 -->
         <junit.version>5.14.5</junit.version>
         <mockito.version>5.25.0</mockito.version>
+        <!-- Mockito's inline mock maker as an agent at test-JVM start, as the JDK will refuse attaching it later
+             (JDK 21+ warns). Empty here; a module using Mockito sets it to
+             -javaagent:${org.mockito:mockito-core:jar}, a property maven-dependency-plugin:properties provides. -->
+        <mockito.agent.argLine></mockito.agent.argLine>
+        <!-- JSON Schema validator: the JSON Schema module, and the meta-schema agreement test in mConfigSchema -->
+        <json-schema-validator.version>3.0.9</json-schema-validator.version>
         <!-- reproducible builds: fixed timestamp for all archive entries; set to the release date at every
              release (devdocs/release_checklist.md), so the same sources give byte-identical JARs (MLIB-93) -->
-        <project.build.outputTimestamp>2026-12-06T00:00:00Z</project.build.outputTimestamp>
+        <project.build.outputTimestamp>2026-12-23T14:15:42Z</project.build.outputTimestamp>
     </properties>
 
     <groupId>org.metabit.platform.support.config</groupId>
     <artifactId>mconfig</artifactId>
-    <version>0.9.0</version>
+    <version>0.9.1</version>
     <packaging>pom</packaging>
     <name>mConfig</name>
     <description>
@@ -190,10 +196,16 @@
                 </plugin>
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-dependency-plugin</artifactId>
+                    <version>3.11.0</version>
+                </plugin>
+                <!-- test JVMs: ${mockito.agent.argLine} is empty, modules using Mockito set it (see the property) -->
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-surefire-plugin</artifactId>
                     <version>3.6.1</version>
                     <configuration>
-                        <argLine>-Dnet.bytebuddy.experimental=true</argLine>
+                        <argLine>${mockito.agent.argLine}</argLine>
                     </configuration>
                 </plugin>
                 <plugin>
@@ -201,7 +213,7 @@
                     <artifactId>maven-failsafe-plugin</artifactId>
                     <version>3.6.1</version>
                     <configuration>
-                        <argLine>-Dnet.bytebuddy.experimental=true</argLine>
+                        <argLine>${mockito.agent.argLine}</argLine>
                     </configuration>
                 </plugin>
                 <!-- 3.2.0 or later is needed for project.build.outputTimestamp; the default binding (3.1.2)
@@ -214,6 +226,19 @@
             </plugins>
         </pluginManagement>
         <plugins>
+            <!-- a property per dependency (group:artifact:type = path of its JAR), for the Mockito agent -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>dependency-path-properties</id>
+                        <goals>
+                            <goal>properties</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
             <!-- deployment only configuration settings -->
 
             <!-- Generates a source code JAR during package -->
@@ -380,13 +405,13 @@
                  mvn -P api-check verify -DskipTests
              Reports: <module>/target/japicmp/. Internal packages (impl, source.core, the JSON stream parser) are not
              compared; their Javadoc says "API stability: internal".
-             0.9.0 carries the breaks of the 0.9 line on purpose, so against 0.8.17 it only reports (the list feeds the
-             migration page). From 0.9.1 on: baseline 0.9.0 and japicmp.breakBuild=true (semver rule, MLIB-147). -->
+             0.9.0 carried the breaks of the 0.9 line on purpose (checked against 0.8.17, report only). Since 0.9.1:
+             baseline 0.9.0, and an incompatible change fails the build (semver rule, MLIB-147). -->
         <profile>
             <id>api-check</id>
             <properties>
-                <japicmp.baseline>0.8.17</japicmp.baseline>
-                <japicmp.breakBuild>false</japicmp.breakBuild>
+                <japicmp.baseline>0.9.0</japicmp.baseline>
+                <japicmp.breakBuild>true</japicmp.breakBuild>
             </properties>
             <build>
                 <plugins>
@@ -411,6 +436,17 @@
                                 <ignoreMissingClasses>true</ignoreMissingClasses>
                                 <breakBuildOnBinaryIncompatibleModifications>${japicmp.breakBuild}</breakBuildOnBinaryIncompatibleModifications>
                                 <breakBuildOnSourceIncompatibleModifications>${japicmp.breakBuild}</breakBuildOnSourceIncompatibleModifications>
+                                <!-- an abstract interface method that becomes a default method stays binary compatible
+                                     (JLS 13.5.6), and implementers and callers compile unchanged; japicmp rates it
+                                     source-incompatible to be safe. Found in 0.9.1: the deprecated ConfigSchema.init(). -->
+                                <overrideCompatibilityChangeParameters>
+                                    <overrideCompatibilityChangeParameter>
+                                        <compatibilityChange>METHOD_ABSTRACT_NOW_DEFAULT</compatibilityChange>
+                                        <binaryCompatible>true</binaryCompatible>
+                                        <sourceCompatible>true</sourceCompatible>
+                                        <semanticVersionLevel>PATCH</semanticVersionLevel>
+                                    </overrideCompatibilityChangeParameter>
+                                </overrideCompatibilityChangeParameters>
                                 <!-- the internal packages, listed one by one: impl.format.jsonschema is evolving
                                      despite its name and stays compared (excludes win over includes) -->
                                 <excludes>
@@ -432,6 +468,73 @@
                                     <exclude>org.metabit.platform.support.config.util.impl</exclude>
                                     <exclude>org.metabit.platform.support.config.source.core</exclude>
                                     <exclude>org.metabit.library.format.json</exclude>
+                                    <!-- accepted break of 0.9.1 (author, 2026-12-12): secrets-provider interface renamed to
+                                         secret access, without deprecation (CHANGELOG 0.9.1). Remove when the baseline
+                                         moves past 0.9.0. -->
+                                    <exclude>org.metabit.platform.support.config.interfaces.ConfigSecretsProvider</exclude>
+                                    <exclude>org.metabit.platform.support.config.interfaces.ConfigSecretsInstance</exclude>
+                                    <exclude>org.metabit.platform.support.config.interfaces.ConfigSecretsAdapter#adapt(org.metabit.platform.support.config.interfaces.ConfigSecretsProvider,org.metabit.platform.support.config.interfaces.StorageCategory)</exclude>
+                                    <exclude>org.metabit.platform.support.config.interfaces.ConfigSecretsAdapter#adapt(org.metabit.platform.support.config.interfaces.ConfigSecretAccess,org.metabit.platform.support.config.interfaces.StorageCategory)</exclude>
+                                    <exclude>org.metabit.platform.support.config.interfaces.ConfigModuleDescriptor$Builder#secretsProvider(java.lang.String,org.metabit.platform.support.config.interfaces.StorageCategory,java.util.function.Supplier)</exclude>
+                                    <exclude>org.metabit.platform.support.config.interfaces.ConfigModuleDescriptor$ContributionKind#SECRETS_PROVIDER</exclude>
+                                    <!-- accepted break of 0.9.1 (author, 2026-12-18, MLIB-191): put() returns a
+                                         ConfigWriteResult instead of void (binary-incompatible; source-compatible for
+                                         callers). Remove when the baseline moves past 0.9.0. -->
+                                    <exclude>org.metabit.platform.support.config.ConfigCursor#put(java.lang.String,java.lang.Object,org.metabit.platform.support.config.ConfigScope)</exclude>
+                                    <exclude>org.metabit.platform.support.config.Configuration#put(java.lang.String,java.lang.String)</exclude>
+                                    <exclude>org.metabit.platform.support.config.Configuration#put(java.lang.String,java.lang.String,org.metabit.platform.support.config.ConfigScope)</exclude>
+                                    <exclude>org.metabit.platform.support.config.Configuration#put(java.lang.String,java.lang.String,java.util.EnumSet)</exclude>
+                                    <exclude>org.metabit.platform.support.config.Configuration#put(java.lang.String,java.lang.Boolean)</exclude>
+                                    <exclude>org.metabit.platform.support.config.Configuration#put(java.lang.String,java.lang.Boolean,org.metabit.platform.support.config.ConfigScope)</exclude>
+                                    <exclude>org.metabit.platform.support.config.Configuration#put(java.lang.String,java.lang.Boolean,java.util.EnumSet)</exclude>
+                                    <exclude>org.metabit.platform.support.config.Configuration#put(java.lang.String,java.lang.Integer)</exclude>
+                                    <exclude>org.metabit.platform.support.config.Configuration#put(java.lang.String,java.lang.Integer,org.metabit.platform.support.config.ConfigScope)</exclude>
+                                    <exclude>org.metabit.platform.support.config.Configuration#put(java.lang.String,java.lang.Integer,java.util.EnumSet)</exclude>
+                                    <exclude>org.metabit.platform.support.config.Configuration#put(java.lang.String,java.lang.Long)</exclude>
+                                    <exclude>org.metabit.platform.support.config.Configuration#put(java.lang.String,java.lang.Long,org.metabit.platform.support.config.ConfigScope)</exclude>
+                                    <exclude>org.metabit.platform.support.config.Configuration#put(java.lang.String,java.lang.Long,java.util.EnumSet)</exclude>
+                                    <exclude>org.metabit.platform.support.config.Configuration#put(java.lang.String,java.lang.Double)</exclude>
+                                    <exclude>org.metabit.platform.support.config.Configuration#put(java.lang.String,java.lang.Double,org.metabit.platform.support.config.ConfigScope)</exclude>
+                                    <exclude>org.metabit.platform.support.config.Configuration#put(java.lang.String,java.lang.Double,java.util.EnumSet)</exclude>
+                                    <exclude>org.metabit.platform.support.config.Configuration#put(java.lang.String,java.math.BigInteger)</exclude>
+                                    <exclude>org.metabit.platform.support.config.Configuration#put(java.lang.String,java.math.BigInteger,org.metabit.platform.support.config.ConfigScope)</exclude>
+                                    <exclude>org.metabit.platform.support.config.Configuration#put(java.lang.String,java.math.BigInteger,java.util.EnumSet)</exclude>
+                                    <exclude>org.metabit.platform.support.config.Configuration#put(java.lang.String,java.math.BigDecimal)</exclude>
+                                    <exclude>org.metabit.platform.support.config.Configuration#put(java.lang.String,java.math.BigDecimal,org.metabit.platform.support.config.ConfigScope)</exclude>
+                                    <exclude>org.metabit.platform.support.config.Configuration#put(java.lang.String,java.math.BigDecimal,java.util.EnumSet)</exclude>
+                                    <exclude>org.metabit.platform.support.config.Configuration#put(java.lang.String,byte[])</exclude>
+                                    <exclude>org.metabit.platform.support.config.Configuration#put(java.lang.String,byte[],org.metabit.platform.support.config.ConfigScope)</exclude>
+                                    <exclude>org.metabit.platform.support.config.Configuration#put(java.lang.String,byte[],java.util.EnumSet)</exclude>
+                                    <exclude>org.metabit.platform.support.config.Configuration#put(java.lang.String,java.util.List)</exclude>
+                                    <exclude>org.metabit.platform.support.config.Configuration#put(java.lang.String,java.util.List,org.metabit.platform.support.config.ConfigScope)</exclude>
+                                    <exclude>org.metabit.platform.support.config.Configuration#put(java.lang.String,java.util.List,java.util.EnumSet)</exclude>
+                                    <exclude>org.metabit.platform.support.config.cheese.CheeseConfiguration#put(java.lang.String,java.lang.String)</exclude>
+                                    <exclude>org.metabit.platform.support.config.cheese.CheeseConfiguration#put(java.lang.String,java.lang.String,org.metabit.platform.support.config.ConfigScope)</exclude>
+                                    <exclude>org.metabit.platform.support.config.cheese.CheeseConfiguration#put(java.lang.String,java.lang.String,java.util.EnumSet)</exclude>
+                                    <exclude>org.metabit.platform.support.config.cheese.CheeseConfiguration#put(java.lang.String,java.lang.Boolean)</exclude>
+                                    <exclude>org.metabit.platform.support.config.cheese.CheeseConfiguration#put(java.lang.String,java.lang.Boolean,org.metabit.platform.support.config.ConfigScope)</exclude>
+                                    <exclude>org.metabit.platform.support.config.cheese.CheeseConfiguration#put(java.lang.String,java.lang.Boolean,java.util.EnumSet)</exclude>
+                                    <exclude>org.metabit.platform.support.config.cheese.CheeseConfiguration#put(java.lang.String,java.lang.Integer)</exclude>
+                                    <exclude>org.metabit.platform.support.config.cheese.CheeseConfiguration#put(java.lang.String,java.lang.Integer,org.metabit.platform.support.config.ConfigScope)</exclude>
+                                    <exclude>org.metabit.platform.support.config.cheese.CheeseConfiguration#put(java.lang.String,java.lang.Integer,java.util.EnumSet)</exclude>
+                                    <exclude>org.metabit.platform.support.config.cheese.CheeseConfiguration#put(java.lang.String,java.lang.Long)</exclude>
+                                    <exclude>org.metabit.platform.support.config.cheese.CheeseConfiguration#put(java.lang.String,java.lang.Long,org.metabit.platform.support.config.ConfigScope)</exclude>
+                                    <exclude>org.metabit.platform.support.config.cheese.CheeseConfiguration#put(java.lang.String,java.lang.Long,java.util.EnumSet)</exclude>
+                                    <exclude>org.metabit.platform.support.config.cheese.CheeseConfiguration#put(java.lang.String,java.lang.Double)</exclude>
+                                    <exclude>org.metabit.platform.support.config.cheese.CheeseConfiguration#put(java.lang.String,java.lang.Double,org.metabit.platform.support.config.ConfigScope)</exclude>
+                                    <exclude>org.metabit.platform.support.config.cheese.CheeseConfiguration#put(java.lang.String,java.lang.Double,java.util.EnumSet)</exclude>
+                                    <exclude>org.metabit.platform.support.config.cheese.CheeseConfiguration#put(java.lang.String,java.math.BigInteger)</exclude>
+                                    <exclude>org.metabit.platform.support.config.cheese.CheeseConfiguration#put(java.lang.String,java.math.BigInteger,org.metabit.platform.support.config.ConfigScope)</exclude>
+                                    <exclude>org.metabit.platform.support.config.cheese.CheeseConfiguration#put(java.lang.String,java.math.BigInteger,java.util.EnumSet)</exclude>
+                                    <exclude>org.metabit.platform.support.config.cheese.CheeseConfiguration#put(java.lang.String,java.math.BigDecimal)</exclude>
+                                    <exclude>org.metabit.platform.support.config.cheese.CheeseConfiguration#put(java.lang.String,java.math.BigDecimal,org.metabit.platform.support.config.ConfigScope)</exclude>
+                                    <exclude>org.metabit.platform.support.config.cheese.CheeseConfiguration#put(java.lang.String,java.math.BigDecimal,java.util.EnumSet)</exclude>
+                                    <exclude>org.metabit.platform.support.config.cheese.CheeseConfiguration#put(java.lang.String,byte[])</exclude>
+                                    <exclude>org.metabit.platform.support.config.cheese.CheeseConfiguration#put(java.lang.String,byte[],org.metabit.platform.support.config.ConfigScope)</exclude>
+                                    <exclude>org.metabit.platform.support.config.cheese.CheeseConfiguration#put(java.lang.String,byte[],java.util.EnumSet)</exclude>
+                                    <exclude>org.metabit.platform.support.config.cheese.CheeseConfiguration#put(java.lang.String,java.util.List)</exclude>
+                                    <exclude>org.metabit.platform.support.config.cheese.CheeseConfiguration#put(java.lang.String,java.util.List,org.metabit.platform.support.config.ConfigScope)</exclude>
+                                    <exclude>org.metabit.platform.support.config.cheese.CheeseConfiguration#put(java.lang.String,java.util.List,java.util.EnumSet)</exclude>
                                 </excludes>
                                 <!-- shaded third-party classes in the binary JARs are not mConfig's API -->
                                 <includes>
@@ -511,7 +614,6 @@
                                 <excludeArtifact>integrationtestsbase</excludeArtifact>
                                 <excludeArtifact>integrationtestbaseshaded</excludeArtifact>
                                 <excludeArtifact>integrationtestjackson</excludeArtifact>
-                                <excludeArtifact>integrationtestvalkeyredis</excludeArtifact>
                                 <excludeArtifact>integrationtestsecretsjce</excludeArtifact>
                                 <excludeArtifact>integrationtestsecretsbc</excludeArtifact>
                                 <excludeArtifact>integrationtesttoml</excludeArtifact>

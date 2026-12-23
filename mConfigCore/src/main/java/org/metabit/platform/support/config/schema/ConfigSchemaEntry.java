@@ -5,6 +5,7 @@ import org.metabit.platform.support.config.spi.BooleanLiterals;
 import org.metabit.platform.support.config.spi.ConfigEntryMetadata;
 import org.metabit.platform.support.config.spi.GenericConfigEntryLeaf;
 import org.metabit.platform.support.config.interfaces.ConfigEntrySpecification;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
 import org.metabit.platform.support.config.schema.impl.*;
 
 import java.time.format.DateTimeParseException;
@@ -123,13 +124,17 @@ public class ConfigSchemaEntry implements ConfigEntrySpecification
     public ValidationResult validate(final ConfigEntry entry)
         {
         if (entry == null) return ValidationResult.invalid(ValidationResult.Reason.NO_ENTRY, null);
-        final ValidationResult typeMismatch = ValidationResult.invalid(ValidationResult.Reason.TYPE, (type == null) ? null : type.name());
-        if (type != entry.getType())
+        // an entry without TYPE declares STRING (since 0.9.1; before, its check failed with a NullPointerException)
+        final ConfigEntryType type = (this.type != null) ? this.type : ConfigEntryType.STRING;
+        final ValidationResult typeMismatch = ValidationResult.invalid(ValidationResult.Reason.TYPE, type.name());
+        // the storage's type: an entry seen through this schema reports the schema's type (getType(), since 0.9.1)
+        final ConfigEntryType stored = entry.getStorageType();
+        if (type != stored)
             {
             // Flat configuration sources (such as .properties or environment variables) produce
             // STRING entries. Allow string-encoded entries to be coerced and validated against
             // the schema's declared target type.
-            if (entry.getType() != ConfigEntryType.STRING) return typeMismatch;
+            if (stored != ConfigEntryType.STRING) return typeMismatch;
             }
 
         // Arity validation for list types
@@ -160,7 +165,7 @@ public class ConfigSchemaEntry implements ConfigEntrySpecification
                     entry.getValueAsBigDecimal(); // Just check if it's a valid number
                     break;
                 case BOOLEAN:
-                    if (entry.getType() == ConfigEntryType.STRING)
+                    if (stored == ConfigEntryType.STRING)
                         {
                         // Boolean.valueOf() maps any non-"true" string to false; require an actual boolean literal.
                         if (!BooleanLiterals.isBoolean(entry.getValueAsString())) return typeMismatch;
@@ -525,10 +530,59 @@ public class ConfigSchemaEntry implements ConfigEntrySpecification
     @Override
     public ConfigEntry getDefaultEntry()
         {
-        if (defaultValue == null) return null; // No default entry provided
-        ConfigEntryMetadata meta = new ConfigEntryMetadata(null); // No source for default entry
+        return createDefaultEntry(null);
+        }
+
+    /**
+     * the default as an entry of the declared type (since 0.9.1): BOOLEAN as a Boolean, NUMBER as a BigDecimal,
+     * BYTES as the bytes its text stands for (Base64, else hex); other types keep their text, read through the type's
+     * conversion. A schema entry without TYPE gives STRING.
+     * <p>
+     * A default that does not pass this entry's own check stays text (STRING), as before 0.9.1: the schema check
+     * rejects it on read like any configured value, and {@code validate()} reports it. See {@link #hasValidDefault()}.
+     *
+     * @param location the location the entry reports; may be null
+     * @return the entry; null if there is no default
+     * @since 0.9.1
+     */
+    public ConfigEntry createDefaultEntry(ConfigStorageLocation location)
+        {
+        if (defaultValue == null) return null;
+        ConfigEntryMetadata meta = new ConfigEntryMetadata(location);
         meta.setSpecification(this);
-        return new GenericConfigEntryLeaf(key, defaultValue, type, meta);
+        ConfigEntry text = new GenericConfigEntryLeaf(key, defaultValue, ConfigEntryType.STRING, meta);
+        if (!validate(text).isValid())
+            { return text; }
+        ConfigEntryType declared = (type != null) ? type : ConfigEntryType.STRING;
+        Object value;
+        switch (declared)
+            {
+            case BOOLEAN:
+                value = org.metabit.platform.support.config.impl.util.ConfigTypeConverter.toBoolean(defaultValue);
+                break;
+            case NUMBER:
+                value = org.metabit.platform.support.config.impl.util.ConfigTypeConverter.toBigDecimal(defaultValue); // as the check read it
+                break;
+            case BYTES:
+                value = org.metabit.platform.support.config.impl.util.ConfigIOUtil.decodeBinaryText(defaultValue);
+                break;
+            default:
+                value = defaultValue; // lists, enums, dates, paths, ...: the type's conversion reads the text
+                break;
+            }
+        return new GenericConfigEntryLeaf(key, value, declared, meta);
+        }
+
+    /**
+     * @return true if there is no default, or the default passes this entry's own check (type, pattern, range, ...)
+     * @since 0.9.1
+     */
+    public boolean hasValidDefault()
+        {
+        if (defaultValue == null) return true;
+        ConfigEntryMetadata meta = new ConfigEntryMetadata(null);
+        meta.setSpecification(this);
+        return validate(new GenericConfigEntryLeaf(key, defaultValue, ConfigEntryType.STRING, meta)).isValid();
         }
 
     @Override

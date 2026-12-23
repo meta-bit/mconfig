@@ -28,7 +28,7 @@ public final class ConfigLocationImpl implements ConfigStorageLocation
     private final StorageInstanceType    handleType;
     private final ConfigFormatInterface  storageFormat;
     private final ConfigStorageLocation  parent;
-    private final boolean                isWriteable;
+    private final boolean                readOnly; // marked read-only by its storage; otherwise asked live
 
     enum StorageInstanceType { FILE, URI, OTHER }
 
@@ -43,6 +43,22 @@ public final class ConfigLocationImpl implements ConfigStorageLocation
      */
     public ConfigLocationImpl(ConfigScope scope, ConfigStorageInstance storageThisIsFrom, ConfigFormatInterface formatUsedInStorage, Object handleUsedByStorage)
         {
+        this(scope, storageThisIsFrom, formatUsedInStorage, handleUsedByStorage, false);
+        }
+
+    /**
+     * Constructor for a search location (no parent), optionally marked read-only.
+     *
+     * @param scope               scope this location is located in
+     * @param storageThisIsFrom   storage this location is in/from.
+     * @param formatUsedInStorage the format used in the storage. optional - may be null.
+     * @param handleUsedByStorage handle used by the storage internally, optional - may be null.
+     * @param readOnly            true if nothing may be written here, even where the storage could write
+     * @throws ConfigException if scope or storage is null
+     * @since 0.9.1
+     */
+    public ConfigLocationImpl(ConfigScope scope, ConfigStorageInstance storageThisIsFrom, ConfigFormatInterface formatUsedInStorage, Object handleUsedByStorage, boolean readOnly)
+        {
         if ((scope == null)||(storageThisIsFrom == null)) throw new ConfigException(ConfigException.ConfigExceptionReason.ARGUMENT_INVALID);
         this.scope = scope;
         this.storage = storageThisIsFrom;
@@ -50,7 +66,7 @@ public final class ConfigLocationImpl implements ConfigStorageLocation
         this.handleType = typeOf(handleUsedByStorage);
         this.storageFormat = formatUsedInStorage;
         this.parent = null;
-        this.isWriteable = storage.isGenerallyWriteable();
+        this.readOnly = readOnly;
         }
 
     /**
@@ -71,7 +87,7 @@ public final class ConfigLocationImpl implements ConfigStorageLocation
         this.handleType = typeOf(handle);
         this.storageFormat = format;
         this.parent = parent;
-        this.isWriteable = parent.isWriteable();
+        this.readOnly = false; // the parent's mark applies, asked live in isWriteable()
         }
 
     private static StorageInstanceType typeOf(Object handle)
@@ -231,8 +247,16 @@ public final class ConfigLocationImpl implements ConfigStorageLocation
     @Override
     public ConfigStorageLocation getParent() { return parent; }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     * False if this location or one it was found through is marked read-only; otherwise what the storage says now
+     * (a storage may become writeable after the location was made, e.g. once a secret store is opened).
+     */
     @Override
-    public boolean isWriteable() { return isWriteable; }
+    public boolean isWriteable()
+        {
+        if (readOnly) return false;
+        return (parent != null) ? parent.isWriteable() : storage.isGenerallyWriteable();
+        }
 }
 //___EOF___

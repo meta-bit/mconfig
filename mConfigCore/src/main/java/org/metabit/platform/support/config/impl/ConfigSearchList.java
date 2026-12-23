@@ -131,6 +131,23 @@ public class ConfigSearchList
         entries.add(end, entry);
         }
 
+    /**
+     * the position of a location in this list, for ranking the layers read from it: within a scope, a higher position
+     * ranks higher. A layer location (a file, for example) has the position of the search location it was read from.
+     *
+     * @param location a search location, or a layer location whose parent is one
+     * @return the index in this list, or -1 if neither the location nor its parent is listed
+     */
+    public synchronized int positionOf(final ConfigStorageLocation location)
+        {
+        if (location == null)
+            { return -1; }
+        int index = entries.indexOf(location);
+        if ((index < 0) && (location.getParent() != null))
+            { index = entries.indexOf(location.getParent()); }
+        return index;
+        }
+
     /** index of the first entry of the scope, or where it would start: after all entries of higher scopes. */
     private int firstIndexOfScope(ConfigScope scope)
         {

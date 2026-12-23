@@ -19,7 +19,7 @@ import java.util.regex.Pattern;
  *     <li>the <b>features</b> (mConfig settings) the module defines. Each name starts with the prefix of one of the
  *     module's capabilities;</li>
  *     <li>the <b>contributions</b>: the storages, formats, loggers, factory hooks, schema providers, schema
- *     factories and secrets providers the module adds, each with its ID and a {@link Supplier} creating it. mConfig
+ *     factories and secret accesses the module adds, each with its ID and a {@link Supplier} creating it. mConfig
  *     finds them only here; there are no per-kind service files (since 0.9.0);</li>
  *     <li><b>runtime settings</b>: short names under which a feature may be set as a runtime setting,
  *     {@code MCONFIG_RUNTIME_<name>} (environment variable) or {@code -Dmconfig.runtime.<name>} (system property),
@@ -172,9 +172,9 @@ public final class ConfigModuleDescriptor
         SCHEMA_PROVIDER(ConfigSchemaProvider.class),
         /** a {@link ConfigSchemaFactory}, creating and parsing schemas. */
         SCHEMA_FACTORY(ConfigSchemaFactory.class),
-        /** a {@link ConfigSecretsProvider}, with a {@link StorageCategory}; used through the secrets adapter. */
-        SECRETS_PROVIDER(ConfigSecretsProvider.class),
-        /** a {@link ConfigSecretsAdapter}, turning secrets providers into storage providers ({@code mConfigSecrets}). */
+        /** a {@link ConfigSecretAccess}, with a {@link StorageCategory}; used through the secrets adapter. */
+        SECRET_ACCESS(ConfigSecretAccess.class),
+        /** a {@link ConfigSecretsAdapter}, turning secret accesses into storage providers ({@code mConfigSecrets}). */
         SECRETS_ADAPTER(ConfigSecretsAdapter.class);
 
         private final Class<?> type;
@@ -437,22 +437,24 @@ public final class ConfigModuleDescriptor
             { return add(ContributionKind.SCHEMA_FACTORY, factoryID, null, supplier); }
 
         /**
-         * contribute a secrets provider: a backend handing out single secrets on request (keychain, KMS, ...). Its
-         * instances are used like storages, through the secrets adapter of {@code mConfigSecrets}; the module depends
-         * on that module. Whole configurations are a storage instead ({@link #storage}).
+         * contribute a secret access: single secrets looked up on request, from a secret store (OS credential store,
+         * KMS, ...) or a store mConfig reads itself (key store file). Its instances are used like storages, through the
+         * secrets adapter of {@code mConfigSecrets}; the module depends on that module. Whole configurations are a
+         * storage instead ({@link #storage}).
          *
-         * @param providerID the provider's ID, as returned by its {@code getProviderID()}; also the storage ID of its
-         *                   instances
-         * @param category   what kind of source it is, for the rank within a scope (usually
-         *                   {@link StorageCategory#SECRET_STORE_LOCAL} or {@link StorageCategory#SECRET_STORE_SHARED})
-         * @param supplier   creates the provider
+         * @param accessID the secret access's ID, as returned by its {@code getAccessID()}; also the storage ID of its
+         *                 instances
+         * @param category what kind of source it is, for the rank within a scope (usually
+         *                 {@link StorageCategory#SECRET_STORE_LOCAL} or {@link StorageCategory#SECRET_STORE_SHARED})
+         * @param supplier creates the secret access
          * @return this builder
+         * @since 0.9.1, replacing {@code secretsProvider(...)}
          */
-        public Builder secretsProvider(String providerID, StorageCategory category, Supplier<? extends ConfigSecretsProvider> supplier)
+        public Builder secretAccess(String accessID, StorageCategory category, Supplier<? extends ConfigSecretAccess> supplier)
             {
             if (category == null)
-                { throw new IllegalArgumentException("secrets provider "+safe(providerID)+" in module "+moduleID+" has no category"); }
-            return add(ContributionKind.SECRETS_PROVIDER, providerID, category, supplier);
+                { throw new IllegalArgumentException("secret access "+safe(accessID)+" in module "+moduleID+" has no category"); }
+            return add(ContributionKind.SECRET_ACCESS, accessID, category, supplier);
             }
 
         /**

@@ -14,7 +14,7 @@ public abstract class ReadOnlyConfiguration extends AbstractConfiguration
         }
 
     @Override
-    protected void putGeneric(String fullKey, Object value, ConfigEntryType type, ConfigScope scope)
+    protected ConfigWriteResult putGeneric(String fullKey, Object value, ConfigEntryType type, ConfigScope scope)
             throws ConfigCheckedException
         {
         throw new UnsupportedOperationException("ReadOnlyConfiguration");

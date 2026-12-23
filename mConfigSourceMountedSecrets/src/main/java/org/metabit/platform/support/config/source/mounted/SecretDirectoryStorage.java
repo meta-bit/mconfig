@@ -33,8 +33,8 @@ import java.util.stream.Stream;
  * a value larger than {@link MountedSecretsFeatures#MAX_VALUE_SIZE} (at most 1 MiB) is refused, checked while
  * reading. Refusals give a WARNING naming the file, never the content, and a {@code SOURCE_UNAVAILABLE} event.
  * <p>
- * Read-only. Values are wiped when the factory closes. Change detection follows in 0.9.1 (MLIB-129); until then a
- * rotated value is seen when the configuration is read again. Stability: evolving; used by platform modules.
+ * Read-only. Values are wiped when the factory closes. A rotated Secret is seen at the next change check (since
+ * 0.9.1; see {@link #hasChangedSincePreviousCheck}). Stability: evolving; used by platform modules.
  *
  * @since 0.9.0
  */
@@ -55,6 +55,8 @@ public class SecretDirectoryStorage implements ConfigStorageInstance
     private List<ConfigStorageLocation> mountLocations    = Collections.emptyList();
     private List<ConfigStorageLocation> postInitLocations = Collections.emptyList();
     private final List<SecretDirectoryLayer> layers = Collections.synchronizedList(new ArrayList<>());
+    // per configuration directory: what it looked like when read, for the change check (since 0.9.1)
+    private final Map<Path, String>     fingerprints = new java.util.concurrent.ConcurrentHashMap<>();
 
     /**
      * @param storageID   the storage ID, e.g. {@code kubernetes-secret-mounts}
@@ -149,6 +151,7 @@ public class SecretDirectoryStorage implements ConfigStorageInstance
             return;
             }
         ConfigStorageLocation layerLocation = location.child(null, configDir);
+        fingerprints.put(configDir, fingerprint(configDir)); // before reading: a change meanwhile is seen at the next check
         SortedMap<String, byte[]> data = new TreeMap<>();
         readDirectory(realMount, configDir, "", 0, new HashSet<>(), data, layerLocation, layeredCfg);
         if (data.isEmpty())
@@ -318,10 +321,61 @@ public class SecretDirectoryStorage implements ConfigStorageInstance
         return ((key == null) || key.isEmpty()) ? base.toUri() : base.resolve(key).toUri();
         }
 
-    /** change detection follows in 0.9.1 (MLIB-129, MLIB-180 decision 6). */
-    @Override public boolean hasChangedSincePreviousCheck(Object handle) { return false; }
+    /**
+     * a configuration's directory changed since it was read (since 0.9.1). The kubelet rotates a Secret volume by
+     * pointing {@code ..data} at a new timestamped directory, in one step; that link's target tells. Without it, the
+     * names, sizes and modification times of the files. Contents are not read for this.
+     */
+    @Override
+    public boolean hasChangedSincePreviousCheck(Object handle)
+        {
+        if (!(handle instanceof Path))
+            { return false; }
+        Path configDir = (Path) handle;
+        String then = fingerprints.get(configDir);
+        if (then == null)
+            { return false; } // not read through this instance
+        String now = fingerprint(configDir);
+        if (then.equals(now))
+            { return false; }
+        fingerprints.put(configDir, now);
+        return true;
+        }
 
-    @Override public void triggerChangeCheck(Object handle) { }
+    @Override
+    public void triggerChangeCheck(Object handle)
+        {
+        if (handle instanceof Path)
+            { fingerprints.computeIfPresent((Path) handle, (k, v)->""); } // differs from any fingerprint: read at the next check
+        }
+
+    /** what the directory looks like, without reading contents; "-" if it is gone */
+    static String fingerprint(Path configDir)
+        {
+        try
+            {
+            Path data = configDir.resolve("..data");
+            if (Files.isSymbolicLink(data))
+                { return "..data->"+Files.readSymbolicLink(data); }
+            if (!Files.isDirectory(configDir))
+                { return "-"; }
+            StringBuilder sb = new StringBuilder();
+            try (Stream<Path> walk = Files.walk(configDir, MAX_DEPTH+1))
+                {
+                List<Path> files = new ArrayList<>();
+                walk.forEach(files::add);
+                files.sort(Comparator.comparing(Path::toString));
+                for (Path p : files)
+                    {
+                    java.nio.file.attribute.BasicFileAttributes a = Files.readAttributes(p, java.nio.file.attribute.BasicFileAttributes.class);
+                    sb.append(configDir.relativize(p)).append(':').append(a.size()).append(':').append(a.lastModifiedTime().toMillis()).append('\n');
+                    }
+                }
+            return sb.toString();
+            }
+        catch (IOException | RuntimeException e)
+            { return "?"+e.getClass().getSimpleName(); } // unreadable now: differs from what was read
+        }
 
     /** wipes every value read. */
     @Override

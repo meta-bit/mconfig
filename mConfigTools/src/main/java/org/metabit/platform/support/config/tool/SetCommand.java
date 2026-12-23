@@ -3,6 +3,7 @@ package org.metabit.platform.support.config.tool;
 import org.metabit.platform.support.config.spi.BooleanLiterals;
 import org.metabit.platform.support.config.*;
 import org.metabit.platform.support.config.spi.ConfigEntryFactory;
+import org.metabit.platform.support.config.spi.LogSafe;
 import org.metabit.platform.support.config.spi.SecretRedaction;
 import org.metabit.platform.support.config.interfaces.ConfigEntrySpecification;
 import org.metabit.platform.support.config.interfaces.ConfigLayerInterface;
@@ -142,7 +143,11 @@ public class SetCommand implements Callable<Integer>
         Main.ConfigContext ctx = new Main.ConfigContext(main, commonOptions, true);
         try
             {
-            ctx.validate(true, true);
+            ctx.validate(true, true, true);
+            if (ctx.scopes.size() > 1)
+                { throw new IllegalArgumentException("set writes to one scope; the suffix names "+ctx.scopes+"."); }
+            if (scope == null && !ctx.scopes.isEmpty())
+                { scope = ctx.scopes.get(0); } // the %SCOPE suffix; -S wins
             ConfigFactoryBuilder builder = ctx.createBuilder();
 
             if (create)
@@ -245,48 +250,49 @@ public class SetCommand implements Callable<Integer>
                     {
                     try
                         {
+                        ConfigWriteResult result;
                         if (targetType == ConfigEntryType.BYTES)
                             {
-                            lcfg.put(ctx.key, (byte[]) convertedValue, targetScope);
+                            result = lcfg.put(ctx.key, (byte[]) convertedValue, targetScope);
                             }
                         else if (targetType == ConfigEntryType.MULTIPLE_STRINGS)
                             {
-                            lcfg.put(ctx.key, (List<String>) convertedValue, targetScope);
+                            result = lcfg.put(ctx.key, (List<String>) convertedValue, targetScope);
                             }
                         else if (targetType == ConfigEntryType.BOOLEAN)
                             {
-                            lcfg.put(ctx.key, (Boolean) convertedValue, targetScope);
+                            result = lcfg.put(ctx.key, (Boolean) convertedValue, targetScope);
                             }
                         else if (targetType == ConfigEntryType.NUMBER)
                             {
                             if (convertedValue instanceof BigInteger)
                                 {
-                                lcfg.put(ctx.key, (BigInteger) convertedValue, targetScope);
+                                result = lcfg.put(ctx.key, (BigInteger) convertedValue, targetScope);
                                 }
                             else if (convertedValue instanceof BigDecimal)
                                 {
-                                lcfg.put(ctx.key, (BigDecimal) convertedValue, targetScope);
+                                result = lcfg.put(ctx.key, (BigDecimal) convertedValue, targetScope);
                                 }
                             else if (convertedValue instanceof Double)
                                 {
-                                lcfg.put(ctx.key, (Double) convertedValue, targetScope);
+                                result = lcfg.put(ctx.key, (Double) convertedValue, targetScope);
                                 }
                             else if (convertedValue instanceof Long)
                                 {
-                                lcfg.put(ctx.key, (Long) convertedValue, targetScope);
+                                result = lcfg.put(ctx.key, (Long) convertedValue, targetScope);
                                 }
                             else if (convertedValue instanceof Integer)
                                 {
-                                lcfg.put(ctx.key, (Integer) convertedValue, targetScope);
+                                result = lcfg.put(ctx.key, (Integer) convertedValue, targetScope);
                                 }
                             else
                                 {
-                                lcfg.put(ctx.key, value, targetScope);
+                                result = lcfg.put(ctx.key, value, targetScope);
                                 }
                             }
                         else
                             {
-                            lcfg.put(ctx.key, value, targetScope);
+                            result = lcfg.put(ctx.key, value, targetScope);
                             }
 
                         // First flush to ensure the key exists in the target layer
@@ -308,6 +314,14 @@ public class SetCommand implements Callable<Integer>
                             System.out.println("Flushed "+flushed+" changes.");
                             }
                         System.out.println("Successfully set '"+ctx.key+"' to '"+shownValue+"' in "+targetScope+" scope.");
+                        if (!result.isEffective())
+                            {
+                            // stored, but not what is read: say where the value read comes from (no exit code; the write succeeded)
+                            ConfigLocation winner = result.getShadowingLocation();
+                            System.err.println("Warning: '"+ctx.key+"' was written to "+LogSafe.text(result.getLocation().toLocationString())
+                                    +", but ["+winner.getScope()+"] "+LogSafe.text(winner.toLocationString())
+                                    +" holds the key and ranks higher; reading '"+ctx.key+"' returns the value from there.");
+                            }
                         }
                     catch (Exception e)
                         {
@@ -325,6 +339,8 @@ public class SetCommand implements Callable<Integer>
                     OutputFormatter.reportEvents(configFactory.getEvents(), ctx.format);
                     OutputFormatter.reportEvents(lcfg.getEvents(), ctx.format);
                     }
+                // the write is complete; the warning is for what was shown and for which file wins (no exit code)
+                OutputFormatter.reportIncompleteness(configFactory.getEvents(), ctx.format, ctx.showEvents, 0);
                 }
             }
         catch (Exception e)

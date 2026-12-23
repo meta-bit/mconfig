@@ -1,3 +1,6 @@
+---
+description: "Glossary of mConfig terms such as scope, storage, location, layer, format, feature and module, each with the one meaning used in docs and API."
+---
 # 4.6 Glossary
 
 The terms mConfig uses, in the order an application developer meets them: first what you read and write,
@@ -29,7 +32,10 @@ Terms marked *planned* describe the design of an upcoming release; the API for t
 | **Storage provider** (since 0.9.0) | The plug-in for one kind of storage, implemented as `ConfigStorageProvider`: it decides whether the storage may run, proposes default instances, and creates instances. "Provider" in the sense of a Terraform or OAuth provider. A storage with exactly one instance uses `SingleInstanceStorageProvider`. | the Vault provider | a ServiceLoader "service provider" (Java's term for any implementation found through `META-INF/services`) |
 | **Storage instance** (since 0.9.0) | One configured use of a storage, implemented as `ConfigStorageInstance` and created by its provider; its parameters are a `StorageInstanceSpec`. | Vault at `https://vault.example.com:8200` | storage (the kind) |
 | **Storage category** (since 0.9.0) | What kind of source a storage is. Within one scope, the category sets a storage's rank; mConfig defines the categories and their order. See [storage categories](21_how_it_works.md#default-scope-and-source-hierarchy). | `DEPLOYMENT` (environment variables, Kubernetes), `SECRET_STORE_SHARED` (Vault) | scope (ranks locations across the hierarchy; the category ranks storages within one scope) |
-| **Secrets provider** | A provider whose instances supply secret values one at a time, on request. It implements `ConfigSecretsProvider` (since 0.9.0), and its instances `ConfigSecretsInstance`; `mconfigsecrets` presents each provider as a storage provider and each instance as a storage instance. mConfig ships none. | an OS credential store (not yet shipped) | the `SECRET` schema property (marks an entry; see [Secrets Concept](26_secrets_concept.md)); a storage that also delivers secrets, such as Vault |
+| **Secret store** | An external system that keeps secrets and controls access to them. Commonly also called a *secrets provider*; that word means the same here. | Vault, AWS Secrets Manager, Kubernetes Secrets, an OS credential store, an HSM | the `SECRET` schema property (marks an entry; see [Secrets Concept](26_secrets_concept.md)) |
+| **Connector** | A module that gives mConfig access to an external system, such as a secret store. | `mConfigSourceVault`, `mConfigSourceAwsSecretsManager`, the Kubernetes modules | the external system itself |
+| **Direct / mediated access** | Who does the secret access. *Direct*: mConfig reads the secret itself, with nothing external in between. *Mediated*: an external system, library or protocol sits in between and guards the secret; mConfig reaches it through a connector. | direct: mounted Kubernetes Secret volumes, Java KeyStore / PKCS#12 files and encrypted values (both planned); mediated: Vault, AWS Secrets Manager, the Kubernetes API, OS credential stores (planned) | storage vs. secret access (*how* values are delivered, not *who* does the access) |
+| **Secret access** (since 0.9.1) | The interface for single secrets looked up on request, for direct or mediated access: `ConfigSecretAccess`, its instances `ConfigSecretAccessInstance` (in 0.9.0 named `ConfigSecretsProvider` / `ConfigSecretsInstance`). `mconfigsecrets` presents each one as a storage provider and each instance as a storage instance. No module uses it yet; planned: OS credential stores, Java KeyStore / PKCS#12. | an OS credential store (planned) | a storage provider: the Vault, AWS Secrets Manager and Kubernetes connectors deliver whole configurations as storages |
 
 ## Setting up mConfig itself
 
@@ -49,7 +55,7 @@ Terms marked *planned* describe the design of an upcoming release; the API for t
 |---|---|---|---|
 | **Module** | A JAR that plugs into mConfig. Since 0.9.0 it announces itself through `ConfigModuleInterface`. | `mConfigSourceVault`, `mConfigFormatYAMLwithJackson` | a Java module (JPMS); a module JAR may or may not be a JPMS module |
 | **Module descriptor** (*since 0.9.0*) | The data a module returns about itself, without side effects: ID, capabilities, features, contributions; later also fact keys and bootstrap reads. | `ConfigModuleDescriptor` | – |
-| **Contribution** | One thing a module adds to a factory. | a storage, a format, a logger, a factory hook, a schema provider, a secrets provider | – |
+| **Contribution** | One thing a module adds to a factory. | a storage, a format, a logger, a factory hook, a schema provider, a secret access | – |
 | **Factory hook** | A contribution that takes part in the factory's life cycle (initialise, post-initialise, close). Implemented through the interface `ConfigFactoryHook` (called `ConfigFactoryComponent` before 0.9.0). "Hook" in the sense of a hook point: core calls the registered code at given moments. It intercepts or replaces nothing. | the secrets adapter in `mConfigSecrets`, the schema exporter in `mConfigSourceFilesystem` | component |
 | **Capability** (*since 0.9.0*) | A job that **exactly one module may do at a time**, with an ID and a feature-name prefix. Implementations of the same job share the capability and exclude each other: if two are present, both are refused with a WARNING that names the fix (`DISABLED_MODULE_IDS`). | `kubernetes` (prefix `KUBERNETES_`; implemented with the JDK HTTP client or with Fabric8), `windows-registry` (jnr-ffi or JNI) | feature (a capability *owns* feature names); the fact `role` |
 | **Bring-up** (*planned, 0.9.3*) | Starting the storage instances in dependency order. Each **step** brings one instance to READY or UNAVAILABLE. A **bootstrap read** sees only the scopes it asks for, and only instances that are READY. The order is the **bootstrap graph**. | file → OS credential store → Vault → AWS | `init()` / `postInit()` of the 0.8 storages |
@@ -58,7 +64,11 @@ Terms marked *planned* describe the design of an upcoming release; the API for t
 ## Words used loosely
 
 - **source**: informal for storage, or for one of its locations; used in `addSource()` and module names.
-- **provider**: in mConfig, the plug-in for one kind of external system (storage provider, secrets provider).
+- **provider**: in mConfig, the plug-in for one kind of external system (storage provider).
+- **secrets provider**: in everyday use a secret store, or the connector to one; Vault, AWS Secrets Manager and
+  Kubernetes are secrets providers in this sense, and mConfig supports them. mConfig's documentation says secret store
+  or connector. (In 0.9.0 the per-key interface was named `ConfigSecretsProvider`; renamed to `ConfigSecretAccess`
+  in 0.9.1 because of this clash.)
   The schema provider (`ConfigSchemaProvider`) is a looser use: it supplies schemas, not connections.
   Java's ServiceLoader calls every implementation found through `META-INF/services` a "service provider";
   that is not an mConfig term.
