@@ -74,6 +74,10 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="26_secrets_concept.html">2.6 Secrets Concept</a>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="27_context_facts.html">2.7 Context Facts</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="28_security_model.html">2.8 Security Model</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">Part 3 Advanced Topics</span></p>
               <ul class="current">
@@ -406,7 +410,7 @@ Template: "Dependencies"; details: <a href="13_getting_started.html#138-packagin
 for itself only. Features marked <code>CODE_ONLY</code> can be set in code only.</p>
 <h3 id="211-policy-locations-registered-by-the-application">2.11 POLICY locations registered by the application<a class="headerlink" href="#211-policy-locations-registered-by-the-application" title="Permanent link">&para;</a></h3>
 <p>Instead of:
-<pre class="highlight"><code class="language-java">builder.setFeature(ConfigFeature.ADDITIONAL_RUNTIME_DIRECTORIES, List.of("POLICY:/opt/myapp/policy"));</code></pre></p>
+<pre class="highlight"><code class="language-java">builder.setFeature(FilesystemFeatures.ADDITIONAL_RUNTIME_DIRECTORIES, List.of("POLICY:/opt/myapp/policy"));</code></pre></p>
 <p>Do this: leave <code>POLICY</code> to the administrator's locations (Group Policy, enforced settings). Use
 <code>HOST</code> or <code>APPLICATION</code> for what the application ships.</p>
 <p>Why: <code>POLICY</code> overrides everything, so an application must not grant it to itself. Outside test

@@ -84,6 +84,10 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="26_secrets_concept.html">2.6 Secrets Concept</a>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="27_context_facts.html">2.7 Context Facts</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="28_security_model.html">2.8 Security Model</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">Part 3 Advanced Topics</span></p>
               <ul>
@@ -219,7 +223,7 @@ goes into it.</p>
 <td><strong>mConfig settings</strong> (features)</td>
 <td>how mConfig behaves: formats, logging, test mode, size limits, modules switched off</td>
 <td>code (<code>setFeature()</code>), the component file <code>mconfig.properties</code>, runtime settings</td>
-<td><code>FILE_MAX_SIZE=4194304</code></td>
+<td><code>FILES_MAX_SIZE=4194304</code></td>
 </tr>
 <tr>
 <td><strong>Module bootstrap configurations</strong></td>
@@ -229,8 +233,9 @@ goes into it.</p>
 </tr>
 </tbody>
 </table>
-<p>Rule of thumb: <code>mconfig.properties</code> holds only mConfig setting names, in upper case (<code>FILE_MAX_SIZE</code>,
-<code>VAULT_BYPASS_TEST</code>). A module's connection keys (<code>address</code>, <code>region</code>, <code>apiEndpoint</code>) never go there; they go into
+<p>Rule of thumb: <code>mconfig.properties</code> holds only mConfig setting names, in upper case (<code>FILES_MAX_SIZE</code>,
+<code>VAULT_BYPASS_TEST</code>). Settings of a module carry its prefix (<code>FILES_</code> for the filesystem module, <code>VAULT_</code>); in code
+they are constants of the module's <code>…Features</code> class. A module's connection keys (<code>address</code>, <code>region</code>, <code>apiEndpoint</code>) never go there; they go into
 the module's bootstrap configuration.</p>
 <h2 id="162-mconfig-settings">1.6.2 mConfig settings<a class="headerlink" href="#162-mconfig-settings" title="Permanent link">&para;</a></h2>
 <p>Three ways, highest precedence first:</p>
@@ -238,7 +243,8 @@ the module's bootstrap configuration.</p>
 <li><strong>Code</strong>, on the builder. Always wins.</li>
 </ol>
 <pre class="highlight"><code class="language-java">ConfigFactory factory = ConfigFactoryBuilder.create("acme", "shop")
-        .setFeature(ConfigFeature.FILE_MAX_SIZE, 4 * 1024 * 1024)
+        .setFeature(ConfigFeature.EXCEPTION_WHEN_CONFIGURATION_NOT_FOUND, true)  // a core setting
+        .setFeature(FilesystemFeatures.MAX_SIZE, 4 * 1024 * 1024)               // the filesystem module's
         .build();</code></pre>
 <ol>
 <li>
@@ -259,7 +265,7 @@ VAULT_BOOTSTRAP_CONFIG_NAME=vault-prod</code></pre>
    company and application name, so a library using mConfig under its own name keeps its own settings. It is read
    from the class path only, not from <code>/etc</code> or the home directory.</p>
 <p>Some settings can only be set in code (e.g. <code>ALLOW_MCONFIG_RUNTIME_SETTINGS</code>), and some limits may only be lowered
-from outside code (<code>FILE_MAX_SIZE</code>). Details, and every setting: <a href="25_config_features.html">Config Features</a>.</p>
+from outside code (<code>FILES_MAX_SIZE</code>). Details, and every setting: <a href="25_config_features.html">Config Features</a>.</p>
 <h2 id="163-module-bootstrap-configurations">1.6.3 Module bootstrap configurations<a class="headerlink" href="#163-module-bootstrap-configurations" title="Permanent link">&para;</a></h2>
 <p>A module that talks to an external system reads its connection settings from a configuration of <strong>your
 application</strong>, named after the module:</p>

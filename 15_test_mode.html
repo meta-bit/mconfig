@@ -126,6 +126,10 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="26_secrets_concept.html">2.6 Secrets Concept</a>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="27_context_facts.html">2.7 Context Facts</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="28_security_model.html">2.8 Security Model</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">Part 3 Advanced Topics</span></p>
               <ul>
@@ -416,7 +420,7 @@ bundled file of your source tree, also when that file holds the key (since 0.9.1
 ranked higher and could be written to). In scopes without a test directory of yours, the usual write rules apply;
 a directory your test added as a source, for example, is written to.</p>
 <p><strong>Note</strong>:
-In <code>TEST_MODE</code>, <code>ADDITIONAL_RUNTIME_DIRECTORIES</code> and <code>ADDITIONAL_USER_DIRECTORIES</code> 
+In <code>TEST_MODE</code>, <code>FILES_ADDITIONAL_RUNTIME_DIRECTORIES</code> and <code>FILES_ADDITIONAL_USER_DIRECTORIES</code> (filesystem module)
 are intentionally ignored to prevent tests from accidentally interacting with real production data.
 Only <code>TESTMODE_DIRECTORIES</code> and the default test resource locations are used.</p>
 <h3 id="set-your-own-paths">Set your own paths<a class="headerlink" href="#set-your-own-paths" title="Permanent link">&para;</a></h3>

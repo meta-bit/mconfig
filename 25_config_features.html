@@ -94,7 +94,9 @@
     </li>
     <li class="toctree-l3"><a class="reference internal" href="#logging">Logging</a>
     </li>
-    <li class="toctree-l3"><a class="reference internal" href="#filesystem-and-registry-paths">Filesystem and registry paths</a>
+    <li class="toctree-l3"><a class="reference internal" href="#filesystem-storage-mconfigsourcefilesystem">Filesystem storage (mconfigsourcefilesystem)</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#text-files-and-values">Text files and values</a>
     </li>
     <li class="toctree-l3"><a class="reference internal" href="#format-priorities">Format priorities</a>
     </li>
@@ -116,6 +118,8 @@
     </li>
     <li class="toctree-l3"><a class="reference internal" href="#environment-variables-mconfigsourceenvvar">Environment variables (mConfigSourceEnvVar)</a>
     </li>
+    <li class="toctree-l3"><a class="reference internal" href="#mounted-secrets-mconfigsourcemountedsecrets">Mounted secrets (mConfigSourceMountedSecrets)</a>
+    </li>
     <li class="toctree-l3"><a class="reference internal" href="#vault-mconfigsourcevault">Vault (mConfigSourceVault)</a>
     </li>
     <li class="toctree-l3"><a class="reference internal" href="#aws-secrets-manager-mconfigsourceawssecretsmanager">AWS Secrets Manager (mConfigSourceAwsSecretsManager)</a>
@@ -133,6 +137,10 @@
     </ul>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="26_secrets_concept.html">2.6 Secrets Concept</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="27_context_facts.html">2.7 Context Facts</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="28_security_model.html">2.8 Security Model</a>
                   </li>
               </ul>
               <p class="caption"><span class="caption-text">Part 3 Advanced Topics</span></p>
@@ -246,7 +254,10 @@
 Set them on the ConfigFactoryBuilder before calling <code>build()</code>.</p>
 <p>A feature is an <strong>mConfig setting</strong>: it controls mConfig itself, not your application's configuration.
 Rule of thumb: a feature says how mConfig should behave (you set it); a fact says where mConfig is
-(it finds out). See the <a href="47_glossary.html">Glossary</a>.</p>
+(it finds out). Facts have their own API, <code>setFact()</code> and <code>getFacts()</code>, and their own <code>facts/&lt;key&gt;</code> entries in the
+component file; see <a href="27_context_facts.html">Context Facts</a>. Three features are facts in disguise since 0.5.x:
+<code>HOSTNAME</code>, <code>CURRENT_USER_ID</code> and <code>CURRENT_PLATFORM_OS</code>. Since 0.9.2 they read the facts, and <code>HOSTNAME</code> or
+<code>CURRENT_USER_ID</code> set in code asserts the fact (<code>setFact()</code> wins); the component file cannot set <code>HOSTNAME</code>.</p>
 <p>mConfig uses a two-tier system for features:
 1.  <strong>Core Features</strong>: Standard settings defined in the <code>ConfigFeature</code> enum (e.g., <code>TEST_MODE</code>, <code>LOGLEVEL_NUMBER</code>).
 2.  <strong>Extension Features</strong>: Module-specific settings (e.g., <code>VaultFeatures.BOOTSTRAP_CONFIG_NAME</code>) that are automatically registered when the module is on the classpath.</p>
@@ -277,7 +288,7 @@ seen.</p>
 be set in the component file and through runtime settings like a core feature, whether or not the module's classes
 were loaded before. Its setting level is checked the same way.</p>
 <p>A module declares the <strong>capabilities</strong> it takes: jobs only one module may do at a time, each with a feature-name
-prefix that starts all the module's feature names (<code>VAULT_</code>, <code>KUBERNETES_</code>, <code>WINDOWS_REGISTRY_</code>). Two modules
+prefix that starts all the module's feature names (<code>VAULT_</code>, <code>KUBERNETES_</code>, <code>WINDOWS_REGISTRY_</code>, <code>FILES_</code>). Two modules
 doing the same job share the capability, e.g. <code>mConfigSourceKubernetes</code> and <code>mConfigSourceKubernetesFabric8</code>
 (<code>kubernetes</code>), or <code>mConfigWinRegistry</code> and <code>mConfigWinRegistryJNI</code> (<code>windows-registry</code>).</p>
 <ul>
@@ -403,7 +414,7 @@ former global file, is removed in 0.9.0.) The restricted ones:</p>
 <td>see <a href="#policy-locations-registered-by-the-application">POLICY locations</a></td>
 </tr>
 <tr>
-<td><code>NO_DEFAULT_DIRECTORIES</code></td>
+<td><code>FILES_NO_DEFAULT_DIRECTORIES</code> (filesystem module)</td>
 <td><code>CODE_ONLY</code></td>
 <td>it leaves out the POLICY directories too</td>
 </tr>
@@ -489,7 +500,7 @@ result is the minimum (or maximum) over all levels. Module features choose it wi
 </thead>
 <tbody>
 <tr>
-<td><code>FILE_MAX_SIZE</code></td>
+<td><code>FILES_MAX_SIZE</code> (filesystem module)</td>
 <td><code>USE_MINIMUM</code></td>
 <td>protects against oversized files; raising it is a decision for code</td>
 </tr>
@@ -522,7 +533,12 @@ settings via environment variables with the prefix <code>MCONFIG_RUNTIME_</code>
 <li><code>MCONFIG_RUNTIME_DEBUG_OUTPUT</code> -&gt; <code>LOGGING_REDIRECT_TARGET</code></li>
 <li><code>MCONFIG_RUNTIME_DISABLE_MODULES</code> -&gt; <code>DISABLED_MODULE_IDS</code> (comma-separated)</li>
 <li><code>MCONFIG_RUNTIME_TEST_MODE</code> -&gt; <code>TEST_MODE</code></li>
-<li><code>MCONFIG_RUNTIME_FILE_MAX_SIZE</code> -&gt; <code>FILE_MAX_SIZE</code> (since 0.9.0; may only lower it)</li>
+<li><code>MCONFIG_RUNTIME_FILES_MAX_SIZE</code> -&gt; <code>FILES_MAX_SIZE</code> (with the filesystem module; may only lower it). Since 0.9.0 as
+  <code>MCONFIG_RUNTIME_FILE_MAX_SIZE</code>, which still works until 0.9.10, with a deprecation WARNING. Generally, the old
+  name of a module setting (a deprecated alias in its descriptor) is a runtime setting too if the setting is one.</li>
+<li><code>MCONFIG_RUNTIME_MOUNTED_SECRETS_DIRECTORIES</code> -&gt; <code>MOUNTED_SECRETS_DIRECTORIES</code> (since 0.9.2, with
+  <code>mconfigsourcemountedsecrets</code>; comma-separated): lets the operator declare secret directories, for an application
+  that trusts whoever starts the process</li>
 <li>(no Kubernetes runtime settings since 0.9.0: paths and endpoint are keys of the bootstrap configuration <code>kubernetes</code>; module README)</li>
 <li><code>MCONFIG_RUNTIME_MODULES</code> (<code>ADDITIONAL_MODULE_PATHS</code>) is removed in 0.9.0; nothing read it. It is reported as an
   unknown runtime setting.</li>
@@ -532,7 +548,8 @@ settings via environment variables with the prefix <code>MCONFIG_RUNTIME_</code>
 system (e.g. <code>/etc/...</code>, the Windows registry policy keys). In productive mode, mConfig refuses POLICY
 locations that the application registers itself, with a <code>ConfigException</code> (<code>ARGUMENT_REFUSED</code>) at <code>build()</code>:</p>
 <ul>
-<li>a <code>POLICY:</code> prefix in <code>ADDITIONAL_RUNTIME_DIRECTORIES</code> or <code>ADDITIONAL_USER_DIRECTORIES</code>;</li>
+<li>a <code>POLICY:</code> prefix in <code>FILES_ADDITIONAL_RUNTIME_DIRECTORIES</code> or <code>FILES_ADDITIONAL_USER_DIRECTORIES</code>, or in
+  <code>MOUNTED_SECRETS_DIRECTORIES</code> (since 0.9.2);</li>
 <li>a secret access instance added with <code>addSource()</code> at <code>POLICY</code> scope (covered by the next entry);</li>
 <li>a POLICY-scope source added with <code>ConfigFactoryBuilder.addSource()</code>.</li>
 </ul>
@@ -555,25 +572,55 @@ applications that legitimately ship their own policy location (e.g. administrati
 <li><code>LOGLEVEL_NUMBER</code> (Integer, default: 4): Numeric log level for basic loggers.</li>
 <li><code>LOGGING_REDIRECT_TARGET</code> (String): Redirect internal logging (<code>stderr</code>, <code>stdout</code>, <code>quiet</code>, <code>file:&lt;path&gt;</code>).</li>
 </ul>
-<h3 id="filesystem-and-registry-paths">Filesystem and registry paths<a class="headerlink" href="#filesystem-and-registry-paths" title="Permanent link">&para;</a></h3>
+<h3 id="filesystem-storage-mconfigsourcefilesystem">Filesystem storage (<code>mconfigsourcefilesystem</code>)<a class="headerlink" href="#filesystem-storage-mconfigsourcefilesystem" title="Permanent link">&para;</a></h3>
+<p>Settings of the filesystem module, in its class <code>FilesystemFeatures</code>
+(<code>org.metabit.platform.support.config.source.filesystem</code>); the module is part of <code>mconfigbasic</code> and <code>mconfigstandard</code>.
+In code: <code>setFeature(FilesystemFeatures.ADDITIONAL_USER_DIRECTORIES, …)</code>; in the component file and runtime settings
+by name, <code>FILES_…</code>.</p>
+<p><strong>Since 0.9.2</strong> these are module settings with the prefix <code>FILES_</code>. Before, they were core settings in <code>ConfigFeature</code>
+under the names in brackets below. The old names still work in the component file, in runtime settings
+(<code>MCONFIG_RUNTIME_FILE_MAX_SIZE</code>) and with <code>setFeature(String, …)</code>, with a deprecation WARNING; they are removed in
+0.9.10. Code that used <code>ConfigFeature.ADDITIONAL_USER_DIRECTORIES</code> etc. switches to <code>FilesystemFeatures</code>; see
+<a href="48_migrating_to_0_9.html#092-filesystem-settings-moved-to-the-filesystem-module">Migrating to 0.9</a>.</p>
 <ul>
-<li><code>ADDITIONAL_RUNTIME_DIRECTORIES</code> (<code>List&lt;String&gt;</code>): Extra filesystem directories (prepended) for <code>RUNTIME</code> scope.</li>
-<li><code>ADDITIONAL_USER_DIRECTORIES</code> (<code>List&lt;String&gt;</code>): Extra filesystem directories (prepended) for <code>USER</code> scope.
+<li><code>FILES_ADDITIONAL_RUNTIME_DIRECTORIES</code> (<code>List&lt;String&gt;</code>; <code>FilesystemFeatures.ADDITIONAL_RUNTIME_DIRECTORIES</code>; formerly
+  <code>ADDITIONAL_RUNTIME_DIRECTORIES</code>): Extra filesystem directories (prepended) for <code>RUNTIME</code> scope.</li>
+<li><code>FILES_ADDITIONAL_USER_DIRECTORIES</code> (<code>List&lt;String&gt;</code>; <code>FilesystemFeatures.ADDITIONAL_USER_DIRECTORIES</code>; formerly
+  <code>ADDITIONAL_USER_DIRECTORIES</code>): Extra filesystem directories (prepended) for <code>USER</code> scope.
   Entries of both may carry a scope prefix (<code>HOST:/opt/app/conf</code>); <code>POLICY:</code> needs <code>ALLOW_APPLICATION_POLICY_LOCATIONS</code>
-  in productive mode (see <a href="#policy-locations-registered-by-the-application">POLICY locations</a>).</li>
-<li><code>FILENAME_EXTENSION_MAPPINGS</code> (<code>List&lt;String&gt;</code>): Extra filename extensions to try when reading config files.</li>
-<li><code>FILE_MAX_SIZE</code> (Integer, bytes, default: 16 MiB = 16777216; override <code>USE_MINIMUM</code>; since 0.9.0): the largest
-  configuration or schema file read from the filesystem. A larger file is refused as a whole (WARNING, <code>SOURCE_UNAVAILABLE</code>
-  event with detail code <code>FS_DISCOVERY_FILE_TOO_LARGE</code>); lower layers supply its values. The bound is enforced while
-  reading. Runtime settings and the component file may lower it, only code may raise it
+  in productive mode (see <a href="#policy-locations-registered-by-the-application">POLICY locations</a>). Not used in test mode.</li>
+<li><code>FILES_NO_DEFAULT_DIRECTORIES</code> (Boolean, code only, since 0.9.1; <code>FilesystemFeatures.NO_DEFAULT_DIRECTORIES</code>; formerly
+  <code>NO_DEFAULT_DIRECTORIES</code>): the filesystem storage searches none of its standard directories, only those in
+  <code>FILES_ADDITIONAL_RUNTIME_DIRECTORIES</code> / <code>FILES_ADDITIONAL_USER_DIRECTORIES</code>; used by <code>mconfig --exclusive</code>. Code
+  only, because it also leaves out the POLICY directories. Other storages are not affected (limit them with
+  <code>STORAGE_TYPE_PRIORITIES</code> and <code>STORAGE_TYPE_ALLOW_ALL_STORAGES</code>). Default false; before 0.9.1 it had no effect.</li>
+<li><code>FILES_MAX_SIZE</code> (Integer, bytes, default: 16 MiB = 16777216; override <code>USE_MINIMUM</code>; since 0.9.0;
+  <code>FilesystemFeatures.MAX_SIZE</code>; formerly <code>FILE_MAX_SIZE</code>): the largest configuration or schema file read from the
+  filesystem. A larger file is refused as a whole (WARNING, <code>SOURCE_UNAVAILABLE</code> event with detail code
+  <code>FS_DISCOVERY_FILE_TOO_LARGE</code>); lower layers supply its values. The bound is enforced while reading. Runtime settings
+  (<code>MCONFIG_RUNTIME_FILES_MAX_SIZE</code>) and the component file may lower it, only code may raise it
   (see <a href="#which-way-a-value-may-move-since-090">Which way a value may move</a>). JAR resources are not limited.
   Only regular files are read: FIFOs, sockets and device files, also behind a link, are skipped the same way
   (<code>FS_DISCOVERY_NOT_REGULAR_FILE</code>).</li>
-<li><code>FILE_HOST_CREATE_LOCATION</code> (String, <code>OPT</code> or <code>ETC</code>, default <code>OPT</code>; since 0.9.1): Linux, where a new HOST-scope file
+<li><code>FILES_HOST_CREATE_LOCATION</code> (String, <code>OPT</code> or <code>ETC</code>, default <code>OPT</code>; since 0.9.1;
+  <code>FilesystemFeatures.HOST_CREATE_LOCATION</code>; formerly <code>FILE_HOST_CREATE_LOCATION</code>): Linux, where a new HOST-scope file
   is created when a write needs one: <code>OPT</code> = <code>/etc/opt/&lt;company&gt;/&lt;app&gt;/</code>, <code>ETC</code> = <code>/etc/&lt;app&gt;/</code>. Only where new files
   go; the read order is unchanged, so <code>/etc/&lt;app&gt;/</code> stays the lowest HOST location and a value there is overridden by
   the same key in any other HOST location (a write then reports <code>SHADOWED</code>). See
   <a href="21_how_it_works.html#where-new-files-are-created">Where new files are created</a>.</li>
+<li><code>FILES_SYSTEMD_CONFIGURATION_DIRECTORY</code> (Boolean, default: true; component; since 0.9.2;
+  <code>FilesystemFeatures.SYSTEMD_CONFIGURATION_DIRECTORY</code>): Linux, read the directories
+  systemd announces in <code>$CONFIGURATION_DIRECTORY</code> (unit setting <code>ConfigurationDirectory=</code>). Files are read directly
+  from such a directory (<code>/etc/shop/network.properties</code>, no company or application appended); it ranks above the
+  other directories of its scope: <code>HOST</code> under <code>/etc</code>, <code>USER</code> under the home directory (user units). Several
+  directories: the first ranks highest. Used only by the unit's main process (<code>$SYSTEMD_EXEC_PID</code>), and only if the
+  directory and its parents belong to root (<code>HOST</code>) or the current user (<code>USER</code>) and are not writable by group or
+  others (checked again before each read); otherwise a WARNING. This check is a best effort with known limits (ACLs, mounts, security labels); see
+  <a href="28_security_model.html#systemd-configurationdirectory">Security Model</a>. Set to false where those limits matter.</li>
+</ul>
+<h3 id="text-files-and-values">Text files and values<a class="headerlink" href="#text-files-and-values" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>FILENAME_EXTENSION_MAPPINGS</code> (<code>List&lt;String&gt;</code>): Extra filename extensions to try when reading config files.</li>
 <li><code>DEFAULT_TEXTFILE_CHARSET</code> (<code>String</code>, default: <code>UTF-8</code>): Charset for text formats.</li>
 <li><code>TRIM_TEXTVALUE_SPACES</code> (Boolean, default: true): Trim leading/trailing spaces in text values.</li>
 <li><code>LENIENT_BOOLEAN_CONVERSION</code> (Boolean, default: false; component; since 0.8.17): Read Boolean values as
@@ -603,7 +650,7 @@ applications that legitimately ship their own policy location (e.g. administrati
 </ul>
 <h3 id="storage-type-priorities">Storage type priorities<a class="headerlink" href="#storage-type-priorities" title="Permanent link">&para;</a></h3>
 <ul>
-<li><code>STORAGE_TYPE_PRIORITIES</code> (<code>List&lt;String&gt;</code>, default: <code>RAM,kubernetes-secret-mounts,aws-secrets,vault,envvar,kubernetes,kubernetes-fabric8,kubernetes-mounts,files,registry,registryjni,zookeeper,JAR</code>): Init/search order within a scope; an earlier entry wins. An entry covers the storage ID itself and the IDs it prefixes up to a <code>-</code> or <code>.</code> (<code>RAM</code> covers <code>RAM-RUNTIME</code> and <code>RAM-SESSION</code>). Since 0.9.0 the order comes from the <a href="21_how_it_works.html#default-scope-and-source-hierarchy">storage categories</a>; the default lists mConfig's own storages in that order, so leaving it unset and setting it to the default give the same result for them. A list you set ranks before the categories and may name only some storages; the others follow in category order, storages without a category last.</li>
+<li><code>STORAGE_TYPE_PRIORITIES</code> (<code>List&lt;String&gt;</code>, default: <code>RAM,declared-secrets,kubernetes-secret-mounts,aws-secrets,vault,envvar,kubernetes,kubernetes-fabric8,kubernetes-mounts,files,registry,registryjni,zookeeper,JAR</code>): Init/search order within a scope; an earlier entry wins. An entry covers the storage ID itself and the IDs it prefixes up to a <code>-</code> or <code>.</code> (<code>RAM</code> covers <code>RAM-RUNTIME</code> and <code>RAM-SESSION</code>). Since 0.9.0 the order comes from the <a href="21_how_it_works.html#default-scope-and-source-hierarchy">storage categories</a>; the default lists mConfig's own storages in that order, so leaving it unset and setting it to the default give the same result for them. A list you set ranks before the categories and may name only some storages; the others follow in category order, storages without a category last.</li>
 <li><code>STORAGE_TYPE_ALLOW_ALL_STORAGES</code> (Boolean, default: true): Allow storages not explicitly listed. Set to <code>false</code> to use only the storages covered by <code>STORAGE_TYPE_PRIORITIES</code> (same matching as above; the default list if it is not set); the others are not initialised and read nothing. Core's own storages (<code>defaults</code>, <code>RAM-*</code>) are always used. Storages of other modules (third-party ones, for example) must be added to the list. Sources added with <code>addSource()</code> are not affected. The INFO line at factory start lists the storages in use.</li>
 </ul>
 <h3 id="schemas-and-defaults">Schemas and defaults<a class="headerlink" href="#schemas-and-defaults" title="Permanent link">&para;</a></h3>
@@ -641,11 +688,6 @@ that on. Set <code>SCHEMA_STRICT_MODE</code> to true if you want unschemad keys 
 <li><code>AUTOMATIC_CONFIG_LOADING</code> (Boolean): Auto-load configs before first read (experimental).</li>
 <li><code>AUTOMATIC_CONFIG_CREATION</code> (Boolean): Auto-create configs on write (experimental).</li>
 <li><code>WRITE_SYNC</code> (Boolean): Sync writes immediately (storage-dependent).</li>
-<li><code>NO_DEFAULT_DIRECTORIES</code> (Boolean, code only, since 0.9.1): the filesystem storage searches none of its standard
-  directories, only those in <code>ADDITIONAL_RUNTIME_DIRECTORIES</code> / <code>ADDITIONAL_USER_DIRECTORIES</code>; used by
-  <code>mconfig --exclusive</code>. Code only, because it also leaves out the POLICY directories. Other storages are not
-  affected (limit them with <code>STORAGE_TYPE_PRIORITIES</code> and <code>STORAGE_TYPE_ALLOW_ALL_STORAGES</code>). Default false; before
-  0.9.1 it had no effect.</li>
 </ul>
 <h3 id="modules-and-runtime-configuration">Modules and runtime configuration<a class="headerlink" href="#modules-and-runtime-configuration" title="Permanent link">&para;</a></h3>
 <ul>
@@ -688,6 +730,19 @@ bundles (module READMEs).</p>
   test mode too. Set to false to keep variables exported in a developer's shell out of tests; variables set with
   <code>setTestEnvironment()</code> are read either way. See <a href="15_test_mode.html">Test Mode</a>.
   (Available via <code>EnvVarFeatures</code> in <code>mConfigSourceEnvVar</code>)</li>
+</ul>
+<h3 id="mounted-secrets-mconfigsourcemountedsecrets">Mounted secrets (mConfigSourceMountedSecrets)<a class="headerlink" href="#mounted-secrets-mconfigsourcemountedsecrets" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>MOUNTED_SECRETS_DIRECTORIES</code> (<code>List&lt;String&gt;</code>, default: empty; component level; since 0.9.2): secret directories
+  the application declares, for Docker/Compose and Podman secrets and systemd credentials. Entries <code>[SCOPE:]DIR</code>
+  (<code>DIR/&lt;config&gt;/&lt;key&gt;</code>), <code>[SCOPE:]CONFIG=DIR</code> (flat, <code>DIR/&lt;key&gt;</code>) or <code>[SCOPE:]CONFIG=DIR/PREFIX*</code> (flat, only files
+  starting with <code>PREFIX</code>, which is removed from the key). Scope <code>SESSION</code> unless given; absolute paths only. Read by
+  the storage <code>declared-secrets</code> (category <code>SECRET_STORE_LOCAL</code>), which is active only when this list is not empty.
+  Not settable through environment variables unless the application delegates runtime settings. Details:
+  <code>mConfigSourceMountedSecrets</code> README, section "Declared secret directories".</li>
+<li><code>MOUNTED_SECRETS_MAX_VALUE_SIZE</code> (Number, default and ceiling: 1 MiB): the largest value read from a secret
+  directory; lowering only (see <a href="#which-way-a-value-may-move-since-090">Which way a value may move</a>).
+  (Available via <code>MountedSecretsFeatures</code> in <code>mConfigSourceMountedSecrets</code>)</li>
 </ul>
 <h3 id="vault-mconfigsourcevault">Vault (mConfigSourceVault)<a class="headerlink" href="#vault-mconfigsourcevault" title="Permanent link">&para;</a></h3>
 <ul>

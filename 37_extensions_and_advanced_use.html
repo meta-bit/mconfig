@@ -74,6 +74,10 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="26_secrets_concept.html">2.6 Secrets Concept</a>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="27_context_facts.html">2.7 Context Facts</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="28_security_model.html">2.8 Security Model</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">Part 3 Advanced Topics</span></p>
               <ul class="current">
@@ -326,7 +330,7 @@ try (ConfigFactory factory = builder.build())
 mConfig's own storage IDs include <code>RAM</code>, <code>envvar</code>, <code>files</code>, <code>registry</code>, <code>registryjni</code>, <code>vault</code>, <code>aws-secrets</code>,
 <code>kubernetes</code>, <code>JAR</code>. Since 0.9.0 a list you set may name only some storages; the others follow in the order of
 their <a href="21_how_it_works.html#default-scope-and-source-hierarchy">storage categories</a>.</p>
-<p>Additional directories provided via features like <code>ADDITIONAL_USER_DIRECTORIES</code> are typically <strong>prepended</strong> to the search list for their scope. This makes them the preferred location for creating new configuration files, while still allowing default files in standard locations to provide values (unless the same key is defined in the additional directory).</p>
+<p>Additional directories provided via features like <code>FILES_ADDITIONAL_USER_DIRECTORIES</code> are typically <strong>prepended</strong> to the search list for their scope. This makes them the preferred location for creating new configuration files, while still allowing default files in standard locations to provide values (unless the same key is defined in the additional directory).</p>
               
             </div>
           </div><footer>

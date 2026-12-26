@@ -74,6 +74,10 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="26_secrets_concept.html">2.6 Secrets Concept</a>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="27_context_facts.html">2.7 Context Facts</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="28_security_model.html">2.8 Security Model</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">Part 3 Advanced Topics</span></p>
               <ul class="current">
@@ -237,7 +241,7 @@ checked as well. Since 0.8.15 the filesystem storage does not use:</p>
 <li>a <strong>search directory</strong> whose path contains control characters (line breaks, tabs, escape
   sequences, other C0/C1 controls), Unicode line or paragraph separators, or bidirectional-override
   characters. This covers directories from environment variables (<code>HOME</code>, <code>XDG_CONFIG_HOME</code>,
-  <code>APPDATA</code>, …), from settings such as <code>ADDITIONAL_USER_DIRECTORIES</code>, and test-mode directories.
+  <code>APPDATA</code>, …), from settings such as <code>FILES_ADDITIONAL_USER_DIRECTORIES</code>, and test-mode directories.
   The directory is not added to the search list; a WARNING names it.</li>
 <li>a <strong><code>.d</code> fragment</strong> (a file in <code>&lt;config&gt;.d/</code>) whose file name contains such characters. It is
   skipped with a WARNING and a config event (<code>SKIPPED_UNREADABLE</code>, detail code

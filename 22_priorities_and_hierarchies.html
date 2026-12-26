@@ -67,6 +67,10 @@
                   <li class="toctree-l1 current"><a class="reference internal current" href="#">2.2 Priorities and Hierarchies</a>
     <ul class="current">
     <li class="toctree-l2"><a class="reference internal" href="#221-search-list-and-priority">2.2.1 Search List and Priority</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#locations-keyed-by-facts-since-092">Locations keyed by facts (since 0.9.2)</a>
+    </li>
+        </ul>
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#222-potential-candidate-locations-vs-instantiated-layers">2.2.2 Potential (Candidate) Locations vs. Instantiated Layers</a>
     </li>
@@ -79,6 +83,10 @@
                   <li class="toctree-l1"><a class="reference internal" href="25_config_features.html">2.5 Config Features</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="26_secrets_concept.html">2.6 Secrets Concept</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="27_context_facts.html">2.7 Context Facts</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="28_security_model.html">2.8 Security Model</a>
                   </li>
               </ul>
               <p class="caption"><span class="caption-text">Part 3 Advanced Topics</span></p>
@@ -207,8 +215,20 @@
     <a href="21_how_it_works.html#default-scope-and-source-hierarchy">How it works</a>.
     Example, <code>SESSION</code> in a Kubernetes pod (since 0.9.0): a mounted Secret volume (secret store) overrides an
     environment variable (deployment), which overrides a mounted ConfigMap volume (deployment, by storage ID).
-    All three come from the pod spec, so local files in <code>USER</code> or <code>HOST</code> do not override them; <code>RUNTIME</code> does.</li>
+    All three come from the pod spec, so local files in <code>USER</code> or <code>HOST</code> do not override them; <code>RUNTIME</code> does.
+    The same holds for a secret directory the application declares in <code>MOUNTED_SECRETS_DIRECTORIES</code> (since 0.9.2;
+    Docker/Compose, Podman, systemd): a file in <code>/run/secrets</code> overrides an environment variable of the same key and
+    any <code>HOST</code> file; declared directories rank above Kubernetes Secret volumes.
+    On Linux, a directory systemd announces with <code>ConfigurationDirectory=</code> (since 0.9.2) ranks highest within <code>HOST</code>
+    (or <code>USER</code>, for user units), above <code>/etc/opt/&lt;company&gt;/&lt;app&gt;</code> and the XDG directories; see
+    <a href="28_security_model.html#systemd-configurationdirectory">Security Model</a> for when it is used.</li>
 </ol>
+<h3 id="locations-keyed-by-facts-since-092">Locations keyed by facts (since 0.9.2)<a class="headerlink" href="#locations-keyed-by-facts-since-092" title="Permanent link">&para;</a></h3>
+<p>Locations in shared storage are keyed by <a href="27_context_facts.html">facts</a>: ZooKeeper reads <code>&lt;rootPath&gt;/hosts/&lt;host&gt;</code> at
+HOST, <code>&lt;rootPath&gt;/roles/&lt;role&gt;</code> at CLUSTER, <code>&lt;rootPath&gt;/zones/&lt;zone&gt;</code> at CLOUD. Facts add no ordering rule of their
+own; the location takes its place in its scope like any other. Within it, the full host name ranks above the short
+name, and a storage registers a role's node after its cluster-wide node, so the more specific wins. A fact without a
+usable value keys nothing, and the search list works as without it.</p>
 <h2 id="222-potential-candidate-locations-vs-instantiated-layers">2.2.2 Potential (Candidate) Locations vs. Instantiated Layers<a class="headerlink" href="#222-potential-candidate-locations-vs-instantiated-layers" title="Permanent link">&para;</a></h2>
 <p>An important architectural aspect of mConfig is the separation between candidate search locations and active configuration layers:</p>
 <ul>

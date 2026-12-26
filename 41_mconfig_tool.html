@@ -74,6 +74,10 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="26_secrets_concept.html">2.6 Secrets Concept</a>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="27_context_facts.html">2.7 Context Facts</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="28_security_model.html">2.8 Security Model</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">Part 3 Advanced Topics</span></p>
               <ul>
@@ -218,18 +222,36 @@
 <li><code>get</code>: Show detailed information for a specific key (value, type, source URI, scope, and description). The type
   is the one the schema declares; <code>Stored as:</code> shows the storage's type where it differs (always with <code>-v</code>), e.g.
   <code>STRING</code> for a value from a <code>.properties</code> file. JSON, YAML and TOML output carry typed values (<code>true</code>, <code>5</code>).</li>
-<li><code>search-paths</code>: List all directories and storage locations where mConfig looks for files.</li>
-<li><code>set</code>: Set or update a configuration entry. Supports <code>key=value</code> pairs or <code>-K/--key</code> with <code>-V/--value</code>. Requires a target <code>--scope</code> unless implied by schema.</li>
-<li><code>monitor</code>: Monitor a configuration for real-time changes. Keeps running until interrupted.</li>
-<li><code>modules</code> (since 0.9.0): For debugging and development. Lists the mConfig modules found, what each one
+<li><code>search-paths</code>: List all directories and storage locations where mConfig looks for files. Since 0.9.2 it starts
+  with a context line (host, user, operating system, test mode); a location keyed by a fact (a ZooKeeper node per
+  host, for example) shows the template it was bound from, <code>(keyed: …/hosts/{host})</code>, and a location others see too
+  is marked <code>(shared)</code>. A location registered for a reason not visible from the path says so, e.g.
+  <code>(from systemd ConfigurationDirectory=)</code> (since 0.9.2). JSON, YAML and TOML carry <code>"shared"</code>, <code>"keyed"</code> and
+  <code>"origin"</code>. A secret directory declared in <code>MOUNTED_SECRETS_DIRECTORIES</code> (or with <code>--secrets-dir</code>) that is missing
+  is listed as <code>(declared, not used: missing or unreadable)</code>, in the human format; the others report it with <code>-E</code>.</li>
+<li><code>facts</code> (since 0.9.2): What mConfig knows about where it runs: each fact (host, user, OS, and role, zone etc. where
+  someone set them) with its value, its key forms (what keyed locations use), its stability (<code>STABLE</code>, <code>EPHEMERAL</code>,
+  <code>UNKNOWN</code>), who published it at which level (<code>EXPLICIT</code>, <code>CLOUD</code>, <code>DETECTED</code>), and whether it is conflicted. Takes
+  <code>[COMPANY:]APPLICATION</code>, since the component file may assert facts. The tool's own factory has no facts from
+  application code (<code>setFact</code>); environment variables such as <code>MCONFIG_ROLE</code> count only where the application allows
+  runtime settings, which the tool does not. All output formats.</li>
+</ul>
+<p><pre class="highlight"><code class="language-text">$ mconfig facts metabit:demoApp
+Facts for metabit / demoApp:
+  host         = web01.example.com  (DETECTED by core, UNKNOWN, key forms [web01.example.com, web01])
+  user         = app  (DETECTED by core, STABLE, key forms [app])
+  os           = LINUX  (DETECTED by core, STABLE)
+  environment  = prod  (EXPLICIT by component-file, STABLE, key forms [prod])</code></pre>
+- <code>set</code>: Set or update a configuration entry. Supports <code>key=value</code> pairs or <code>-K/--key</code> with <code>-V/--value</code>. Requires a target <code>--scope</code> unless implied by schema.
+- <code>monitor</code>: Monitor a configuration for real-time changes. Keeps running until interrupted.
+- <code>modules</code> (since 0.9.0): For debugging and development. Lists the mConfig modules found, what each one
   contributes (storages, formats, loggers, …), and whether each contribution was used or refused, and why
   (disabled by <code>DISABLED_MODULE_IDS</code>, conflicting capability, failed self-test, not allowed). Also shows the
   storage order in effect, with each storage's category, and the storage instances: each storage's default
   instance and those made for sources the application added, used or not, and why. Takes
   <code>[COMPANY:]APPLICATION</code>, like <code>search-paths</code>, since a component file can change the decisions. All output formats
   (<code>-f JSON</code>, <code>CSV</code>, <code>YAML</code>, <code>TOML</code>); the reasons are for people to read, not to parse. In normal use you don't need
-  to think about modules.</li>
-</ul>
+  to think about modules.</p>
 <pre class="highlight"><code class="language-text">$ mconfig modules metabit:demoApp
 Modules for metabit / demoApp (report complete):
 Modules and contributions:
@@ -248,7 +270,7 @@ Storage instances (in start order):
 <p>From code, the same report comes from <code>ConfigFactoryDiagnostics.of(factory)</code> (a <code>ModuleReport</code>), e.g. for a test
   that checks a module was really used.
 - <code>schema check &lt;file|dir&gt;…</code> (since 0.9.1): Check schema files the way mConfig reads them at run time: the same
-  file rules (regular file, <code>FILE_MAX_SIZE</code>, UTF-8) and the same parser, without company, application or a
+  file rules (regular file, <code>FILES_MAX_SIZE</code>, UTF-8) and the same parser, without company, application or a
   factory. Directories are searched recursively for <code>*.mconfig-schema.json</code>; a file given by name is checked
   whatever its name, with a warning if mConfig would not look for it. Every problem of a file is listed on its own
   line, with line and column for JSON syntax errors, followed by the warnings (unknown keys, a <code>DEFAULT</code> that does

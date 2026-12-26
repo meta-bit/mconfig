@@ -138,6 +138,10 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="26_secrets_concept.html">2.6 Secrets Concept</a>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="27_context_facts.html">2.7 Context Facts</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="28_security_model.html">2.8 Security Model</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">Part 3 Advanced Topics</span></p>
               <ul>
@@ -300,7 +304,7 @@ a list kept by mConfig to get a sensible rank.</p>
 <td>2</td>
 <td><code>SECRET_STORE_LOCAL</code></td>
 <td>a secret store read locally, without network access: the operating system's credential store, secret volumes mounted and kept current by the platform</td>
-<td><code>kubernetes-secret-mounts</code></td>
+<td><code>declared-secrets</code>, <code>kubernetes-secret-mounts</code></td>
 </tr>
 <tr>
 <td>3</td>
@@ -360,7 +364,11 @@ secret; module <code>mConfigSourceMountedSecrets</code>). Within <code>SESSION</
 ConfigMap volume. ConfigMap volumes are the pod's structured baseline; a single <code>env:</code> entry is how operators
 override one key (a Deployment patch, <code>kubectl set env</code>, a CI/CD pipeline) without editing the ConfigMap. Local
 files (<code>USER</code>, <code>HOST</code>, <code>APPLICATION</code>) no longer shadow the mounts; to let a local directory win, add it at <code>RUNTIME</code>
-with <code>ADDITIONAL_RUNTIME_DIRECTORIES</code>.</p>
+with <code>FILES_ADDITIONAL_RUNTIME_DIRECTORIES</code>.</p>
+<p>Docker/Compose and Podman secrets and systemd credentials have no module of their own. The application declares their
+directories in <code>MOUNTED_SECRETS_DIRECTORIES</code> (since 0.9.2), and the storage <code>declared-secrets</code> reads them
+(<code>SECRET_STORE_LOCAL</code>, <code>SESSION</code> unless the entry names a scope, every entry secret). It ranks above
+<code>kubernetes-secret-mounts</code> when both are present. See <a href="25_config_features.html#mounted-secrets-mconfigsourcemountedsecrets">Config Features</a>.</p>
 <h4 id="why-secret-stores-rank-above-deployment-sources">Why secret stores rank above deployment sources<a class="headerlink" href="#why-secret-stores-rank-above-deployment-sources" title="Permanent link">&para;</a></h4>
 <p>Secret stores are run by people and services trusted specifically with secrets. Environment variables, Helm values
 and other deployment values can be changed by everyone who deploys. A component built for secrets therefore takes
@@ -389,7 +397,7 @@ without breaking existing modules.</p>
 <p>The lists below show the default candidate search paths <em>as considered for the search list</em>.
 Later entries override earlier ones within the same scope. Where a new file goes is described in
 <a href="#where-new-files-are-created">Where new files are created</a>. <code>SUB_PATH</code> (if set) is appended to the application paths.
-<code>ADDITIONAL_*_DIRECTORIES</code> are prepended to their scope lists.</p>
+<code>FILES_ADDITIONAL_*_DIRECTORIES</code> are prepended to their scope lists.</p>
 <blockquote>
 <p><strong>Candidate Search List &amp; Dynamic Discovery</strong>: <code>getSearchList()</code> contains all candidate <code>ConfigLocation</code>s considered by active storage providers (e.g., standard OS directories). Candidate directories are retained in the search list even if they do not exist on disk at initialization time. When a missing directory or configuration file is created later while the application runs, background change checkers detect it and dynamically attach it to active configurations. Conversely, <code>configuration.getSourceLocations()</code> lists only the locations that currently exist and contributed active data layers.</p>
 <p><strong>Optional Company Segment</strong>: <code>&lt;company&gt;</code> omitted if <code>COMPANY_NAME</code> blank/null/whitespace (recommended but can be intentionally left blank for app-only paths). Examples below show both forms where applicable.</p>
@@ -514,7 +522,7 @@ working. It creates new HOST files in <code>/etc/opt/&lt;company&gt;/&lt;app&gt;
 collisions between programs of the same name from different vendors, and because that location ranks above
 <code>/etc/&lt;app&gt;/</code>, so the value written is the one read. XDG defines a write location only for the user
 (<code>XDG_CONFIG_HOME</code>); <code>XDG_CONFIG_DIRS</code> is a list of places to search. To create new HOST files in <code>/etc/&lt;app&gt;/</code>, set
-<code>FILE_HOST_CREATE_LOCATION=ETC</code> (<a href="25_config_features.html">Config Features</a>); this changes only where new files go,
+<code>FILES_HOST_CREATE_LOCATION=ETC</code> (<a href="25_config_features.html">Config Features</a>); this changes only where new files go,
 not which file wins when reading.</p>
 <p>Before 0.9.1 a new file went into the <em>lowest</em>-ranked writable location of the scope, so on Linux a new HOST file
 landed in <code>/etc/&lt;app&gt;/</code> whenever that directory existed.</p>

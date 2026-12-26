@@ -74,6 +74,10 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="26_secrets_concept.html">2.6 Secrets Concept</a>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="27_context_facts.html">2.7 Context Facts</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="28_security_model.html">2.8 Security Model</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">Part 3 Advanced Topics</span></p>
               <ul>
@@ -495,7 +499,8 @@ storages with structured data of their own (Windows registry, environment variab
 </ul>
 <h3 id="additional_directories">ADDITIONAL_DIRECTORIES<a class="headerlink" href="#additional_directories" title="Permanent link">&para;</a></h3>
 <ul>
-<li><code>ADDITIONAL_RUNTIME_DIRECTORIES</code> and <code>ADDITIONAL_USER_DIRECTORIES</code> allow adding custom search paths at runtime.</li>
+<li><code>FILES_ADDITIONAL_RUNTIME_DIRECTORIES</code> and <code>FILES_ADDITIONAL_USER_DIRECTORIES</code> (settings of the filesystem module,
+  <code>FilesystemFeatures</code>) allow adding custom search paths at runtime.</li>
 <li>Support the <code>SCOPENAME ":" PATH</code> format, allowing paths to be assigned to another scope than their default scope.
   <strong>Exception: POLICY.</strong> In productive mode a <code>POLICY:</code> entry fails with a <code>ConfigException</code> unless the application
   set <code>ALLOW_APPLICATION_POLICY_LOCATIONS</code> in code. The same guard applies to a secret access instance with scope POLICY

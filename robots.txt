@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://meta-bit.github.io/mconfig/sitemap.xml

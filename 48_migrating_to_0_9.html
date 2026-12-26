@@ -74,6 +74,10 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="26_secrets_concept.html">2.6 Secrets Concept</a>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="27_context_facts.html">2.7 Context Facts</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="28_security_model.html">2.8 Security Model</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">Part 3 Advanced Topics</span></p>
               <ul>
@@ -139,6 +143,12 @@
     <li class="toctree-l2"><a class="reference internal" href="#own-modules-storages-formats-layers">Own modules (storages, formats, layers)</a>
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#changes-in-091">Changes in 0.9.1</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#changes-in-092">Changes in 0.9.2</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#092-filesystem-settings-moved-to-the-filesystem-module">0.9.2: Filesystem settings moved to the filesystem module</a>
+    </li>
+        </ul>
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#behaviour-changes-to-check">Behaviour changes to check</a>
     </li>
@@ -208,11 +218,11 @@
             <div class="section" itemprop="articleBody">
               
                 <h1 id="48-migrating-to-09">4.8 Migrating to 0.9<a class="headerlink" href="#48-migrating-to-09" title="Permanent link">&para;</a></h1>
-<p>0.9.0 collects the incompatible changes of the 0.9 line, so that 0.9.1 to 0.9.9 stay compatible as far as possible
-(see <a href="46_versions.html">Versions</a>). Where a change of the API makes clearly more sense now than at 1.0, it comes early
-rather than as a stop-gap to be replaced later; 0.9.1 has two such changes, listed under
-<a href="#changes-in-091">Changes in 0.9.1</a>. Most applications need no change at all. Why things changed: the overview of
-0.9.0 in the CHANGELOG.</p>
+<p>0.9.0 collects most incompatible changes of the 0.9 line; the later 0.9.x releases may change the API too, wherever
+that gets users the functionality they need, and each such change is listed on this page with the steps to take (see
+<a href="46_versions.html">Versions</a>). 0.9.1 has two, listed under <a href="#changes-in-091">Changes in 0.9.1</a>; 0.9.2 moves six
+filesystem settings into the filesystem module (<a href="#changes-in-092">Changes in 0.9.2</a>). Most applications need
+no change at all. Why things changed: the overview of 0.9.0 in the CHANGELOG.</p>
 <p>Who has to do what:</p>
 <ul>
 <li><strong>Every application:</strong> recompile against 0.9, and read <a href="#behaviour-changes-to-check">Behaviour changes to check</a>:
@@ -286,6 +296,10 @@ rather than as a stop-gap to be replaced later; 0.9.1 has two such changes, list
 <tr>
 <td>configures Vault, AWS Secrets Manager, ZooKeeper or Kubernetes through <code>vault.*</code>, <code>aws.*</code>, <code>zookeeper.*</code>, <code>kubernetes.*</code>, <code>ZOOKEEPER_…</code> or <code>KUBERNETES_…</code> settings</td>
 <td>Yes: <a href="#bootstrap-configurations-of-the-modules">Bootstrap configurations</a></td>
+</tr>
+<tr>
+<td>names <code>ConfigFeature.ADDITIONAL_RUNTIME_DIRECTORIES</code>, <code>ADDITIONAL_USER_DIRECTORIES</code>, <code>NO_DEFAULT_DIRECTORIES</code>, <code>FILE_MAX_SIZE</code> or <code>FILE_HOST_CREATE_LOCATION</code> (0.9.2)</td>
+<td>Yes, an import: <a href="#changes-in-092">Changes in 0.9.2</a></td>
 </tr>
 </tbody>
 </table>
@@ -857,6 +871,68 @@ content and the format parses it:
 <li><strong>The interface for single secrets on request is renamed</strong> (<code>ConfigSecretsProvider</code> → <code>ConfigSecretAccess</code>); see
   the CHANGELOG, "For module authors".</li>
 </ul>
+<h2 id="changes-in-092">Changes in 0.9.2<a class="headerlink" href="#changes-in-092" title="Permanent link">&para;</a></h2>
+<h3 id="092-filesystem-settings-moved-to-the-filesystem-module">0.9.2: Filesystem settings moved to the filesystem module<a class="headerlink" href="#092-filesystem-settings-moved-to-the-filesystem-module" title="Permanent link">&para;</a></h3>
+<p>Six settings that only the filesystem storage reads moved from core's <code>ConfigFeature</code> into the filesystem module
+(<code>mconfigsourcefilesystem</code>, part of <code>mconfigbasic</code> and <code>mconfigstandard</code>), class
+<code>org.metabit.platform.support.config.source.filesystem.FilesystemFeatures</code>. Their names got the module's prefix
+<code>FILES_</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Before 0.9.2 (<code>ConfigFeature.…</code>, name)</th>
+<th>Since 0.9.2: Java constant</th>
+<th>Name (component file, runtime settings)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ADDITIONAL_RUNTIME_DIRECTORIES</code></td>
+<td><code>FilesystemFeatures.ADDITIONAL_RUNTIME_DIRECTORIES</code></td>
+<td><code>FILES_ADDITIONAL_RUNTIME_DIRECTORIES</code></td>
+</tr>
+<tr>
+<td><code>ADDITIONAL_USER_DIRECTORIES</code></td>
+<td><code>FilesystemFeatures.ADDITIONAL_USER_DIRECTORIES</code></td>
+<td><code>FILES_ADDITIONAL_USER_DIRECTORIES</code></td>
+</tr>
+<tr>
+<td><code>NO_DEFAULT_DIRECTORIES</code></td>
+<td><code>FilesystemFeatures.NO_DEFAULT_DIRECTORIES</code></td>
+<td><code>FILES_NO_DEFAULT_DIRECTORIES</code></td>
+</tr>
+<tr>
+<td><code>FILE_MAX_SIZE</code></td>
+<td><code>FilesystemFeatures.MAX_SIZE</code></td>
+<td><code>FILES_MAX_SIZE</code></td>
+</tr>
+<tr>
+<td><code>FILE_HOST_CREATE_LOCATION</code></td>
+<td><code>FilesystemFeatures.HOST_CREATE_LOCATION</code></td>
+<td><code>FILES_HOST_CREATE_LOCATION</code></td>
+</tr>
+</tbody>
+</table>
+<p>(<code>FILES_SYSTEMD_CONFIGURATION_DIRECTORY</code>, new in 0.9.2, is in <code>FilesystemFeatures</code> from the start.)</p>
+<ul>
+<li><strong>Java code:</strong> import <code>FilesystemFeatures</code> and use it instead of <code>ConfigFeature</code> for these constants; values and
+  method calls stay the same:
+  <pre class="highlight"><code class="language-java">import org.metabit.platform.support.config.source.filesystem.FilesystemFeatures;
+
+builder.setFeature(FilesystemFeatures.ADDITIONAL_RUNTIME_DIRECTORIES, List.of("HOST:/etc/demoapp"));</code></pre>
+  With <code>import static …ConfigFeature.*</code>, add <code>import static …FilesystemFeatures.*</code> and write <code>MAX_SIZE</code> and
+  <code>HOST_CREATE_LOCATION</code> for the two renamed constants.</li>
+<li><strong>Build and <code>module-info.java</code>:</strong> code that names these constants needs the filesystem module at compile time.
+  With <code>mconfigbasic</code> or <code>mconfigstandard</code> nothing changes. If you depend on <code>mconfigsourcefilesystem</code> with
+  <code>runtime</code> scope (Gradle: <code>runtimeOnly</code>), make it <code>compile</code> (<code>implementation</code>); a <code>module-info.java</code> needs
+  <code>requires metabit.mconfig.source.filesystem;</code>.</li>
+<li><strong>Component files, runtime settings, <code>setFeature(String, …)</code>:</strong> the old names keep working until 0.9.10, with a
+  deprecation WARNING naming the new one; <code>MCONFIG_RUNTIME_FILE_MAX_SIZE</code> / <code>-Dmconfig.runtime.file.max.size</code> too.
+  Switch to the <code>FILES_</code> names at your convenience.</li>
+<li><strong>Without the filesystem module</strong> on the class path (a JAR-only setup), the names are unknown: a component file
+  gets a WARNING for them, as for any unknown setting. Before, they were accepted and had no effect.</li>
+</ul>
+<p>Quick check: <code>grep -rnE "ConfigFeature\.(ADDITIONAL_(RUNTIME|USER)_DIRECTORIES|NO_DEFAULT_DIRECTORIES|FILE_MAX_SIZE|FILE_HOST_CREATE_LOCATION)" .</code></p>
 <h2 id="behaviour-changes-to-check">Behaviour changes to check<a class="headerlink" href="#behaviour-changes-to-check" title="Permanent link">&para;</a></h2>
 <p>Not API, but worth a look before upgrading; details in the CHANGELOG, section 0.9.0, "Upgrading: configuration and
 deployment":
@@ -890,7 +966,7 @@ deployment":
 - <strong>Kubernetes mounted volumes</strong> (MLIB-180):
   - both kinds moved from <code>CLUSTER</code> to <code>SESSION</code> scope, as they come from the pod spec. Local files (<code>USER</code>, <code>HOST</code>,
     <code>APPLICATION</code>, also values written with the <code>mconfig</code> CLI) no longer shadow them; to let a local directory win,
-    add it at <code>RUNTIME</code> with <code>ADDITIONAL_RUNTIME_DIRECTORIES</code>. Within <code>SESSION</code>: Secret volume &gt; environment variable &gt;
+    add it at <code>RUNTIME</code> with <code>FILES_ADDITIONAL_RUNTIME_DIRECTORIES</code> (<code>ADDITIONAL_RUNTIME_DIRECTORIES</code> before 0.9.2). Within <code>SESSION</code>: Secret volume &gt; environment variable &gt;
     ConfigMap volume;
   - <strong>Secret volumes have a new layout</strong>: <code>&lt;secrets dir&gt;/&lt;config&gt;/&lt;key&gt;</code>, one file per key, mounted per Secret
     (<code>mountPath: /etc/secrets/network</code>). Files directly in the secrets directory (<code>/etc/secrets/network.properties</code>)
