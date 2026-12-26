@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="description" content="Context facts in mConfig: what it knows or is told about its environment (host, user, role, cluster, zone, tenant), and how facts find per-host configuration in shared storage such as ZooKeeper." /><link rel="canonical" href="https://meta-bit.github.io/mconfig/context-facts.html" />
+      <link rel="shortcut icon" href="img/favicon.ico" />
+    <title>2.7 Context Facts - mConfig Documentation</title>
+    <link rel="stylesheet" href="css/theme.css" />
+    <link rel="stylesheet" href="css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "2.7 Context Facts";
+        var mkdocs_page_input_path = "context-facts.md";
+        var mkdocs_page_url = "/mconfig/context-facts.html";
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href="index.html" class="icon icon-home"> mConfig Documentation
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="./search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="index.html">Home</a>
+                </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 1 Introduction & Basics</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="what-is-mconfig.html">1.1 What is mConfig?</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="features-and-use-cases.html">1.2 Features and Use Cases</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="getting-started.html">1.3 Getting Started</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="regular-use.html">1.4 Regular Use</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="test-mode.html">1.5 Test Mode</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="configuring-mconfig.html">1.6 Configuring mConfig and its Modules</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 2 Core Concepts</span></p>
+              <ul class="current">
+                  <li class="toctree-l1"><a class="reference internal" href="scopes.html">2.1 Scopes</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="how-it-works.html">2.2 How it Works</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="priorities-and-hierarchies.html">2.3 Priorities and Hierarchies</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="configuration-schemas.html">2.4 Configuration Schemas</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="secrets-concept.html">2.5 Secrets Concept</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="security-model.html">2.6 Security Model</a>
+                  </li>
+                  <li class="toctree-l1 current"><a class="reference internal current" href="#">2.7 Context Facts</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#seeing-the-facts">Seeing the facts</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#the-vocabulary">The vocabulary</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#where-facts-come-from-and-who-wins">Where facts come from, and who wins</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#key-forms">Key forms</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#stability-and-writing">Stability and writing</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#locations-keyed-by-facts">Locations keyed by facts</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#when-facts-are-fixed">When facts are fixed</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#for-module-authors">For module authors</a>
+    </li>
+    </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="design.html">2.8 Design Consolidated</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 3 Using mConfig</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="writing-configurations.html">3.1 Writing Configurations</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="comment-handling.html">3.2 Comment Handling</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="updates.html">3.3 Updates</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="config-events.html">3.4 Config Events</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="getting-information.html">3.5 Getting Information</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="logging.html">3.6 Logging</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="handling-secrets.html">3.7 Handling Secrets</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="windows-registry.html">3.8 Windows Registry Access</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="utilities-and-adapters.html">3.9 Utilities and Adapters</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="extensions-and-advanced-use.html">3.10 Extensions and Advanced Use</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="code-improvements.html">3.11 Better Practice: Replace This With That</a>
+                  </li>
+                  <li class="toctree-l1"><a class="" href="https://github.com/meta-bit/mconfig/blob/master/mConfigMapper/README.md">3.12 Experimental POJO Mapping</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Examples</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/index.html">Overview</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/simple-configuration-loading.html">Simple Configuration Loading</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/advanced-configuration-handling.html">Advanced Configuration Handling</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/integration-with-cicd.html">Integration with CI/CD</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/testing-configurations.html">Testing Configurations</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/mconfig-modules.html">mConfig Modules</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/java-modules.html">JPMS (Java Modules)</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/configuration-views.html">Configuration Views</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/zookeeper.html">ZooKeeper</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/handling-crypto-keys-and-certificates.html">Handling Crypto Keys and Certificates</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/schemas.html">Schemas</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/extension-features.html">Extension Features</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 4 Reference</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="mconfig-tool.html">4.1 mConfig Tool</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="config-features.html">4.2 Config Features</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="api-quick-reference.html">4.3 API Quick Reference</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="definitions-and-valid-values.html">4.4 Definitions and Valid Values</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="glossary.html">4.5 Glossary</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="faq.html">4.6 FAQ</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 5 Versions and Upgrades</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="versions.html">5.1 Versions</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="migrating-to-0-9.html">5.2 Migrating to 0.9</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 6 Project</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="contributing.html">6.1 Contributing</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="legal.html">6.2 Legal</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="ai-guidance.html">6.3 AI Guidance</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="links.html">6.4 Links</a>
+                  </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">mConfig Documentation</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href="index.html" class="icon icon-home" aria-label="Docs"></a></li>
+          <li class="breadcrumb-item">Part 2 Core Concepts</li>
+      <li class="breadcrumb-item active">2.7 Context Facts</li>
+    <li class="wy-breadcrumbs-aside">
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="27-context-facts">2.7 Context Facts<a class="headerlink" href="#27-context-facts" title="Permanent link">&para;</a></h1>
+<p><em>Since 0.9.2.</em></p>
+<p>A <strong>fact</strong> is something mConfig knows about the environment it runs in: the host name, the user, the operating
+system, and, where someone tells it, the role the program fills, its cluster, zone, region, environment or tenant.</p>
+<p>Facts have one job: they <strong>key the shared tiers</strong>. A file in <code>/etc/opt/acme/shop/</code> means "this host" by where it
+lies. A ZooKeeper ensemble, a Vault server or an NFS share holds the configuration of many hosts in one place; there,
+mConfig needs the host's name to find the node meant for it (<code>/mconfig/hosts/web01</code>). Facts are those names.</p>
+<p><strong>Rule of thumb:</strong> a <a href="config-features.html">feature</a> says how mConfig should behave (you set it); a fact says where
+mConfig is (it finds out, or you assert it).</p>
+<h2 id="seeing-the-facts">Seeing the facts<a class="headerlink" href="#seeing-the-facts" title="Permanent link">&para;</a></h2>
+<p>In code, <code>ConfigFactory.getFacts()</code>:</p>
+<pre class="highlight"><code class="language-java">try (ConfigFactory factory = ConfigFactoryBuilder.create("acme", "shop")
+        .setFact(ConfigFactKey.ROLE, "billing")
+        .build())
+    {
+    factory.getFacts().get(ConfigFactKey.HOST)
+           .ifPresent(host -&gt; System.out.println(host.getDisplayValue()+" "+host.getKeyForms()));
+    }</code></pre>
+<p>On the command line, <code>mconfig facts</code>:</p>
+<pre class="highlight"><code class="language-text">$ mconfig acme:shop facts
+Facts for acme / shop:
+  host         = web01.example.com  (DETECTED by core, UNKNOWN, key forms [web01.example.com, web01])
+  user         = shop  (DETECTED by core, STABLE, key forms [shop])
+  os           = LINUX  (DETECTED by core, STABLE)
+  environment  = prod  (EXPLICIT by component-file, STABLE, key forms [prod])</code></pre>
+<p><code>search-paths</code> and <code>show</code> start with a short context line (host, user, OS, test mode).</p>
+<h2 id="the-vocabulary">The vocabulary<a class="headerlink" href="#the-vocabulary" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Fact</th>
+<th>Keys scope</th>
+<th>Usually comes from</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>host</code></td>
+<td><code>HOST</code></td>
+<td>detected; <code>setFact</code>, <code>MCONFIG_HOSTNAME</code></td>
+</tr>
+<tr>
+<td><code>instance</code></td>
+<td><code>HOST</code></td>
+<td>cloud modules (instance ID, pod UID)</td>
+</tr>
+<tr>
+<td><code>node</code></td>
+<td><code>HOST</code></td>
+<td>Kubernetes (the node a pod runs on)</td>
+</tr>
+<tr>
+<td><code>role</code></td>
+<td><code>CLUSTER</code></td>
+<td><code>setFact</code>, component file, <code>MCONFIG_ROLE</code></td>
+</tr>
+<tr>
+<td><code>cluster</code></td>
+<td><code>CLUSTER</code></td>
+<td><code>setFact</code>, component file, <code>MCONFIG_CLUSTER</code></td>
+</tr>
+<tr>
+<td><code>zone</code></td>
+<td><code>CLOUD</code></td>
+<td><code>setFact</code>, component file, cloud modules</td>
+</tr>
+<tr>
+<td><code>region</code></td>
+<td><code>CLOUD</code></td>
+<td><code>setFact</code>, component file, cloud modules</td>
+</tr>
+<tr>
+<td><code>environment</code></td>
+<td><code>CLOUD</code></td>
+<td><code>setFact</code>, component file, <code>MCONFIG_ENVIRONMENT</code></td>
+</tr>
+<tr>
+<td><code>tenant</code></td>
+<td><code>ORGANIZATION</code></td>
+<td><code>setFact</code>, component file, cloud modules</td>
+</tr>
+<tr>
+<td><code>user</code></td>
+<td><code>USER</code></td>
+<td>detected (<code>user.name</code>)</td>
+</tr>
+<tr>
+<td><code>os</code></td>
+<td>none</td>
+<td>detected; selects search paths, never keys a location</td>
+</tr>
+</tbody>
+</table>
+<p>The scope column is a recommendation all storages follow, so they key a tier the same way. Modules may define facts
+of their own, with a prefix (<code>aws.asg-name</code>); <code>mconfig facts</code> lists them like the others.</p>
+<h2 id="where-facts-come-from-and-who-wins">Where facts come from, and who wins<a class="headerlink" href="#where-facts-come-from-and-who-wins" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Level</th>
+<th>Channel</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>EXPLICIT</code></td>
+<td>code: <code>ConfigFactoryBuilder.setFact(key, value)</code>; also <code>setFeature(HOSTNAME, …)</code></td>
+</tr>
+<tr>
+<td></td>
+<td>the component file <code>.config/&lt;company&gt;/&lt;app&gt;/mconfig.properties</code>: <code>facts/&lt;key&gt;=&lt;value&gt;</code></td>
+</tr>
+<tr>
+<td></td>
+<td>environment variables <code>MCONFIG_HOSTNAME</code>, <code>MCONFIG_ROLE</code>, <code>MCONFIG_CLUSTER</code>, <code>MCONFIG_ENVIRONMENT</code> (<code>mconfigsourceenvvar</code>), only if the application allows runtime settings (<code>ALLOW_MCONFIG_RUNTIME_SETTINGS</code>)</td>
+</tr>
+<tr>
+<td><code>CLOUD</code></td>
+<td>storage modules, from what their environment tells them</td>
+</tr>
+<tr>
+<td><code>DETECTED</code></td>
+<td>mConfig itself: host name, user, operating system</td>
+</tr>
+</tbody>
+</table>
+<p>A higher level wins: what code asserts beats what a module publishes, which beats what mConfig detects. Within
+<code>EXPLICIT</code>, code wins over the component file, as it does for features.</p>
+<p><strong>The component file cannot set <code>host</code>, <code>instance</code> or <code>node</code>.</strong> It ships inside the JAR, so a value there would give
+every installation the same host. Set those in code, through <code>MCONFIG_HOSTNAME</code>, or let mConfig detect them; mConfig
+ignores such an entry with a WARNING.</p>
+<p><strong>Disagreement is reported, not resolved by luck.</strong> If two publishers at the same level give different values (two
+modules, or code and <code>MCONFIG_ROLE</code>), the fact is <em>conflicted</em>: mConfig logs a WARNING with all values, <code>mconfig
+facts</code> shows <code>CONFLICTED</code>, and no location is keyed by it. Asserting the value in code resolves it. There is no
+"first module on the class path wins".</p>
+<h2 id="key-forms">Key forms<a class="headerlink" href="#key-forms" title="Permanent link">&para;</a></h2>
+<p>Storages key their locations by the fact's <strong>key forms</strong>, not by the value as found. A key form is the value trimmed,
+in lower case, checked against the host-name rules of RFC 1123: labels of <code>a-z 0-9 -</code>, 1 to 63 characters, a letter
+or digit at both ends, separated by dots, at most 253 characters. Every store in question accepts that (ZooKeeper
+node names, Vault paths, directory names).</p>
+<table>
+<thead>
+<tr>
+<th>Value</th>
+<th>Key forms</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>web01.example.com</code></td>
+<td><code>web01.example.com</code>, <code>web01</code> (host)</td>
+</tr>
+<tr>
+<td><code>WEB01</code> (Windows)</td>
+<td><code>web01</code></td>
+</tr>
+<tr>
+<td><code>Billing</code> (role)</td>
+<td><code>billing</code></td>
+</tr>
+<tr>
+<td><code>ACME Corp</code>, <code>..</code></td>
+<td>none: the value is shown, but keys nothing</td>
+</tr>
+</tbody>
+</table>
+<p>A host name with several labels has two forms, the full name first (more specific). mConfig takes the host name as
+the system has it and makes <strong>no DNS look-up</strong>: on most Linux systems that is the short name only. Where nodes are
+named by the full name, assert it (<code>setFact(ConfigFactKey.HOST, "web01.example.com")</code> or <code>MCONFIG_HOSTNAME</code>).</p>
+<h2 id="stability-and-writing">Stability and writing<a class="headerlink" href="#stability-and-writing" title="Permanent link">&para;</a></h2>
+<p>Each fact has a stability:</p>
+<table>
+<thead>
+<tr>
+<th>Stability</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>STABLE</code></td>
+<td>survives restart and redeployment: asserted, or known to the publisher</td>
+</tr>
+<tr>
+<td><code>EPHEMERAL</code></td>
+<td>ends with the instance (the pod name of a Deployment, an autoscaled VM)</td>
+</tr>
+<tr>
+<td><code>UNKNOWN</code></td>
+<td>nobody can tell; a detected host name is <code>UNKNOWN</code></td>
+</tr>
+</tbody>
+</table>
+<p>It decides writing into <strong>shared</strong> storage. A location keyed by a fact in shared storage (ZooKeeper, a shared
+directory) is written to only if the fact is <code>STABLE</code>. Otherwise a write in that scope goes to the next writable
+location, and if there is none, the refusal names the location and the reason. Reading is never restricted.</p>
+<p>Why: a pod that writes to <code>/hosts/&lt;its-pod-name&gt;</code> leaves a node behind each time it is replaced, and the next pod
+never finds what the previous one stored. In local storage (a file on the host) this does not happen, so local
+locations are written as before, whatever the stability.</p>
+<p>Assert a fact (<code>setFact</code>, <code>MCONFIG_HOSTNAME</code>) when you know the identity is stable. For the ordinal pod names of a
+Kubernetes StatefulSet, the Kubernetes module can tell by itself (<code>readOwnPod</code>, see below).</p>
+<h2 id="locations-keyed-by-facts">Locations keyed by facts<a class="headerlink" href="#locations-keyed-by-facts" title="Permanent link">&para;</a></h2>
+<p>A storage can register a location with a fact in it, for example ZooKeeper's <code>&lt;rootPath&gt;/hosts/{host}</code>. mConfig
+replaces it with one location per key form:</p>
+<pre class="highlight"><code class="language-text">$ mconfig acme:shop search-paths
+Context: host web01.example.com (STABLE), user shop, OS LINUX, test mode off
+...
+ - config:[HOST]:zookeeper:/mconfig/hosts/web01  (keyed: config:[HOST]:zookeeper:/mconfig/hosts/{host})  (shared)
+ - config:[HOST]:zookeeper:/mconfig/hosts/web01.example.com  (keyed: config:[HOST]:zookeeper:/mconfig/hosts/{host})  (shared)</code></pre>
+<p>The full name ranks above the short one (a later location ranks higher within its scope). A fact without a value,
+without usable key forms, or in conflict keys nothing: the location is left out, and the rest of the search list works
+as before.</p>
+<p>Storages with keyed locations in 0.9.2: ZooKeeper (<code>hosts/{host}</code> at HOST, <code>roles/{role}</code> at CLUSTER, <code>zones/{zone}</code>
+at CLOUD; see its README). Host overlays for shared directories are planned (MLIB-159).</p>
+<p>Modules publishing facts in 0.9.2:</p>
+<table>
+<thead>
+<tr>
+<th>Module</th>
+<th>Publishes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Kubernetes (both)</td>
+<td><code>tenant</code> = the namespace, always; with <code>readOwnPod=true</code> in its bootstrap configuration also <code>role</code> (label <code>app.kubernetes.io/name</code>, else <code>app</code>), <code>node</code>, and <code>host</code> = the pod name, <code>STABLE</code> for StatefulSet pods, else <code>EPHEMERAL</code> (needs RBAC <code>get</code> on pods)</td>
+</tr>
+<tr>
+<td>AWS Secrets Manager</td>
+<td>with <code>publishFacts=true</code>: <code>instance</code> (<code>EPHEMERAL</code>), <code>zone</code>, <code>region</code> from the EC2 instance metadata service</td>
+</tr>
+<tr>
+<td>Environment variables</td>
+<td><code>MCONFIG_HOSTNAME</code>, <code>MCONFIG_ROLE</code>, <code>MCONFIG_CLUSTER</code>, <code>MCONFIG_ENVIRONMENT</code>, if runtime settings are allowed</td>
+</tr>
+</tbody>
+</table>
+<h2 id="when-facts-are-fixed">When facts are fixed<a class="headerlink" href="#when-facts-are-fixed" title="Permanent link">&para;</a></h2>
+<p>Facts become final once the storages have started, while the factory is built. From then on they do not change for
+the factory's life: a host renamed while the program runs is not picked up; a new factory sees the new name. Reads
+during start-up (a module reading its bootstrap configuration) see no keyed locations yet, so they never bind to a
+value that could still change.</p>
+<h2 id="for-module-authors">For module authors<a class="headerlink" href="#for-module-authors" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Publish:</strong> declare the fact in the module descriptor (<code>ConfigModuleDescriptor.builder(id).fact(ConfigFactKey.ZONE)</code>),
+  then publish in the storage's <code>init()</code> or <code>postInit()</code> through <code>ctx.getFactsPublisher(moduleID).publish(key, value,
+  ConfigFact.Level.CLOUD, stability)</code>. Level <code>CLOUD</code> for what the environment says, <code>EXPLICIT</code> only for operator
+  assertions the application allowed. Publishing an undeclared key, or after the facts are final, throws.</li>
+<li><strong>Key locations:</strong> <code>ConfigStorageLocations.keyed(scope, storage, format, ConfigFactKey.HOST, "/root/hosts/{host}",
+  form -&gt; root + "/hosts/" + form)</code>. Build the handle below your own root; key forms never contain <code>/</code> or <code>..</code>.</li>
+<li><strong>Shared:</strong> locations of storages in the categories <code>SHARED</code> and <code>SECRET_STORE_SHARED</code> are marked shared
+  automatically; for others, <code>ConfigStorageLocations.shared(location)</code>. A shared location stays shared.</li>
+</ul>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="security-model.html" class="btn btn-neutral float-left" title="2.6 Security Model"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="design.html" class="btn btn-neutral float-right" title="2.8 Design Consolidated">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+    
+      <span><a href="security-model.html" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="design.html" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = ".";</script>
+    <script src="js/theme_extra.js"></script>
+    <script src="js/theme.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+      <script src="js/mermaid-init.js"></script>
+      <script src="search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

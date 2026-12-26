@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="description" content="Integrate mConfig into Maven, Gradle, or JPMS Java projects. Includes quick-start code, resource placement, and fat-JAR packaging." /><link rel="canonical" href="https://meta-bit.github.io/mconfig/getting-started.html" />
+      <link rel="shortcut icon" href="img/favicon.ico" />
+    <title>1.3 Getting Started - mConfig Documentation</title>
+    <link rel="stylesheet" href="css/theme.css" />
+    <link rel="stylesheet" href="css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "1.3 Getting Started";
+        var mkdocs_page_input_path = "getting-started.md";
+        var mkdocs_page_url = "/mconfig/getting-started.html";
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href="index.html" class="icon icon-home"> mConfig Documentation
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="./search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="index.html">Home</a>
+                </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 1 Introduction & Basics</span></p>
+              <ul class="current">
+                  <li class="toctree-l1"><a class="reference internal" href="what-is-mconfig.html">1.1 What is mConfig?</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="features-and-use-cases.html">1.2 Features and Use Cases</a>
+                  </li>
+                  <li class="toctree-l1 current"><a class="reference internal current" href="#">1.3 Getting Started</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#include-the-library-in-your-project-build">Include the library in your project build</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#starters-recommended">Starters (Recommended)</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#snippets-quick-wins">Snippets (Quick Wins 🚀)</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#start-with-a-simple-use-case">Start with a simple use case</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#common-pitfalls">Common Pitfalls</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#resource-placement-the-config-folder">Resource Placement (the .config/ folder)</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#search-list-and-priority">Search List and Priority</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#navigating-lists-with-configcursor">Navigating Lists with ConfigCursor</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#module-system-considerations">Module System Considerations</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#packaging-as-a-single-jar">Packaging as a single JAR</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#merging-the-service-files">Merging the service files</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#what-mconfig-detects">What mConfig detects</a>
+    </li>
+        </ul>
+    </li>
+    </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="regular-use.html">1.4 Regular Use</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="test-mode.html">1.5 Test Mode</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="configuring-mconfig.html">1.6 Configuring mConfig and its Modules</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 2 Core Concepts</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="scopes.html">2.1 Scopes</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="how-it-works.html">2.2 How it Works</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="priorities-and-hierarchies.html">2.3 Priorities and Hierarchies</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="configuration-schemas.html">2.4 Configuration Schemas</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="secrets-concept.html">2.5 Secrets Concept</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="security-model.html">2.6 Security Model</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="context-facts.html">2.7 Context Facts</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="design.html">2.8 Design Consolidated</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 3 Using mConfig</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="writing-configurations.html">3.1 Writing Configurations</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="comment-handling.html">3.2 Comment Handling</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="updates.html">3.3 Updates</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="config-events.html">3.4 Config Events</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="getting-information.html">3.5 Getting Information</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="logging.html">3.6 Logging</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="handling-secrets.html">3.7 Handling Secrets</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="windows-registry.html">3.8 Windows Registry Access</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="utilities-and-adapters.html">3.9 Utilities and Adapters</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="extensions-and-advanced-use.html">3.10 Extensions and Advanced Use</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="code-improvements.html">3.11 Better Practice: Replace This With That</a>
+                  </li>
+                  <li class="toctree-l1"><a class="" href="https://github.com/meta-bit/mconfig/blob/master/mConfigMapper/README.md">3.12 Experimental POJO Mapping</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Examples</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/index.html">Overview</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/simple-configuration-loading.html">Simple Configuration Loading</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/advanced-configuration-handling.html">Advanced Configuration Handling</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/integration-with-cicd.html">Integration with CI/CD</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/testing-configurations.html">Testing Configurations</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/mconfig-modules.html">mConfig Modules</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/java-modules.html">JPMS (Java Modules)</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/configuration-views.html">Configuration Views</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/zookeeper.html">ZooKeeper</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/handling-crypto-keys-and-certificates.html">Handling Crypto Keys and Certificates</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/schemas.html">Schemas</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/extension-features.html">Extension Features</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 4 Reference</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="mconfig-tool.html">4.1 mConfig Tool</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="config-features.html">4.2 Config Features</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="api-quick-reference.html">4.3 API Quick Reference</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="definitions-and-valid-values.html">4.4 Definitions and Valid Values</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="glossary.html">4.5 Glossary</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="faq.html">4.6 FAQ</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 5 Versions and Upgrades</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="versions.html">5.1 Versions</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="migrating-to-0-9.html">5.2 Migrating to 0.9</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 6 Project</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="contributing.html">6.1 Contributing</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="legal.html">6.2 Legal</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="ai-guidance.html">6.3 AI Guidance</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="links.html">6.4 Links</a>
+                  </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">mConfig Documentation</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href="index.html" class="icon icon-home" aria-label="Docs"></a></li>
+          <li class="breadcrumb-item">Part 1 Introduction & Basics</li>
+      <li class="breadcrumb-item active">1.3 Getting Started</li>
+    <li class="wy-breadcrumbs-aside">
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="13-getting-started">1.3 Getting Started<a class="headerlink" href="#13-getting-started" title="Permanent link">&para;</a></h1>
+<h2 id="include-the-library-in-your-project-build">Include the library in your project build<a class="headerlink" href="#include-the-library-in-your-project-build" title="Permanent link">&para;</a></h2>
+<p>For Java, start with adding the dependency to your project build:</p>
+<p>Maven:
+<pre class="highlight"><code class="language-xml">&lt;dependency&gt;
+    &lt;groupId&gt;org.metabit.platform.support.config&lt;/groupId&gt;
+    &lt;artifactId&gt;mconfigbasic&lt;/artifactId&gt;
+    &lt;version&gt;${mconfig.version}&lt;/version&gt;
+    &lt;type&gt;pom&lt;/type&gt;
+&lt;/dependency&gt;</code></pre></p>
+<p>Gradle:
+<pre class="highlight"><code class="language-gradle">implementation 'org.metabit.platform.support.config:mconfigbasic:${mconfig.version}'</code></pre>
+(update version as needed)</p>
+<p>In case you are defining an <code>module-info.java</code> in your project, add this to the <code>requires</code>
+section:
+<pre class="highlight"><code class="language-java">    requires metabit.mconfig.core;
+    requires metabit.mconfig.util;</code></pre></p>
+<h3 id="starters-recommended">Starters (Recommended)<a class="headerlink" href="#starters-recommended" title="Permanent link">&para;</a></h3>
+<p>For instant frustration-free setup, copy from <a href="https://github.com/meta-bit/mconfig/blob/master/examples/starters/README.md">examples/starters</a>:</p>
+<ul>
+<li><a href="https://github.com/meta-bit/mconfig/blob/master/examples/starters/maven-minimal/README.md"><img alt="Maven" src="https://img.shields.io/badge/Maven-Minimal-blue" /></a> <code>mvn compile exec:java</code></li>
+<li><a href="https://github.com/meta-bit/mconfig/blob/master/examples/starters/gradle-kotlin/README.md"><img alt="Gradle" src="https://img.shields.io/badge/Gradle-Kotlin-green" /></a> <code>./gradlew run</code></li>
+<li><a href="https://github.com/meta-bit/mconfig/blob/master/examples/starters/jpms-maven/README.md"><img alt="JPMS" src="https://img.shields.io/badge/JPMS-Maven-orange" /></a> <code>mvn compile exec:java</code> (module-info included!)</li>
+</ul>
+<p>See each README for details.</p>
+<h3 id="snippets-quick-wins">Snippets (Quick Wins 🚀)<a class="headerlink" href="#snippets-quick-wins" title="Permanent link">&para;</a></h3>
+<p><a href="https://github.com/meta-bit/mconfig/blob/master/examples/snippets.md"><img alt="Snippets" src="https://img.shields.io/badge/Snippets-quick-brightblue" /></a></p>
+<p>Copy-paste solutions for common config pains: hardcodes → env vars → secrets → tests:
+<a href="https://github.com/meta-bit/mconfig/blob/master/examples/snippets.md">examples/snippets.md</a>.
+Names, schema fields and settings to look up: <a href="api-quick-reference.html">API Quick Reference</a>.
+What to replace in existing code: <a href="code-improvements.html">Better Practice</a>.</p>
+<h2 id="start-with-a-simple-use-case">Start with a simple use case<a class="headerlink" href="#start-with-a-simple-use-case" title="Permanent link">&para;</a></h2>
+<pre class="highlight"><code class="language-java">    Configuration cfg = ConfigUtil.quickConfig("myCompany","myApplication","network");
+
+    String  peerName    = cfg.getString("peer");
+    int     portNumber  = cfg.getInteger("port");
+    double  probability = cfg.getDouble("probability");
+    //...</code></pre>
+<p>This will get you the requested values from the "network" configuration, 
+wherever in the standard directories or other places they are kept.</p>
+<p>If it's not working as expected, consult the <strong><a href="faq.html#quick-verification-checklist">Quick Verification Checklist</a></strong> in the FAQ.</p>
+<p>For more information on how to define the contract for your configurations (keys, types, defaults, and validation), see <strong><a href="configuration-schemas.html">Configuration Schemas</a></strong>.</p>
+<h2 id="common-pitfalls">Common Pitfalls<a class="headerlink" href="#common-pitfalls" title="Permanent link">&para;</a></h2>
+<p>For advice on avoiding typical mistakes and leveraging feature flags effectively, see <a href="code-improvements.html">Code Improvements and Best Practices</a>.</p>
+<h2 id="resource-placement-the-config-folder">Resource Placement (the .config/ folder)<a class="headerlink" href="#resource-placement-the-config-folder" title="Permanent link">&para;</a></h2>
+<p>To bundle configurations, schemas, or library settings with your application, 
+use the <code>.config/</code> resource folder in your classpath (e.g., <code>src/main/resources/.config/</code>).</p>
+<ul>
+<li><strong>Configurations</strong>: <code>.config/&lt;company&gt;/&lt;application&gt;/&lt;configName&gt;.&lt;ext&gt;</code></li>
+<li><strong>Schemas</strong>: <code>.config/&lt;company&gt;/&lt;application&gt;/&lt;configName&gt;.mconfig-schema.json</code></li>
+<li><strong>Library Self-Configuration</strong>: <code>.config/&lt;company&gt;/&lt;application&gt;/mconfig.properties</code>
+    (applies only to this application's factories; the old global <code>.config/metabit/mConfig/mconfig.properties</code>
+    is not read since 0.9.0, see <a href="config-features.html#self-configuration-per-component">Self-configuration per component</a>)</li>
+</ul>
+<p>For testing, as a starting point, 
+you can create a <code>.config/myCompany/myApplication/network.properties</code> in subdirectories
+of your home directory, and see its contents turn up in your code.</p>
+<p>Regular paths would be <code>/etc/opt/myCompany/myApplication/network.properties</code> (host-wide) or
+<code>~/.config/myCompany/myApplication/network.properties</code> (per user) on Linux, <code>%ProgramData%\myCompany\myApplication\network.properties</code>
+(host-wide) or <code>%AppData%\myCompany\myApplication\network.properties</code> (per user) on Windows, and so on
+(<a href="how-it-works.html#filesystem-search-paths-fileconfigstorage">all locations</a>) -
+and taking care of all these different locations is part of the library. Also, parsing different formats like JSON, YAML, and so on.
+And much more.</p>
+<p>The cleaner way, without shortcuts, goes like this:</p>
+<pre class="highlight"><code class="language-java">   try (ConfigFactory factory = ConfigFactoryBuilder.create("myCompany", "myApplication").build())
+        {
+        Configuration cfg = factory.getConfig("network");
+
+        String  peerName    = cfg.getString("peer");
+        int     portNumber  = cfg.getInteger("port");
+        double  probability = cfg.getDouble("probability");
+        //...
+        }</code></pre>
+<p>The try-with-resources in the top line instantiates the library with all defaults;
+the getConfig() line asks for a specific configuration, and then you
+can get config entries, typesafe.</p>
+<p>You can also list all available configuration names:</p>
+<pre class="highlight"><code class="language-java">   try (ConfigFactory factory = ConfigFactoryBuilder.create("myCompany", "myApplication").build())
+        {
+        Set&lt;ConfigDiscoveryInfo&gt; info = factory.listAvailableConfigurations();
+        for (ConfigDiscoveryInfo c : info)
+            {
+            System.out.println("Found: " + c.getConfigName() + " in scope " + c.getScope() + " URL: " + c.getUri());
+            }
+        }</code></pre>
+<p><strong>Caveat</strong>:
+When you use the values stored in your local variables, you miss out on receiving changes. 
+It is preferable to use the mConfig objects directly; they'll have the latest values.</p>
+<h2 id="search-list-and-priority">Search List and Priority<a class="headerlink" href="#search-list-and-priority" title="Permanent link">&para;</a></h2>
+<p>Everything should just work, by default. But in some environments, you may want to customize the search list,
+or the storage types priority, or the file format priority... </p>
+<p>You can add extra directories to the search list, or change the priority of the storage types.</p>
+<p>See <strong><a href="scopes.html">2.1 Scopes</a></strong> for an overview of the hierarchy, and <strong><a href="priorities-and-hierarchies.html">2.3 Priorities and Hierarchies</a></strong> for more technical details on the search list.</p>
+<h2 id="navigating-lists-with-configcursor">Navigating Lists with ConfigCursor<a class="headerlink" href="#navigating-lists-with-configcursor" title="Permanent link">&para;</a></h2>
+<p>Configuration formats that support arrays (like YAML, JSON, or TOML)
+may have lists/sets where the entries are not named, have no key.</p>
+<p>So you can't access them by name. </p>
+<p>You can use the <code>ConfigCursor</code> to navigate through list items as individual nodes.</p>
+<p>(Actually, you can use the ConfigCursor for all the configuration; 
+it is just especially useful for navigating lists.)</p>
+<pre class="highlight"><code class="language-java">try (ConfigFactory factory = ConfigFactoryBuilder.create("myCompany", "myApp").build())
+    {
+    Configuration cfg = factory.getConfig("myConfig");
+    ConfigCursor cursor = cfg.getConfigCursor();
+
+    if (cursor.moveTo("servers") &amp;&amp; cursor.isOnList())
+        {
+        cursor.enter(); // Move into the array
+        while (cursor.moveNext())
+            {
+            // Now positioned on a list item.
+            // Items can be accessed as unnamed entries via virtual keys (indices).
+            ConfigEntry item = cursor.getCurrentElement();
+            System.out.println("Server: " + item.getValueAsString());
+            }
+        cursor.leave(); // Move back up to the "servers" node
+        }
+    }</code></pre>
+<h2 id="module-system-considerations">Module System Considerations<a class="headerlink" href="#module-system-considerations" title="Permanent link">&para;</a></h2>
+<p>mConfig uses the Java Module System. The architecture is:</p>
+<ul>
+<li><code>mconfigbasic</code>: Recommended POM aggregator for most projects</li>
+<li><code>mconfigstandard</code>: Extended POM aggregator for advanced usage. Its Jackson modules drop comments when they write
+  YAML or TOML files; to keep them, see <a href="comment-handling.html#if-comments-matter-choosing-modules">3.2 Comment Handling</a></li>
+<li><code>metabit.mconfig.core</code>: Core functionality</li>
+<li><code>metabit.mconfig.util</code>: Utility functions</li>
+<li>Additional modules (e.g. Formats and configuration sources)</li>
+</ul>
+<p>When using Java modules, you must:
+1. Include <code>mconfigbasic</code> (type <code>pom</code>), <code>mconfigstandard</code>, or the single modules as a Maven/Gradle dependency
+2. Explicitly require the core modules in your <code>module-info.java</code>
+3. Require any additional modules you may need</p>
+<p>The internal modules are provided via services and do not have an API for your use,
+so you don't need to "require" them in your <code>module-info.java</code>.</p>
+<h2 id="packaging-as-a-single-jar">Packaging as a single JAR<a class="headerlink" href="#packaging-as-a-single-jar" title="Permanent link">&para;</a></h2>
+<p>mConfig finds its modules with Java's <code>ServiceLoader</code>. Since 0.9.0 each mConfig module registers itself in
+one file, <code>META-INF/services/org.metabit.platform.support.config.interfaces.ConfigModuleInterface</code>, and
+announces its storages, formats, loggers and other parts there. So every mConfig JAR (<code>mconfigcore</code>,
+<code>mconfigsourcejar</code>, <code>mconfigsourcefilesystem</code>, …) contains a file of that same name.</p>
+<p>This happens with every modular library that uses <code>ServiceLoader</code>, e.g. SLF4J 2 (its providers),
+Log4j 2, JDBC (drivers) and Jackson (modules). On a regular classpath, with one JAR per library, it
+causes no trouble. If you pack the application and its dependencies into <strong>one</strong> JAR, the files
+of the same name have to be <strong>merged</strong>. Packaging that just unpacks all JARs into one keeps one file
+per name and drops the others, depending on dependency order. The classes are all there, but
+<code>ServiceLoader</code> does not see them.</p>
+<p>For mConfig this means configuration sources, formats or components are missing: bundled defaults
+(PRODUCT scope) or files in the user's and host's directories are not read, and reading a value fails
+with <code>NO_MATCHING_ENTRY</code> or returns a schema default. Other libraries in the same JAR fail in their
+own ways, e.g. SLF4J falling back to no logging, or a JDBC driver not being found.</p>
+<h3 id="merging-the-service-files">Merging the service files<a class="headerlink" href="#merging-the-service-files" title="Permanent link">&para;</a></h3>
+<p><strong>Maven, assembly plugin.</strong> The predefined descriptor <code>jar-with-dependencies</code> does <strong>not</strong> merge service
+files. If you use the assembly plugin, you have to use your own descriptor with the <code>metaInf-services</code>
+handler, which merges them:</p>
+<p><code>src/assembly/jar-with-dependencies-merged-services.xml</code>:
+<pre class="highlight"><code class="language-xml">&lt;assembly xmlns="http://maven.apache.org/ASSEMBLY/2.2.0"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:schemaLocation="http://maven.apache.org/ASSEMBLY/2.2.0 https://maven.apache.org/xsd/assembly-2.2.0.xsd"&gt;
+    &lt;id&gt;jar-with-dependencies-merged-services&lt;/id&gt;
+    &lt;formats&gt;
+        &lt;format&gt;jar&lt;/format&gt;
+    &lt;/formats&gt;
+    &lt;includeBaseDirectory&gt;false&lt;/includeBaseDirectory&gt;
+    &lt;containerDescriptorHandlers&gt;
+        &lt;containerDescriptorHandler&gt;
+            &lt;handlerName&gt;metaInf-services&lt;/handlerName&gt;
+        &lt;/containerDescriptorHandler&gt;
+    &lt;/containerDescriptorHandlers&gt;
+    &lt;dependencySets&gt;
+        &lt;dependencySet&gt;
+            &lt;outputDirectory&gt;/&lt;/outputDirectory&gt;
+            &lt;useProjectArtifact&gt;true&lt;/useProjectArtifact&gt;
+            &lt;unpack&gt;true&lt;/unpack&gt;
+            &lt;scope&gt;runtime&lt;/scope&gt;
+        &lt;/dependencySet&gt;
+    &lt;/dependencySets&gt;
+&lt;/assembly&gt;</code></pre></p>
+<p><code>pom.xml</code>, instead of <code>&lt;descriptorRef&gt;jar-with-dependencies&lt;/descriptorRef&gt;</code>:
+<pre class="highlight"><code class="language-xml">&lt;plugin&gt;
+    &lt;groupId&gt;org.apache.maven.plugins&lt;/groupId&gt;
+    &lt;artifactId&gt;maven-assembly-plugin&lt;/artifactId&gt;
+    &lt;configuration&gt;
+        &lt;descriptors&gt;
+            &lt;descriptor&gt;src/assembly/jar-with-dependencies-merged-services.xml&lt;/descriptor&gt;
+        &lt;/descriptors&gt;
+        &lt;archive&gt;
+            &lt;manifest&gt;
+                &lt;mainClass&gt;com.example.Main&lt;/mainClass&gt;
+            &lt;/manifest&gt;
+        &lt;/archive&gt;
+    &lt;/configuration&gt;
+    &lt;executions&gt;
+        &lt;execution&gt;
+            &lt;phase&gt;package&lt;/phase&gt;
+            &lt;goals&gt;
+                &lt;goal&gt;single&lt;/goal&gt;
+            &lt;/goals&gt;
+        &lt;/execution&gt;
+    &lt;/executions&gt;
+&lt;/plugin&gt;</code></pre>
+mConfig's build tests exactly this descriptor (<code>integrationtests/integrationtestAssembly</code>).</p>
+<p><strong>Maven, shade plugin.</strong> Add the <code>ServicesResourceTransformer</code>:
+<pre class="highlight"><code class="language-xml">&lt;transformers&gt;
+    &lt;transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/&gt;
+&lt;/transformers&gt;</code></pre></p>
+<p><strong>Gradle.</strong> With the Shadow plugin, call <code>mergeServiceFiles()</code> in the <code>shadowJar</code> task. A plain <code>jar</code> task
+that adds <code>zipTree(...)</code> of the runtime classpath does not merge; with <code>duplicatesStrategy = EXCLUDE</code> it
+silently keeps the first file.</p>
+<p><strong>Spring Boot.</strong> The executable JAR built by the Spring Boot plugins keeps the dependency JARs nested,
+so nothing needs merging.</p>
+<h3 id="what-mconfig-detects">What mConfig detects<a class="headerlink" href="#what-mconfig-detects" title="Permanent link">&para;</a></h3>
+<p>At <code>build()</code>, mConfig checks whether its core module's own registrations are present. If another module's
+file has replaced core's, <code>build()</code> fails with a <code>ConfigException</code> (reason <code>JAVA_SERVICE_CONFIGURATION_ERROR</code>):</p>
+<pre class="highlight"><code>mConfig did not find all of its components, likely due to faulty JAR packaging, which also affects
+other modular libraries. See "Packaging as a single JAR" in .../getting-started.md
+  META-INF/services/...ConfigModuleInterface lacks ...CoreModule, ...; present: [jar:file:/.../app.jar!/META-INF/services/...]</code></pre>
+<p>It names the registrations that are missing, and where the file that survived comes from. Besides core, it lists
+mConfig's own modules whose classes are in the JAR but whose registration is not.</p>
+<p>The check is deliberately limited to what it can tell for certain, so it gives no false alarms. Third-party
+modules whose registration was lost go unnoticed. Which file survives depends on dependency order and can change with a version
+update. So fix the packaging, rather than relying on the check, and <strong>test the packaged artifact</strong>: an integration
+test that starts the single JAR and reads a value from your bundled defaults catches all of these cases, for
+other libraries as well.</p>
+<p>This is meant to reach developers while they set up or change the packaging, not end users: do not ship
+an artifact that fails it. If you need to start anyway, e.g. to examine a faulty artifact, set the feature
+<code>ALLOW_INCOMPLETE_SERVICE_REGISTRATION</code> (in code, or in your component's <code>mconfig.properties</code>). mConfig then logs
+the same report as a WARNING and starts without the components concerned.</p>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="features-and-use-cases.html" class="btn btn-neutral float-left" title="1.2 Features and Use Cases"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="regular-use.html" class="btn btn-neutral float-right" title="1.4 Regular Use">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+    
+      <span><a href="features-and-use-cases.html" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="regular-use.html" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = ".";</script>
+    <script src="js/theme_extra.js"></script>
+    <script src="js/theme.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+      <script src="js/mermaid-init.js"></script>
+      <script src="search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

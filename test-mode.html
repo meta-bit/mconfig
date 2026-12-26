@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="description" content="Isolate unit and CI/CD tests in mConfig using Test Mode, mock endpoints, JUnit @TempDir integration, and production lockdown gates." /><link rel="canonical" href="https://meta-bit.github.io/mconfig/test-mode.html" />
+      <link rel="shortcut icon" href="img/favicon.ico" />
+    <title>1.5 Test Mode - mConfig Documentation</title>
+    <link rel="stylesheet" href="css/theme.css" />
+    <link rel="stylesheet" href="css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "1.5 Test Mode";
+        var mkdocs_page_input_path = "test-mode.md";
+        var mkdocs_page_url = "/mconfig/test-mode.html";
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href="index.html" class="icon icon-home"> mConfig Documentation
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="./search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="index.html">Home</a>
+                </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 1 Introduction & Basics</span></p>
+              <ul class="current">
+                  <li class="toctree-l1"><a class="reference internal" href="what-is-mconfig.html">1.1 What is mConfig?</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="features-and-use-cases.html">1.2 Features and Use Cases</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="getting-started.html">1.3 Getting Started</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="regular-use.html">1.4 Regular Use</a>
+                  </li>
+                  <li class="toctree-l1 current"><a class="reference internal current" href="#">1.5 Test Mode</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#goals">Goals</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#use">Use</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#activate-test-mode">Activate Test Mode</a>
+        <ul>
+    <li class="toctree-l4"><a class="reference internal" href="#effects-of-test-mode">Effects of Test Mode</a>
+    </li>
+    <li class="toctree-l4"><a class="reference internal" href="#paths-for-test-mode">Paths for Test Mode</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#custom-test-directories">Custom test directories</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#set-your-own-paths">Set your own paths</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#automated-test-directory-management">Automated Test Directory Management</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#example-implementation">Example Implementation:</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#security-considerations">Security Considerations</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#global-static-gate-forbidtestmode-permittestmode">Global Static Gate (forbidTestMode() / permitTestMode())</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#instance-dynamic-gate-permit_test_mode-feature">Instance Dynamic Gate (PERMIT_TEST_MODE Feature)</a>
+        <ul>
+    <li class="toctree-l4"><a class="reference internal" href="#productive-by-default">"Productive by Default"</a>
+    </li>
+    <li class="toctree-l4"><a class="reference internal" href="#test-mode-proofing-lockdown">"Test Mode Proofing" (Lockdown)</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#activation-logic">Activation Logic</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#self-configuration-security">Self-Configuration Security</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#runtime-overrides">Runtime Overrides</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#core-overrides">Core Overrides</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#module-settings-kubernetes">Module settings (Kubernetes)</a>
+    </li>
+        </ul>
+    </li>
+    </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="configuring-mconfig.html">1.6 Configuring mConfig and its Modules</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 2 Core Concepts</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="scopes.html">2.1 Scopes</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="how-it-works.html">2.2 How it Works</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="priorities-and-hierarchies.html">2.3 Priorities and Hierarchies</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="configuration-schemas.html">2.4 Configuration Schemas</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="secrets-concept.html">2.5 Secrets Concept</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="security-model.html">2.6 Security Model</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="context-facts.html">2.7 Context Facts</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="design.html">2.8 Design Consolidated</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 3 Using mConfig</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="writing-configurations.html">3.1 Writing Configurations</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="comment-handling.html">3.2 Comment Handling</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="updates.html">3.3 Updates</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="config-events.html">3.4 Config Events</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="getting-information.html">3.5 Getting Information</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="logging.html">3.6 Logging</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="handling-secrets.html">3.7 Handling Secrets</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="windows-registry.html">3.8 Windows Registry Access</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="utilities-and-adapters.html">3.9 Utilities and Adapters</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="extensions-and-advanced-use.html">3.10 Extensions and Advanced Use</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="code-improvements.html">3.11 Better Practice: Replace This With That</a>
+                  </li>
+                  <li class="toctree-l1"><a class="" href="https://github.com/meta-bit/mconfig/blob/master/mConfigMapper/README.md">3.12 Experimental POJO Mapping</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Examples</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/index.html">Overview</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/simple-configuration-loading.html">Simple Configuration Loading</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/advanced-configuration-handling.html">Advanced Configuration Handling</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/integration-with-cicd.html">Integration with CI/CD</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/testing-configurations.html">Testing Configurations</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/mconfig-modules.html">mConfig Modules</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/java-modules.html">JPMS (Java Modules)</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/configuration-views.html">Configuration Views</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/zookeeper.html">ZooKeeper</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/handling-crypto-keys-and-certificates.html">Handling Crypto Keys and Certificates</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/schemas.html">Schemas</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/extension-features.html">Extension Features</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 4 Reference</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="mconfig-tool.html">4.1 mConfig Tool</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="config-features.html">4.2 Config Features</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="api-quick-reference.html">4.3 API Quick Reference</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="definitions-and-valid-values.html">4.4 Definitions and Valid Values</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="glossary.html">4.5 Glossary</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="faq.html">4.6 FAQ</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 5 Versions and Upgrades</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="versions.html">5.1 Versions</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="migrating-to-0-9.html">5.2 Migrating to 0.9</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 6 Project</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="contributing.html">6.1 Contributing</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="legal.html">6.2 Legal</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="ai-guidance.html">6.3 AI Guidance</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="links.html">6.4 Links</a>
+                  </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">mConfig Documentation</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href="index.html" class="icon icon-home" aria-label="Docs"></a></li>
+          <li class="breadcrumb-item">Part 1 Introduction & Basics</li>
+      <li class="breadcrumb-item active">1.5 Test Mode</li>
+    <li class="wy-breadcrumbs-aside">
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="15-test-mode">1.5 Test Mode<a class="headerlink" href="#15-test-mode" title="Permanent link">&para;</a></h1>
+<p>mConfig has a test mode. This is to support software using mConfig
+in performing automated tests.</p>
+<p>Test mode supports:
+- manual tests by individual developers,
+- unit and integration testing,
+- the CI/CD pipeline test environment.</p>
+<p>One of the problems with tests is to replace the real, runtime environment
+with the test environment – preferably with as little residue in the actual
+code as possible.</p>
+<p>One of the solution approaches is to supply the code with different configurations,
+depending on whether it is run in test mode, or regular runtime mode.</p>
+<h2 id="goals">Goals<a class="headerlink" href="#goals" title="Permanent link">&para;</a></h2>
+<p>We want to allow testing configurations without modifying the actual code.</p>
+<p>The simple, straightforward way would be to provide <code>ConfigFactoryBuilder</code> instances
+to your code, set up differently depending on whether testing or not. But that's
+breaking encapsulation, and cumbersome.</p>
+<p>Instead, we provide a way to change the <code>ConfigFactoryBuilder</code> behaviour for the
+entire VM - "static"-like. This way, all instances in the respective JVM
+are turned to test mode or production mode, including the paths and settings
+you also specify.</p>
+<p>This way, your test code can set the test environment in a @BeforeAll/@BeforeEach
+function before the tests start, while tests and <strong>code stay free of test-specific
+modifications</strong> in regard to mConfig.</p>
+<h2 id="use">Use<a class="headerlink" href="#use" title="Permanent link">&para;</a></h2>
+<h3 id="activate-test-mode">Activate Test Mode<a class="headerlink" href="#activate-test-mode" title="Permanent link">&para;</a></h3>
+<pre class="highlight"><code class="language-java">ConfigFactoryBuilder builder = ConfigFactoryBuilder.create("company", "app");
+builder.setTestMode(true);</code></pre>
+<p>or from outside the program, without changing its code: environment variable
+<code>MCONFIG_RUNTIME_TEST_MODE=true</code>, or system property <code>-Dmconfig.runtime.test_mode=true</code>.
+This switches an unchanged binary into test mode, e.g. in a CI/CD pipeline.</p>
+<p>Requirements for this to have effect:
+1. the application set <code>ConfigFeature.ALLOW_MCONFIG_RUNTIME_SETTINGS</code> to true in code
+   (it delegates the decision to whoever starts the process; it cannot be enabled from outside);
+2. test mode is permitted: <code>PERMIT_TEST_MODE</code> is not false, and <code>ConfigFactoryBuilder.forbidTestMode()</code> was not called.</p>
+<p>A component can also switch on its own test mode in its self-configuration file
+<code>.config/&lt;company&gt;/&lt;application&gt;/mconfig.properties</code> (<code>TEST_MODE=true</code>), typically in <code>src/test/resources</code>.
+This is logged as a WARNING with the file's location, so a file accidentally shipped in <code>src/main/resources</code>
+is visible at once. It is subject to the same gates. The former global file
+<code>.config/metabit/mConfig/mconfig.properties</code> is not read since 0.9.0.
+See <a href="config-features.html#who-may-set-a-feature">Who may set a feature</a>.</p>
+<h4 id="effects-of-test-mode">Effects of Test Mode<a class="headerlink" href="#effects-of-test-mode" title="Permanent link">&para;</a></h4>
+<p>this will</p>
+<ul>
+<li>disable lookup in the regular file paths</li>
+<li>instead, use "./src/test/config" and "./src/test/resources/config" paths
+  relative to current working directory as base paths.
+  Resource-based configurations in <code>src/test/resources/config/{SCOPE}</code> 
+  take precedence over project-level test configurations in <code>src/test/config</code>.</li>
+</ul>
+<p>This is based on the standard maven test run setup,
+  where the tests are run from one level above the src directory.
+- <em>not</em> disable environment variables (<code>mConfigSourceEnvVar</code>): they belong to the test environment, set by
+  whoever starts the tests (a CI job, an ephemeral container). On top of them, the test can supply its own:
+  <pre class="highlight"><code class="language-java">ConfigFactoryBuilder.create("ACME", "demoApp")
+        .setTestMode(true)
+        .setTestEnvironment(Map.of("DEMOAPP_NETWORK_SERVER_HOST", "localhost"))
+        .build();</code></pre>
+  A variable given there wins over a real one of the same name; outside test mode the map is ignored.
+  To keep the real environment (e.g. variables exported in a developer's shell) out of the tests, set
+  <code>ENVVAR_REAL_ENVIRONMENT_IN_TEST_MODE=false</code>, in code (<code>EnvVarFeatures.REAL_ENVIRONMENT_IN_TEST_MODE</code>) or in
+  the component's <code>src/test/resources/.config/&lt;company&gt;/&lt;application&gt;/mconfig.properties</code>; then only the
+  variables from <code>setTestEnvironment()</code> are read. The variables a configuration reads in test mode are named in
+  an INFO line (names only, never values).
+- disable lookup in default network environments, if network config sources are active. For example, <code>mConfigSourceKubernetes</code> will automatically disable its API client when <code>TEST_MODE</code> is active to prevent accidental cluster communication.
+- enable lookup in test network environments, if available/configured (e.g., using <code>BYPASS_TEST</code> and mock endpoints). </p>
+<p><strong>Testing Networked Modules:</strong>
+  Modules that rely on external services (Kubernetes, Vault, AWS) can be tested by providing mock endpoints via the <code>mConfig</code> hierarchy. Instead of hardcoded values, these modules use <code>BootstrapConfigContext</code> to resolve their own settings (like <code>apiEndpoint</code>) from the standard 10-tier hierarchy.</p>
+<p>The module reads its settings from the application's configuration named <code>kubernetes</code>. It is an
+  ordinary mConfig configuration of the application, resolved through the usual layers and storages within
+  the scopes the module reads: bundled defaults, host- or user-wide files, other storages, and values the
+  application stores there itself. It is <em>not</em> read from mConfig's internal <code>.config/metabit/mConfig/</code>
+  namespace. In tests, one convenient option is a test resource,
+  e.g. <code>src/test/resources/.config/&lt;company&gt;/&lt;application&gt;/kubernetes.properties</code>:</p>
+<pre class="highlight"><code class="language-properties"># Mock API server for tests
+apiEndpoint=http://localhost:8080
+# send the ServiceAccount token to the http mock server
+allowInsecureTransport=true</code></pre>
+<p>For an <code>https</code> mock server with a self-signed certificate, point <code>serviceAccount/caCertPath</code> to its CA
+  certificate, or set <code>KubernetesFeatures.TRUST_ALL_CERTIFICATES</code> in code. That feature switches certificate
+  checks off and is therefore taken from code only, never from a file or an environment variable.
+  The module bundles the schema of this configuration, so keys you leave out keep their defaults (since 0.9.0;
+  before, the keys were the setting names, such as <code>KUBERNETES_API_ENDPOINT</code>).</p>
+<p>To let the module run in <code>TEST_MODE</code> at all, set the feature <code>KUBERNETES_BYPASS_TEST=true</code>, in code or in
+  the component's <code>src/test/resources/.config/&lt;company&gt;/&lt;application&gt;/mconfig.properties</code>.</p>
+<p>Alternatively, with <code>mconfigsourceenvvar</code>, give the keys as environment variables <code>&lt;APP&gt;_KUBERNETES_&lt;KEY&gt;</code>
+  (<code>/</code> as <code>_</code>, upper case), e.g. through <code>setTestEnvironment(Map.of("MYAPP_KUBERNETES_APIENDPOINT", "http://localhost:8080"))</code>.</p>
+<ul>
+<li>
+<p>switch JAR lookup from regular resources folder to test resources.
+  Instead of <code>src/main/resources/config</code> from source,
+  in test mode <code>src/test/resources/config</code> becomes the starting point
+  for JAR-file resolution.</p>
+</li>
+<li>
+<p>NB: JARs rarely compile in test resources! The JAR aspect takes effect 
+  only if you are building test JARs in addition to the regular ones.</p>
+</li>
+</ul>
+<h4 id="paths-for-test-mode">Paths for Test Mode<a class="headerlink" href="#paths-for-test-mode" title="Permanent link">&para;</a></h4>
+<p>Below the src/test/resources/config/ directory, we check for subdirectories with
+the scope names in all-caps, e.g. PRODUCT, APPLICATION, USER, to allow
+for placement of respective contents.</p>
+<p>In the other case, we go test/.config/<em>COMPANY</em>/<em>PRODUCTNAME</em>, to mirror such entries
+for production.</p>
+<p>So, activating test mode results in these directories searched for entries:</p>
+<h5 id="test-mode-search-paths">Test mode search paths<a class="headerlink" href="#test-mode-search-paths" title="Permanent link">&para;</a></h5>
+<p>In test mode, standard OS paths are bypassed. Use explicit paths via <code>ConfigFactoryBuilder.setFeature(ConfigFeature.TESTMODE_DIRECTORIES, Collections.singletonList("USER:/tmp/test-user"))</code> <strong>or</strong> fallbacks like <code>src/test/resources/.config/&amp;lt;company&amp;gt;/&amp;lt;app&amp;gt;/</code> and <code>src/test/resources/config/{SCOPE}</code> (resources &gt; project configs).</p>
+<table>
+<thead>
+<tr>
+<th>Scope</th>
+<th>Path</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>POLICY</td>
+<td>TESTMODE_DIRECTORIES "POLICY:/path" or src/test/resources/config/POLICY</td>
+<td>Highest</td>
+</tr>
+<tr>
+<td>RUNTIME</td>
+<td>src/test/resources/config/RUNTIME</td>
+<td></td>
+</tr>
+<tr>
+<td>SESSION</td>
+<td>src/test/resources/config/SESSION</td>
+<td></td>
+</tr>
+<tr>
+<td>USER</td>
+<td>src/test/resources/config/USER</td>
+<td></td>
+</tr>
+<tr>
+<td>APPLICATION</td>
+<td>src/test/config/&lt;company&gt;/&lt;app&gt;/ or src/test/resources/config/APPLICATION</td>
+<td></td>
+</tr>
+<tr>
+<td>HOST</td>
+<td>src/test/resources/config/HOST</td>
+<td></td>
+</tr>
+<tr>
+<td>CLUSTER</td>
+<td>src/test/resources/config/CLUSTER</td>
+<td></td>
+</tr>
+<tr>
+<td>CLOUD</td>
+<td>src/test/resources/config/CLOUD</td>
+<td></td>
+</tr>
+<tr>
+<td>ORGANIZATION</td>
+<td>src/test/resources/config/ORGANIZATION</td>
+<td></td>
+</tr>
+<tr>
+<td>PRODUCT</td>
+<td>src/main/resources/.config/&lt;company&gt;/&lt;app&gt;/</td>
+<td>Lowest</td>
+</tr>
+</tbody>
+</table>
+<p>NB: "COMPANY" and "APP" placeholders replaced by code values. Scope dirs verbatim UPPERCASE. Resources override project configs; scopes follow enum priority (higher scopes override lower).</p>
+<h3 id="custom-test-directories">Custom test directories<a class="headerlink" href="#custom-test-directories" title="Permanent link">&para;</a></h3>
+<p>You can provide a list of directories for <code>TESTMODE_DIRECTORIES</code> with their respective scope.</p>
+<p>Format: <code>SCOPENAME ":" PATH</code>
+e.g. <code>USER:/~developer/mylocaltest</code> or <code>APPLICATION:/tmp/generatedautomatedtestingdir</code>.</p>
+<p>Multiple entries per scope are possible; the first one listed ranks highest.
+If the scope name is omitted or invalid, it defaults to <code>RUNTIME</code> scope.</p>
+<p>These directories are deliberate overrides: within their scope they rank above the default test resources
+(<code>src/test/resources/config/&lt;SCOPE&gt;</code> and the others in the table above), so a value in your test directory wins
+over the same key in a bundled test file, and a <code>put()</code> at that scope writes into your test directory, never into a
+bundled file of your source tree, also when that file holds the key (since 0.9.1; before, the bundled test resources
+ranked higher and could be written to). In scopes without a test directory of yours, the usual write rules apply;
+a directory your test added as a source, for example, is written to.</p>
+<p><strong>Note</strong>:
+In <code>TEST_MODE</code>, <code>FILES_ADDITIONAL_RUNTIME_DIRECTORIES</code> and <code>FILES_ADDITIONAL_USER_DIRECTORIES</code> (filesystem module)
+are intentionally ignored to prevent tests from accidentally interacting with real production data.
+Only <code>TESTMODE_DIRECTORIES</code> and the default test resource locations are used.</p>
+<h3 id="set-your-own-paths">Set your own paths<a class="headerlink" href="#set-your-own-paths" title="Permanent link">&para;</a></h3>
+<p>The <code>ConfigFactoryBuilder.setTestConfigPaths()</code> method allows you to set multiple paths for 
+each scope to be used in test mode.</p>
+<pre class="highlight"><code class="language-java">@BeforeAll
+static void setUpTestEnvironment() throws ConfigCheckedException
+    {
+    ConfigFactoryBuilder builder = ConfigFactoryBuilder.create("myCompany", "myApp");
+    builder.setTestMode(true);
+
+    // Set specific test paths for USER scope
+    builder.setTestConfigPaths(ConfigScope.USER, Collections.singletonList("/my/local/fixed/config/environment"));
+
+    // The resulting factory will use these paths
+    ConfigFactory factory = builder.build();
+    }</code></pre>
+<h2 id="automated-test-directory-management">Automated Test Directory Management<a class="headerlink" href="#automated-test-directory-management" title="Permanent link">&para;</a></h2>
+<p>The recommended way to handle configuration directories in tests is to use
+<strong>JUnit 5's <code>@TempDir</code></strong> annotation (or the corresponding feature of other test frameworks)
+combined with the <code>CREATE_MISSING_PATHS</code> feature. This ensures that:
+1. Tests run in isolation.
+2. Directories are created only for the duration of the test.
+3. The entire directory tree is automatically deleted by the test runner after the test completes.</p>
+<p>When <code>CREATE_MISSING_PATHS</code> is active, the library will automatically include designated test directories in the search list even if they do not exist yet, and create them upon the first write.</p>
+<h3 id="example-implementation">Example Implementation:<a class="headerlink" href="#example-implementation" title="Permanent link">&para;</a></h3>
+<pre class="highlight"><code class="language-java">class MyConfigTest {
+    @TempDir
+    Path tempDir; // JUnit 5 automatically creates and cleans this up
+
+    @Test
+    void testWithAutoCreatedPaths() throws ConfigCheckedException {
+        // the builder methods chain (since 0.9.0); written one per line here for the comments
+        ConfigFactoryBuilder builder = ConfigFactoryBuilder.create("myCompany", "myApp");
+        builder.setTestMode(true);
+        builder.setFeature(ConfigFeature.CREATE_MISSING_PATHS, true);
+        builder.setFeature(ConfigFeature.AUTOMATIC_CONFIG_CREATION, true);
+        // Point a specific scope to our temp directory
+        builder.setTestConfigPaths(ConfigScope.USER, Collections.singletonList(tempDir.toString()));
+
+        try (ConfigFactory configFactory = builder.build()) {
+            Configuration cfg = configFactory.getConfig("app-settings");
+            // This will create the file AND any missing parent directories inside tempDir
+            cfg.put("key", "value", ConfigScope.USER);
+            cfg.flush();
+        }
+
+        // No manual cleanup required; @TempDir handles it.
+    }
+}</code></pre>
+<h2 id="security-considerations">Security Considerations<a class="headerlink" href="#security-considerations" title="Permanent link">&para;</a></h2>
+<p>To prevent accidental or malicious activation of test mode in production environments,
+mConfig employs a two-tier security gate system.</p>
+<h3 id="global-static-gate-forbidtestmode-permittestmode">Global Static Gate (<code>forbidTestMode()</code> / <code>permitTestMode()</code>)<a class="headerlink" href="#global-static-gate-forbidtestmode-permittestmode" title="Permanent link">&para;</a></h3>
+<p>This is a JVM-wide master switch. Calling <code>ConfigFactoryBuilder.forbidTestMode()</code> 
+ensures that no code within the JVM can activate <code>TEST_MODE</code>, 
+regardless of other settings. This is intended for production environments 
+to provide a hard security boundary. It is meant for the <strong>main application</strong>: each component using
+mConfig is responsible for its own test mode, and the main application switches all of them off at once.</p>
+<h3 id="instance-dynamic-gate-permit_test_mode-feature">Instance Dynamic Gate (<code>PERMIT_TEST_MODE</code> Feature)<a class="headerlink" href="#instance-dynamic-gate-permit_test_mode-feature" title="Permanent link">&para;</a></h3>
+<p>This is a per-builder configuration flag. It acts as a final check 
+before an instance activates test mode.</p>
+<h4 id="productive-by-default">"Productive by Default"<a class="headerlink" href="#productive-by-default" title="Permanent link">&para;</a></h4>
+<p>To simplify development, the <code>PERMIT_TEST_MODE</code> feature defaults to <code>true</code>. 
+This allows developers to activate <code>TEST_MODE</code> using a single flag 
+(via <code>setFeature</code>, via runtime settings if the application enabled them, or in the component's own
+self-configuration file) without needing to explicitly enable permissions in standard environments.
+Code wins over files, so a <code>PERMIT_TEST_MODE=false</code> set in code cannot be undone by a file.</p>
+<h4 id="test-mode-proofing-lockdown">"Test Mode Proofing" (Lockdown)<a class="headerlink" href="#test-mode-proofing-lockdown" title="Permanent link">&para;</a></h4>
+<p>Despite with the default being <code>true</code>, <code>PERMIT_TEST_MODE</code> remains an useful security tool
+for some situations.
+In a complex process where <code>TEST_MODE</code> might be enabled globally
+(e.g., via <code>-Dmconfig.runtime.test_mode=true</code>) to facilitate integration testing of some modules, a critical production-facing <code>ConfigFactory</code> can be locked down:</p>
+<p><pre class="highlight"><code class="language-java">try (ConfigFactory factory = ConfigFactoryBuilder.create("metabit", "CRITICAL_APP")
+    .setFeature(ConfigFeature.PERMIT_TEST_MODE, false) // Lockdown this instance
+    .build())
+    {
+    // ...
+    }</code></pre>
+Even if <code>TEST_MODE</code> is requested externally, this specific instance will remain in production mode, ensuring it never reads from <code>src/test/resources</code> or other untrusted test locations,
+like some dynamically generated test directories and -files.</p>
+<h3 id="activation-logic">Activation Logic<a class="headerlink" href="#activation-logic" title="Permanent link">&para;</a></h3>
+<p>Test mode is only enabled if <strong>both</strong> the global gate and the instance gate allow it. Self-configuration
+files are read before this check, so the gates cover file-set test mode too. The following logic is enforced
+during the <code>build()</code> process:</p>
+<pre class="highlight"><code class="language-java">// Test mode is only enabled if BOTH the global gate AND the instance gate allow it.
+if (testModePermitted &amp;&amp; configFactorySettings.getBoolean(PERMIT_TEST_MODE)) 
+{
+    // Activation occurs if either the global trigger or instance trigger is set.
+    if (testModeActive || configFactorySettings.getBoolean(TEST_MODE)) 
+    {
+        configFactorySettings.setBoolean(TEST_MODE, true);
+    }
+}
+else 
+{
+    // If either permission gate is closed, test mode is forced to false.
+    configFactorySettings.setBoolean(TEST_MODE, false);
+}</code></pre>
+<h3 id="self-configuration-security">Self-Configuration Security<a class="headerlink" href="#self-configuration-security" title="Permanent link">&para;</a></h3>
+<p>mConfig's self-configuration feature (loading <code>mconfig.properties</code> from the classpath) is another area where security can be tightened. If you don't want the library to automatically configure itself from classpath resources, you can disable that:</p>
+<pre class="highlight"><code class="language-java">ConfigFactoryBuilder.create("metabit", "APP")
+    .setFeature(ConfigFeature.ENABLE_SELF_CONFIGURATION, false)
+    .build();</code></pre>
+<p>Self-configuration is per component: <code>.config/&lt;company&gt;/&lt;application&gt;/mconfig.properties</code> applies only to
+factories for that company and application, and settings made in code always win over it. Features such as
+<code>ALLOW_MCONFIG_RUNTIME_SETTINGS</code> or <code>ALLOW_APPLICATION_POLICY_LOCATIONS</code> can only be set in code; the
+former global file <code>.config/metabit/mConfig/mconfig.properties</code> is not read since 0.9.0.
+See <a href="config-features.html#who-may-set-a-feature">Who may set a feature</a>.
+Disabling self-configuration keeps all classpath settings out, which is useful if the classpath is not "closed".</p>
+<h2 id="runtime-overrides">Runtime Overrides<a class="headerlink" href="#runtime-overrides" title="Permanent link">&para;</a></h2>
+<p>mConfig supports several library-wide and module-specific settings via environment variables
+(and the equivalent <code>-Dmconfig.runtime.*</code> system properties). They are processed early during the
+<code>ConfigFactoryBuilder.build()</code> phase, and <strong>only if the application set
+<code>ConfigFeature.ALLOW_MCONFIG_RUNTIME_SETTINGS</code> to true in code</strong>. That switch cannot be set from outside,
+neither by an environment variable nor by a classpath resource.</p>
+<h3 id="core-overrides">Core Overrides<a class="headerlink" href="#core-overrides" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Environment Variable</th>
+<th style="text-align: left;">Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>MCONFIG_RUNTIME_TEST_MODE</code></td>
+<td style="text-align: left;">Activates <a href="#activate-test-mode">Test Mode</a> (if permitted).</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>MCONFIG_RUNTIME_DEBUG_LEVEL</code></td>
+<td style="text-align: left;">Sets the internal library logging level (<code>off</code>, <code>error</code>, <code>warn</code>, <code>info</code>, <code>debug</code>, <code>trace</code>, or a number).</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>MCONFIG_RUNTIME_DEBUG_OUTPUT</code></td>
+<td style="text-align: left;">Redirects internal logging (<code>stderr</code>, <code>stdout</code>, <code>quiet</code>, <code>file:&lt;path&gt;</code>).</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>MCONFIG_RUNTIME_DISABLE_MODULES</code></td>
+<td style="text-align: left;">Comma-separated module IDs to disable.</td>
+</tr>
+</tbody>
+</table>
+<p><code>MCONFIG_RUNTIME_MODULES</code> (<code>ADDITIONAL_MODULE_PATHS</code>) is removed in 0.9.0; nothing read it.</p>
+<h3 id="module-settings-kubernetes">Module settings (Kubernetes)<a class="headerlink" href="#module-settings-kubernetes" title="Permanent link">&para;</a></h3>
+<p>Since 0.9.0 modules declare their runtime-setting names in their module descriptor, always starting with their feature
+prefix; an <code>MCONFIG_RUNTIME_…</code> name that neither core nor a module declares gets a WARNING. The Kubernetes modules
+declare none any more: the former <code>MCONFIG_RUNTIME_KUBERNETES_API_ENDPOINT</code>, <code>…_CONFIG_DIR</code>, <code>…_SECRETS_DIR</code>,
+<code>…_SA_TOKEN_PATH</code>, <code>…_SA_NAMESPACE_PATH</code> and <code>…_SA_CA_CERT_PATH</code> are removed with the settings behind them. Their
+values are keys of the bootstrap configuration <code>kubernetes</code> now (<code>apiEndpoint</code>, <code>configDirs</code>, <code>secretsDirs</code>,
+<code>serviceAccount/tokenPath</code>, <code>serviceAccount/namespacePath</code>, <code>serviceAccount/caCertPath</code>), which the module also reads
+from environment variables (<code>&lt;APP&gt;_KUBERNETES_APIENDPOINT</code>, with <code>mconfigsourceenvvar</code>); module README.</p>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="regular-use.html" class="btn btn-neutral float-left" title="1.4 Regular Use"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="configuring-mconfig.html" class="btn btn-neutral float-right" title="1.6 Configuring mConfig and its Modules">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+    
+      <span><a href="regular-use.html" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="configuring-mconfig.html" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = ".";</script>
+    <script src="js/theme_extra.js"></script>
+    <script src="js/theme.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+      <script src="js/mermaid-init.js"></script>
+      <script src="search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

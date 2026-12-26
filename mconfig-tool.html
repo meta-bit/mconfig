@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="description" content="Manage, inspect, and debug layered application configurations from the command line using the mConfig CLI companion tool." /><link rel="canonical" href="https://meta-bit.github.io/mconfig/mconfig-tool.html" />
+      <link rel="shortcut icon" href="img/favicon.ico" />
+    <title>4.1 mConfig Tool - mConfig Documentation</title>
+    <link rel="stylesheet" href="css/theme.css" />
+    <link rel="stylesheet" href="css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "4.1 mConfig Tool";
+        var mkdocs_page_input_path = "mconfig-tool.md";
+        var mkdocs_page_url = "/mconfig/mconfig-tool.html";
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href="index.html" class="icon icon-home"> mConfig Documentation
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="./search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="index.html">Home</a>
+                </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 1 Introduction & Basics</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="what-is-mconfig.html">1.1 What is mConfig?</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="features-and-use-cases.html">1.2 Features and Use Cases</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="getting-started.html">1.3 Getting Started</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="regular-use.html">1.4 Regular Use</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="test-mode.html">1.5 Test Mode</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="configuring-mconfig.html">1.6 Configuring mConfig and its Modules</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 2 Core Concepts</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="scopes.html">2.1 Scopes</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="how-it-works.html">2.2 How it Works</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="priorities-and-hierarchies.html">2.3 Priorities and Hierarchies</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="configuration-schemas.html">2.4 Configuration Schemas</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="secrets-concept.html">2.5 Secrets Concept</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="security-model.html">2.6 Security Model</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="context-facts.html">2.7 Context Facts</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="design.html">2.8 Design Consolidated</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 3 Using mConfig</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="writing-configurations.html">3.1 Writing Configurations</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="comment-handling.html">3.2 Comment Handling</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="updates.html">3.3 Updates</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="config-events.html">3.4 Config Events</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="getting-information.html">3.5 Getting Information</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="logging.html">3.6 Logging</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="handling-secrets.html">3.7 Handling Secrets</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="windows-registry.html">3.8 Windows Registry Access</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="utilities-and-adapters.html">3.9 Utilities and Adapters</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="extensions-and-advanced-use.html">3.10 Extensions and Advanced Use</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="code-improvements.html">3.11 Better Practice: Replace This With That</a>
+                  </li>
+                  <li class="toctree-l1"><a class="" href="https://github.com/meta-bit/mconfig/blob/master/mConfigMapper/README.md">3.12 Experimental POJO Mapping</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Examples</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/index.html">Overview</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/simple-configuration-loading.html">Simple Configuration Loading</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/advanced-configuration-handling.html">Advanced Configuration Handling</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/integration-with-cicd.html">Integration with CI/CD</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/testing-configurations.html">Testing Configurations</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/mconfig-modules.html">mConfig Modules</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/java-modules.html">JPMS (Java Modules)</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/configuration-views.html">Configuration Views</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/zookeeper.html">ZooKeeper</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/handling-crypto-keys-and-certificates.html">Handling Crypto Keys and Certificates</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/schemas.html">Schemas</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/extension-features.html">Extension Features</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 4 Reference</span></p>
+              <ul class="current">
+                  <li class="toctree-l1 current"><a class="reference internal current" href="#">4.1 mConfig Tool</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#installation">Installation</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#subcommands">Subcommands</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#experimental-commands">Experimental commands</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#set-command-options">set command options:</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#monitor-command-options">monitor command options:</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#global-options-and-commands-verbvector-order">Global Options and Commands (verb/vector order)</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#shortened-syntax">Shortened Syntax</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#environment-variables">Environment Variables</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#examples">Examples</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#directories-you-may-not-read-and-exit-codes">Directories You May Not Read, and Exit Codes</a>
+    </li>
+    </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="config-features.html">4.2 Config Features</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="api-quick-reference.html">4.3 API Quick Reference</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="definitions-and-valid-values.html">4.4 Definitions and Valid Values</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="glossary.html">4.5 Glossary</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="faq.html">4.6 FAQ</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 5 Versions and Upgrades</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="versions.html">5.1 Versions</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="migrating-to-0-9.html">5.2 Migrating to 0.9</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 6 Project</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="contributing.html">6.1 Contributing</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="legal.html">6.2 Legal</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="ai-guidance.html">6.3 AI Guidance</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="links.html">6.4 Links</a>
+                  </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">mConfig Documentation</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href="index.html" class="icon icon-home" aria-label="Docs"></a></li>
+          <li class="breadcrumb-item">Part 4 Reference</li>
+      <li class="breadcrumb-item active">4.1 mConfig Tool</li>
+    <li class="wy-breadcrumbs-aside">
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="41-mconfig-tool-mconfig">4.1 mConfig Tool (<code>mconfig</code>)<a class="headerlink" href="#41-mconfig-tool-mconfig" title="Permanent link">&para;</a></h1>
+<p>The <code>mconfig</code> tool provides a command-line interface for inspecting and managing configurations. It allows you to list available configurations, show effective values, get detailed metadata for specific keys, search for configuration paths, and more.</p>
+<h2 id="installation">Installation<a class="headerlink" href="#installation" title="Permanent link">&para;</a></h2>
+<p>The tool is available as a "fat JAR" in the <code>mConfigTools</code> module. You can run it using:</p>
+<pre class="highlight"><code class="language-bash">java -jar mConfigTools-*.jar [OPTIONS] [COMMAND] [COMMAND_OPTIONS]</code></pre>
+<p>It is also distributed as a standalone executable in OS packages such as .deb.</p>
+<h2 id="subcommands">Subcommands<a class="headerlink" href="#subcommands" title="Permanent link">&para;</a></h2>
+<ul>
+<li><code>list</code>: List all available configurations for the given company and application.</li>
+<li><code>show</code>: Print the effective configuration (all keys and values).</li>
+<li><code>get</code>: Show detailed information for a specific key (value, type, source URI, scope, and description). The type
+  is the one the schema declares; <code>Stored as:</code> shows the storage's type where it differs (always with <code>-v</code>), e.g.
+  <code>STRING</code> for a value from a <code>.properties</code> file. JSON, YAML and TOML output carry typed values (<code>true</code>, <code>5</code>).</li>
+<li><code>search-paths</code>: List all directories and storage locations where mConfig looks for files. Since 0.9.2 it starts
+  with a context line (host, user, operating system, test mode); a location keyed by a fact (a ZooKeeper node per
+  host, for example) shows the template it was bound from, <code>(keyed: …/hosts/{host})</code>, and a location others see too
+  is marked <code>(shared)</code>. A location registered for a reason not visible from the path says so, e.g.
+  <code>(from systemd ConfigurationDirectory=)</code> (since 0.9.2). JSON, YAML and TOML carry <code>"shared"</code>, <code>"keyed"</code> and
+  <code>"origin"</code>. A secret directory declared in <code>MOUNTED_SECRETS_DIRECTORIES</code> (or with <code>--secrets-dir</code>) that is missing
+  is listed as <code>(declared, not used: missing or unreadable)</code>, in the human format; the others report it with <code>-E</code>.</li>
+<li><code>facts</code> (since 0.9.2): What mConfig knows about where it runs: each fact (host, user, OS, and role, zone etc. where
+  someone set them) with its value, its key forms (what keyed locations use), its stability (<code>STABLE</code>, <code>EPHEMERAL</code>,
+  <code>UNKNOWN</code>), who published it at which level (<code>EXPLICIT</code>, <code>CLOUD</code>, <code>DETECTED</code>), and whether it is conflicted. Takes
+  <code>[COMPANY:]APPLICATION</code>, since the component file may assert facts. The tool's own factory has no facts from
+  application code (<code>setFact</code>); environment variables such as <code>MCONFIG_ROLE</code> count only where the application allows
+  runtime settings, which the tool does not. All output formats.</li>
+</ul>
+<p><pre class="highlight"><code class="language-text">$ mconfig facts metabit:demoApp
+Facts for metabit / demoApp:
+  host         = web01.example.com  (DETECTED by core, UNKNOWN, key forms [web01.example.com, web01])
+  user         = app  (DETECTED by core, STABLE, key forms [app])
+  os           = LINUX  (DETECTED by core, STABLE)
+  environment  = prod  (EXPLICIT by component-file, STABLE, key forms [prod])</code></pre>
+- <code>set</code>: Set or update a configuration entry. Supports <code>key=value</code> pairs or <code>-K/--key</code> with <code>-V/--value</code>. Requires a target <code>--scope</code> unless implied by schema.
+- <code>monitor</code>: Monitor a configuration for real-time changes. Keeps running until interrupted.
+- <code>modules</code> (since 0.9.0): For debugging and development. Lists the mConfig modules found, what each one
+  contributes (storages, formats, loggers, …), and whether each contribution was used or refused, and why
+  (disabled by <code>DISABLED_MODULE_IDS</code>, conflicting capability, failed self-test, not allowed). Also shows the
+  storage order in effect, with each storage's category, and the storage instances: each storage's default
+  instance and those made for sources the application added, used or not, and why. Takes
+  <code>[COMPANY:]APPLICATION</code>, like <code>search-paths</code>, since a component file can change the decisions. All output formats
+  (<code>-f JSON</code>, <code>CSV</code>, <code>YAML</code>, <code>TOML</code>); the reasons are for people to read, not to parse. In normal use you don't need
+  to think about modules.</p>
+<pre class="highlight"><code class="language-text">$ mconfig modules metabit:demoApp
+Modules for metabit / demoApp (report complete):
+Modules and contributions:
+  + core: accepted
+  + source-filesystem storage files: accepted
+  - source-winregistry storage registry: refused (its test() refused to run with the current settings)
+  …
+Storage order within a scope (highest first):
+  1. RAM-RUNTIME (IN_MEMORY)
+  …
+  5. files (LOCAL)
+  6. JAR (BUNDLED)
+Storage instances (in start order):
+  + files files default: used
+  …</code></pre>
+<p>From code, the same report comes from <code>ConfigFactoryDiagnostics.of(factory)</code> (a <code>ModuleReport</code>), e.g. for a test
+  that checks a module was really used.
+- <code>schema check &lt;file|dir&gt;…</code> (since 0.9.1): Check schema files the way mConfig reads them at run time: the same
+  file rules (regular file, <code>FILES_MAX_SIZE</code>, UTF-8) and the same parser, without company, application or a
+  factory. Directories are searched recursively for <code>*.mconfig-schema.json</code>; a file given by name is checked
+  whatever its name, with a warning if mConfig would not look for it. Every problem of a file is listed on its own
+  line, with line and column for JSON syntax errors, followed by the warnings (unknown keys, a <code>DEFAULT</code> that does
+  not fit its <code>TYPE</code>). Exit code 0 if mConfig would load every file, 1 if it would refuse one, 2 if a file or
+  directory does not exist. <code>--strict</code> makes warnings count as failures (exit code 1), e.g. in CI. <code>-f JSON</code>, <code>YAML</code>
+  and <code>TOML</code> for scripts.</p>
+<p>No file content is shown where a secret could be affected: for a file that mentions <code>SECRET</code> anywhere, a syntax
+  error is given with line and column only, without the parser's text, which may quote a value. The problems
+  mConfig itself names (missing <code>KEY</code>, mistyped or unenforced properties) name keys and properties, never values.</p>
+<pre class="highlight"><code class="language-text">$ mconfig schema check src/main/resources/.config
+WARNINGS   src/main/resources/.config/acme/shop/cache.mconfig-schema.json  (cache)
+    warning: a schema: the DEFAULT of key "ttl" does not match its TYPE or PATTERN; it is not used, the key needs a configured value.
+REFUSED    src/main/resources/.config/acme/shop/db.mconfig-schema.json
+    error: 'password': FLAGS not enforced yet: SECRET (use "SECRET": true)
+OK         src/main/resources/.config/acme/shop/network.mconfig-schema.json  (network)
+3 file(s) checked: 1 refused, 1 with warnings.</code></pre>
+<p><code>schema check</code> checks the schema file itself; <code>validate</code> (experimental) checks configuration values against it.</p>
+<h3 id="experimental-commands">Experimental commands<a class="headerlink" href="#experimental-commands" title="Permanent link">&para;</a></h3>
+<p>These commands are not complete yet. They are hidden from <code>mconfig --help</code> and refused unless
+<code>-X</code> / <code>--experimental</code> is given, before or after the command name (<code>mconfig -X validate …</code>).
+Do not rely on their output in automation yet.</p>
+<ul>
+<li><code>validate</code>: Validate a configuration against its schema. Checks the effective values only,
+  not the values in each layer.</li>
+<li><code>propose-schema</code>: Generate a draft <code>ConfigSchema</code> JSON from an existing configuration.
+  Currently disabled; being rewritten for 0.9.6.</li>
+<li><code>kubernetes-rbac</code>: Print a Role and RoleBinding for the ServiceAccount of a pod that reads its
+  configuration through the Kubernetes sources. <strong>The output is a broad template:</strong> it grants read
+  on all ConfigMaps and Secrets in the namespace. Restrict it with <code>resourceNames</code> to the
+  resources you configured before applying it. A generator limited to the configured resources is
+  planned for 0.9.7.</li>
+</ul>
+<h3 id="set-command-options"><code>set</code> command options:<a class="headerlink" href="#set-command-options" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>-V, --value=&lt;value&gt;</code>: The value to set. Shorthand <code>-V</code> is intentionally used for value (not for version).</li>
+<li><code>-K, --key=&lt;key&gt;</code>: The key to set (optional when using <code>key=value</code> positional form).</li>
+<li><code>-m, --comment=&lt;text&gt;</code>: Comment to associate with the entry (format support varies; shown with <code>get -v</code>).</li>
+<li><code>-S, --scope=&lt;scope&gt;</code>: Target <code>ConfigScope</code> (<code>USER</code>, <code>HOST</code>, <code>SESSION</code>, <code>RUNTIME</code>, etc.).</li>
+<li><code>-T, --type=&lt;type&gt;</code>: <code>ConfigEntryType</code> (optional, inferred from schema if available).</li>
+<li><code>-F, --file-format=&lt;fmt&gt;</code>: Preferred file format when creating a new file (e.g., <code>PROPERTIES</code>, <code>YAML</code>, <code>TOML</code>).</li>
+<li><code>-d, --dry-run</code>: Display what would be changed without performing the actual write.</li>
+<li><code>--create</code>: Create missing parent directories and configuration files if they do not exist yet.</li>
+</ul>
+<p>You can also pass one or more <code>key=value</code> pairs as positional arguments after the vector, e.g. <code>mconfig set acme:app:conf db.port=5432</code>.</p>
+<p>N.B.: <code>set</code> keeps the comments and the order of entries in <code>.properties</code>, INI and TOML files. It writes YAML and
+JSON5 files through Jackson, which drops their comments; see <a href="comment-handling.html">3.2 Comment Handling</a> for the
+details and current limits.</p>
+<h3 id="monitor-command-options"><code>monitor</code> command options:<a class="headerlink" href="#monitor-command-options" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>--dump</code>: Print the full effective configuration before starting the monitor loop.</li>
+<li><code>-v, --verbose</code>: Provide more detail about changes (e.g., the scope and source of the change).</li>
+</ul>
+<h2 id="global-options-and-commands-verbvector-order">Global Options and Commands (verb/vector order)<a class="headerlink" href="#global-options-and-commands-verbvector-order" title="Permanent link">&para;</a></h2>
+<p>The tool accepts both orders:
+- <code>mconfig &lt;verb&gt; &lt;vector&gt; [...options]</code>
+- <code>mconfig &lt;vector&gt; &lt;verb&gt; [...options]</code></p>
+<p>For example, <code>mconfig acme:app:conf show</code> is equivalent to <code>mconfig show acme:app:conf</code>.</p>
+<p>Options can be placed both before and after the command (verb).</p>
+<ul>
+<li><code>-c, --company=&lt;name&gt;</code>: Company name (default: <code>MCONFIG_COMPANY</code> env var). Use <code>""</code> (empty string) intentionally to omit the company segment in all paths/sources (e.g., <code>~/.config/myapp/</code>).</li>
+<li><code>-a, --app=&lt;name&gt;</code>: Application name (default: <code>MCONFIG_APP</code> env var)</li>
+<li><code>-C, --config=&lt;name&gt;</code>: Configuration name (default: <code>MCONFIG_CONFIG</code> env var)</li>
+<li><code>-K, --key=&lt;name&gt;</code>: Specific configuration key</li>
+<li><code>-o, --output=&lt;format&gt;</code>: Output format (<code>HUMAN</code>, <code>JSON</code>, <code>CSV</code>)</li>
+<li><code>-v, --verbose</code>: Enable verbose output (shows source URIs and scopes)</li>
+<li><code>--debug</code>: Enable debug logging for the CLI and underlying library</li>
+<li><code>-l, --lang=&lt;lang&gt;</code>: Preferred language for descriptions (default: <code>en</code>)</li>
+<li><code>-P, --path=[SCOPE:]DIR</code> (since 0.9.1, repeatable): Also search this directory, e.g. a temporary one or a copy
+  of a production configuration. Its files are read as they are, <code>DIR/&lt;config&gt;.&lt;ext&gt;</code>, without company or
+  application directories below it. Scope RUNTIME unless one is given (<code>-P USER:/tmp/conf</code>); a single letter
+  before the colon is a Windows drive. The given directories rank first within their scope.</li>
+<li><code>--exclusive</code> (since 0.9.1): Search only the directories given with <code>-P</code>: no standard directories, no
+  environment variables, no bundled files, no registry. Schema defaults still apply. Use it to see what a directory
+  holds on its own.</li>
+</ul>
+<p>Do not underestimate the power of "-v" verbose mode! Try it and see which
+extra information you can get out of it.</p>
+<h2 id="shortened-syntax">Shortened Syntax<a class="headerlink" href="#shortened-syntax" title="Permanent link">&para;</a></h2>
+<p>For quick interactive use, the tool supports a positional vector in the format:
+<code>[COMPANY:]APPLICATION[:SUBDIR...]:CONFIGNAME[@KEY]</code></p>
+<p>Notes:
+- <code>COMPANY</code> is optional. Use a leading <code>:</code> to omit it: <code>:myapp:settings</code>.
+- Optional <code>SUBDIR</code> components map to subdirectories under the application root (per Resource Configuration Layout).
+- The optional key is introduced with <code>@</code> to avoid ambiguity: <code>...:CONFIGNAME@KEY</code>.
+- Legacy <code>:CONFIGNAME:KEY</code> syntax is no longer supported.</p>
+<p>Examples:
+- <code>mconfig mycompany:myapp:database show</code> (with company)
+- <code>mconfig :myapp:database show</code> (app-only)
+  Both equivalent to <code>mconfig --company [""""] --app myapp --config database show</code>.</p>
+<p>If company and application are already given, by <code>MCONFIG_COMPANY</code> and <code>MCONFIG_APP</code> or by <code>-c</code>/<code>-a</code>,
+a single word is the configuration name for commands that work on one configuration
+(<code>show</code>, <code>get</code>, <code>set</code>, <code>monitor</code>, <code>validate</code>); then you specify neither company nor application:</p>
+<pre class="highlight"><code class="language-bash">export MCONFIG_COMPANY=mycompany MCONFIG_APP=myapp
+mconfig mailer show
+mconfig mailer@smtp/port get</code></pre>
+<p>Without both of them, a single word is the application, as before. For <code>list</code> and <code>search-paths</code>, which
+take no configuration name, a single word is always the application.</p>
+<p><strong>Scope suffix <code>%</code></strong> (since 0.9.1): <code>...@KEY%SCOPE</code> is short for <code>-S SCOPE</code>. For <code>get</code>, it restricts the scopes read
+(<code>%USER,HOST</code> for several); for <code>set</code>, it names the scope written to (one only; <code>-S</code> wins over the suffix). Other
+commands refuse it. Text after the last <code>%</code> that is not a scope name stays part of the key (<code>@load%max</code>). In the
+<code>@KEY=VALUE</code> form of <code>set</code>, everything after <code>=</code> is the value, <code>%</code> included; put the suffix on the vector and the
+pair in its own argument instead.</p>
+<pre class="highlight"><code class="language-bash">mconfig mycompany:myapp:database@port%HOST get
+mconfig set mycompany:myapp:database%USER port=5432</code></pre>
+<p><strong>A file in place of the vector</strong> (since 0.9.1): <code>FILE[@KEY]</code> names a configuration file directly. Its name without
+extension is the configuration name, and only its directory is searched, as with <code>-P DIR --exclusive</code>. Other
+formats of the same name in that directory (<code>network.properties</code> next to <code>network.yaml</code>) are read too. A schema
+file next to it is not applied. This form is recognised only if the file exists; otherwise the text is read as
+the vector above.</p>
+<pre class="highlight"><code class="language-bash">mconfig show /tmp/support-case/network.yaml
+mconfig get ./network.properties@port -v</code></pre>
+<h2 id="environment-variables">Environment Variables<a class="headerlink" href="#environment-variables" title="Permanent link">&para;</a></h2>
+<p>The tool automatically picks up the following environment variables if the corresponding options are not provided:
+- <code>MCONFIG_COMPANY</code>
+- <code>MCONFIG_APP</code>
+- <code>MCONFIG_CONFIG</code></p>
+<p>Test/CI note: The CLI does not enable Test Mode by default. For isolated tests, you can direct discovery to temporary directories via the JVM system property <code>TESTMODE_DIRECTORIES</code> (e.g., <code>-DTESTMODE_DIRECTORIES=USER:/tmp/testdir</code>).</p>
+<h2 id="examples">Examples<a class="headerlink" href="#examples" title="Permanent link">&para;</a></h2>
+<ol>
+<li>
+<p>List configurations:
+   <pre class="highlight"><code class="language-bash">mconfig --company mycomp --app myapp list</code></pre>
+   A search path that cannot be read for lack of access rights is reported on stderr
+   (<code>Warning: search path not readable (permission denied): ...</code>), also for a directory below a parent
+   without access rights; the list is incomplete then. Since 0.9.1 the same holds for <code>get</code>, <code>show</code>,
+   <code>search-paths</code> (which marks the directory <code>(unreadable)</code>), <code>validate</code> and <code>set</code>; see <a href="#directories-you-may-not-read-and-exit-codes">Directories You May Not Read, and Exit Codes</a>.</p>
+</li>
+<li>
+<p>Show effective configuration:
+   <pre class="highlight"><code class="language-bash">mconfig mycomp:myapp:settings show
+# OR
+mconfig show --company mycomp --app myapp --config settings</code></pre></p>
+</li>
+<li>
+<p>Get value and metadata for a specific key:
+   <pre class="highlight"><code class="language-bash">mconfig mycomp:myapp:db@password get</code></pre></p>
+</li>
+<li>
+<p>Change output to JSON for scripting:
+   <pre class="highlight"><code class="language-bash">mconfig mycomp:myapp:settings show -f JSON</code></pre></p>
+</li>
+<li>
+<p>See where the values in your configuration are coming from:
+   <pre class="highlight"><code class="language-bash">mconfig mycomp:myapp:settings show -v</code></pre></p>
+</li>
+<li>
+<p>Set a configuration value:
+   <pre class="highlight"><code class="language-bash">mconfig mycomp:myapp:db:user set --value="dbuser" --scope=USER</code></pre></p>
+</li>
+<li>
+<p>Update a configuration value with dry-run and validation:
+   <pre class="highlight"><code class="language-bash">mconfig mycomp:myapp:settings:timeout set -V 30 -S HOST -T NUMBER --dry-run</code></pre></p>
+</li>
+<li>
+<p>Monitor configuration changes:
+  This one's for you, SRE and developers!
+   <pre class="highlight"><code class="language-bash">mconfig mycomp:myapp:settings monitor --dump -v
+mconfig :myapp:settings monitor --dump -v  # app-only</code></pre></p>
+</li>
+<li>
+<p>App-only examples (omit company segment):
+   <pre class="highlight"><code class="language-bash">mconfig -c "" myapp list
+mconfig :myapp:db get password</code></pre></p>
+</li>
+</ol>
+<h2 id="directories-you-may-not-read-and-exit-codes">Directories You May Not Read, and Exit Codes<a class="headerlink" href="#directories-you-may-not-read-and-exit-codes" title="Permanent link">&para;</a></h2>
+<p>Each user sees the configuration their own permissions allow. When you inspect a service running under another
+account, a directory it reads may be closed to you, for instance a HOST directory with database credentials that
+only root may enter. mConfig then shows a plausible value from a lower scope, or the schema default, where the service
+reads another one. So that this does not go unnoticed (since 0.9.1):</p>
+<ul>
+<li>every command prints a warning on stderr for each such directory, and a note that the result may be incomplete;
+  stdout stays machine-readable;</li>
+<li><code>search-paths</code> lists the directory with the marker <code>(unreadable)</code>, in JSON, YAML and TOML as <code>"readable": false</code>,
+  in CSV in the last column <code>Readable</code>;</li>
+<li><code>get</code>, <code>show</code>, <code>list</code>, <code>search-paths</code> and <code>validate</code> end with exit code 3 instead of 0. <code>set</code> keeps 0, since its
+  write is complete.</li>
+</ul>
+<pre class="highlight"><code class="language-text">$ mconfig mycomp:myapp:db:service get development.mode
+Key:         development.mode
+Value:       false
+Scope:       PRODUCT
+...
+Warning: search path not readable (permission denied): config:[HOST]:files:/etc/opt/mycomp/myapp/db
+Warning: the result may be incomplete; a process with other access rights may see different values.
+$ echo $?
+3</code></pre>
+<p>Run the command with the service's rights (<code>sudo -u &lt;service user&gt; mconfig ...</code>) to see what the service sees. A
+directory you may enter but not list (<code>0711</code>) is not reported: its files are read by name. Once its permissions
+allow it, a directory is read without restarting the application; the library reports the same case with a
+<code>SKIPPED_PERMISSION_DENIED</code> event (<a href="config-events.html">Events</a>).</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Exit code</th>
+<th style="text-align: left;">Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">0</td>
+<td style="text-align: left;">success</td>
+</tr>
+<tr>
+<td style="text-align: left;">1</td>
+<td style="text-align: left;">error; also key not found, validation failed</td>
+</tr>
+<tr>
+<td style="text-align: left;">2</td>
+<td style="text-align: left;">invalid command line</td>
+</tr>
+<tr>
+<td style="text-align: left;">3</td>
+<td style="text-align: left;">success, but the result may be incomplete (a directory not readable)</td>
+</tr>
+</tbody>
+</table>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="examples/extension-features.html" class="btn btn-neutral float-left" title="Extension Features"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="config-features.html" class="btn btn-neutral float-right" title="4.2 Config Features">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+    
+      <span><a href="examples/extension-features.html" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="config-features.html" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = ".";</script>
+    <script src="js/theme_extra.js"></script>
+    <script src="js/theme.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+      <script src="js/mermaid-init.js"></script>
+      <script src="search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

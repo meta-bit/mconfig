@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="description" content="Replace hand-written config loading, path search, env-var reads and file watchers with mConfig, and fix common mistakes in code using it." /><link rel="canonical" href="https://meta-bit.github.io/mconfig/code-improvements.html" />
+      <link rel="shortcut icon" href="img/favicon.ico" />
+    <title>3.11 Better Practice: Replace This With That - mConfig Documentation</title>
+    <link rel="stylesheet" href="css/theme.css" />
+    <link rel="stylesheet" href="css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "3.11 Better Practice: Replace This With That";
+        var mkdocs_page_input_path = "code-improvements.md";
+        var mkdocs_page_url = "/mconfig/code-improvements.html";
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href="index.html" class="icon icon-home"> mConfig Documentation
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="./search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="index.html">Home</a>
+                </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 1 Introduction & Basics</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="what-is-mconfig.html">1.1 What is mConfig?</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="features-and-use-cases.html">1.2 Features and Use Cases</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="getting-started.html">1.3 Getting Started</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="regular-use.html">1.4 Regular Use</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="test-mode.html">1.5 Test Mode</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="configuring-mconfig.html">1.6 Configuring mConfig and its Modules</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 2 Core Concepts</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="scopes.html">2.1 Scopes</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="how-it-works.html">2.2 How it Works</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="priorities-and-hierarchies.html">2.3 Priorities and Hierarchies</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="configuration-schemas.html">2.4 Configuration Schemas</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="secrets-concept.html">2.5 Secrets Concept</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="security-model.html">2.6 Security Model</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="context-facts.html">2.7 Context Facts</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="design.html">2.8 Design Consolidated</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 3 Using mConfig</span></p>
+              <ul class="current">
+                  <li class="toctree-l1"><a class="reference internal" href="writing-configurations.html">3.1 Writing Configurations</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="comment-handling.html">3.2 Comment Handling</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="updates.html">3.3 Updates</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="config-events.html">3.4 Config Events</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="getting-information.html">3.5 Getting Information</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="logging.html">3.6 Logging</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="handling-secrets.html">3.7 Handling Secrets</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="windows-registry.html">3.8 Windows Registry Access</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="utilities-and-adapters.html">3.9 Utilities and Adapters</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="extensions-and-advanced-use.html">3.10 Extensions and Advanced Use</a>
+                  </li>
+                  <li class="toctree-l1 current"><a class="reference internal current" href="#">3.11 Better Practice: Replace This With That</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#part-1-replace-your-own-boilerplate-with-mconfig">Part 1: Replace your own boilerplate with mConfig</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#loading-a-properties-file-by-hand">Loading a properties file by hand</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#a-hand-written-list-of-places-to-look">A hand-written list of places to look</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#detecting-the-operating-system-to-find-the-configuration-directory">Detecting the operating system to find the configuration directory</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#reading-environment-variables-or-system-properties-directly">Reading environment variables or system properties directly</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#defaults-and-validation-as-if-chains">Defaults and validation as if chains</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#a-file-watcher-or-a-restart-to-pick-up-changes">A file watcher or a restart to pick up changes</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#passwords-as-string">Passwords as String</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#redirecting-configuration-paths-for-tests-by-hand">Redirecting configuration paths for tests by hand</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#part-2-if-you-already-use-mconfig-do-it-this-way">Part 2: If you already use mConfig, do it this way</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#a-default-at-the-call-site">A default at the call site</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#parsing-or-validating-by-hand">Parsing or validating by hand</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#copying-values-into-fields-at-startup">Copying values into fields at startup</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#a-factory-per-lookup">A factory per lookup</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#a-secret-read-as-a-string-or-marked-the-wrong-way">A secret read as a string, or marked the wrong way</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#a-dot-as-separator-in-hierarchical-keys">A dot as separator in hierarchical keys</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#reading-the-environment-next-to-mconfig">Reading the environment next to mConfig</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#your-own-override-or-fallback-logic">Your own override or fallback logic</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#packing-a-single-jar-with-jar-with-dependencies">Packing a single JAR with jar-with-dependencies</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#library-settings-in-the-global-mconfigproperties">Library settings in the global mconfig.properties</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#policy-locations-registered-by-the-application">POLICY locations registered by the application</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#a-version-copied-from-documentation">A version copied from documentation</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#settings-that-replace-manual-code">Settings that replace manual code</a>
+    </li>
+    </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="" href="https://github.com/meta-bit/mconfig/blob/master/mConfigMapper/README.md">3.12 Experimental POJO Mapping</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Examples</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/index.html">Overview</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/simple-configuration-loading.html">Simple Configuration Loading</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/advanced-configuration-handling.html">Advanced Configuration Handling</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/integration-with-cicd.html">Integration with CI/CD</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/testing-configurations.html">Testing Configurations</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/mconfig-modules.html">mConfig Modules</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/java-modules.html">JPMS (Java Modules)</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/configuration-views.html">Configuration Views</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/zookeeper.html">ZooKeeper</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/handling-crypto-keys-and-certificates.html">Handling Crypto Keys and Certificates</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/schemas.html">Schemas</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/extension-features.html">Extension Features</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 4 Reference</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="mconfig-tool.html">4.1 mConfig Tool</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="config-features.html">4.2 Config Features</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="api-quick-reference.html">4.3 API Quick Reference</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="definitions-and-valid-values.html">4.4 Definitions and Valid Values</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="glossary.html">4.5 Glossary</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="faq.html">4.6 FAQ</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 5 Versions and Upgrades</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="versions.html">5.1 Versions</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="migrating-to-0-9.html">5.2 Migrating to 0.9</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 6 Project</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="contributing.html">6.1 Contributing</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="legal.html">6.2 Legal</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="ai-guidance.html">6.3 AI Guidance</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="links.html">6.4 Links</a>
+                  </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">mConfig Documentation</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href="index.html" class="icon icon-home" aria-label="Docs"></a></li>
+          <li class="breadcrumb-item">Part 3 Using mConfig</li>
+      <li class="breadcrumb-item active">3.11 Better Practice: Replace This With That</li>
+    <li class="wy-breadcrumbs-aside">
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="311-better-practice-replace-this-with-that">3.11 Better Practice: Replace This With That<a class="headerlink" href="#311-better-practice-replace-this-with-that" title="Permanent link">&para;</a></h1>
+<p>A list of things to replace by better practice, for people and for AI coding assistants.
+Each item shows the code to look for, what to write instead, and why.</p>
+<ul>
+<li><a href="#part-1-replace-your-own-boilerplate-with-mconfig">Part 1</a> is for code that does not use
+  mConfig yet: boilerplate you can delete.</li>
+<li><a href="#part-2-if-you-already-use-mconfig-do-it-this-way">Part 2</a> is for code that uses mConfig,
+  but in a way that works against it.</li>
+</ul>
+<p>The code to copy is in
+<a href="https://github.com/meta-bit/mconfig/blob/master/examples/snippets.md">examples/snippets.md</a>
+("templates" below); names and settings are in the <a href="api-quick-reference.html">API Quick Reference</a>.</p>
+<h2 id="part-1-replace-your-own-boilerplate-with-mconfig">Part 1: Replace your own boilerplate with mConfig<a class="headerlink" href="#part-1-replace-your-own-boilerplate-with-mconfig" title="Permanent link">&para;</a></h2>
+<h3 id="loading-a-properties-file-by-hand">Loading a properties file by hand<a class="headerlink" href="#loading-a-properties-file-by-hand" title="Permanent link">&para;</a></h3>
+<p>Instead of:
+<pre class="highlight"><code class="language-java">Properties defaults = new Properties();
+try (InputStream in = getClass().getClassLoader().getResourceAsStream("defaultconfig.properties"))
+    {
+    defaults.load(in);
+    }
+catch (IOException e)
+    {
+    e.printStackTrace();
+    }</code></pre></p>
+<p>Do this: put the file into <code>src/main/resources/.config/&lt;company&gt;/&lt;app&gt;/network.properties</code> and read
+through mConfig.
+<pre class="highlight"><code class="language-java">Configuration net = factory.getConfig("network");</code></pre></p>
+<p>Why: mConfig finds defaults in the JAR by itself and layers the files of the host, the user and
+the environment on top. The loading block goes away entirely. Template: "Bootstrap".</p>
+<h3 id="a-hand-written-list-of-places-to-look">A hand-written list of places to look<a class="headerlink" href="#a-hand-written-list-of-places-to-look" title="Permanent link">&para;</a></h3>
+<p>Instead of:
+<pre class="highlight"><code class="language-java">File file = new File(System.getProperty("user.home"), ".myapp/config.properties");
+if (!file.exists())
+    { file = new File("/etc/myapp/config.properties"); }</code></pre></p>
+<p>Do this: nothing. The search list is built in.
+<pre class="highlight"><code class="language-java">Configuration cfg = factory.getConfig("config");</code></pre></p>
+<p>Why: mConfig knows the standard locations of each operating system (<code>~/.config</code>, <code>/etc</code>,
+<code>%APPDATA%</code>, <code>%PROGRAMDATA%</code>, the registry, …) and their order of precedence.
+<code>mconfig &lt;company&gt;:&lt;app&gt; search-paths</code> lists them.</p>
+<h3 id="detecting-the-operating-system-to-find-the-configuration-directory">Detecting the operating system to find the configuration directory<a class="headerlink" href="#detecting-the-operating-system-to-find-the-configuration-directory" title="Permanent link">&para;</a></h3>
+<p>Instead of:
+<pre class="highlight"><code class="language-java">String os = System.getProperty("os.name").toLowerCase();
+Path dir = os.contains("win") ? Paths.get(System.getenv("APPDATA"), "MyApp")
+                              : Paths.get(System.getProperty("user.home"), ".config", "myapp");</code></pre></p>
+<p>Do this: for reading, nothing (see <a href="#a-hand-written-list-of-places-to-look">A hand-written list of places to look</a>). For a directory to write your own files to:
+<pre class="highlight"><code class="language-java">Path dir = ConfigUtil.whereToPutMyFiles(factory, ConfigScope.USER, true);</code></pre></p>
+<p>Why: the rules differ per platform and change over time; mConfig keeps them in one place.</p>
+<h3 id="reading-environment-variables-or-system-properties-directly">Reading environment variables or system properties directly<a class="headerlink" href="#reading-environment-variables-or-system-properties-directly" title="Permanent link">&para;</a></h3>
+<p>Instead of:
+<pre class="highlight"><code class="language-java">String host = System.getenv("MYAPP_HOST");
+int    port = Integer.parseInt(System.getProperty("myapp.port", "8080"));</code></pre></p>
+<p>Do this: add <code>mconfigsourceenvvar</code> (part of <code>mconfigstandard</code>) and read the configuration.
+<pre class="highlight"><code class="language-java">String  host = net.getString("server/host");
+Integer port = net.getInteger("server/port");</code></pre></p>
+<p>Why: the variable <code>MYAPP_NETWORK_SERVER_HOST</code> then overrides the files without any code, the
+default lives in the schema, and the tool can show where a value came from. Template:
+"Environment variables".</p>
+<h3 id="defaults-and-validation-as-if-chains">Defaults and validation as <code>if</code> chains<a class="headerlink" href="#defaults-and-validation-as-if-chains" title="Permanent link">&para;</a></h3>
+<p>Instead of:
+<pre class="highlight"><code class="language-java">String value = props.getProperty("port");
+int port = (value == null) ? 8080 : Integer.parseInt(value);
+if (port &lt; 1 || port &gt; 65535)
+    { throw new IllegalArgumentException("port out of range"); }</code></pre></p>
+<p>Do this: declare it once in <code>network.mconfig-schema.json</code>, then read it.
+<pre class="highlight"><code class="language-json">[ { "KEY": "server/port", "TYPE": "NUMBER", "DEFAULT": 8080, "PATTERN": "uint16" } ]</code></pre>
+<pre class="highlight"><code class="language-java">Integer port = net.getInteger("server/port");</code></pre></p>
+<p>Why: name, type, limits, default and description sit in one place, apply wherever the value is
+read, and can be turned into documentation. Template: "Defaults: schema and resource file".</p>
+<h3 id="a-file-watcher-or-a-restart-to-pick-up-changes">A file watcher or a restart to pick up changes<a class="headerlink" href="#a-file-watcher-or-a-restart-to-pick-up-changes" title="Permanent link">&para;</a></h3>
+<p>Instead of:
+<pre class="highlight"><code class="language-java">WatchService watcher = FileSystems.getDefault().newWatchService();
+configDir.register(watcher, StandardWatchEventKinds.ENTRY_MODIFY);
+// ... a thread that waits, reloads the file and swaps the values ...</code></pre></p>
+<p>Do this: read the value when you need it; subscribe only if you must react.
+<pre class="highlight"><code class="language-java">net.subscribeToUpdates(location -&gt; connectionPool.resize(net.getInteger("pool/size")));</code></pre></p>
+<p>Why: mConfig checks its sources for changes (every <code>UPDATE_CHECK_FREQUENCY_MS</code>) and the next read
+returns the new value. Template: "Hot reload".</p>
+<h3 id="passwords-as-string">Passwords as <code>String</code><a class="headerlink" href="#passwords-as-string" title="Permanent link">&para;</a></h3>
+<p>Instead of:
+<pre class="highlight"><code class="language-java">String password = props.getProperty("db.password");
+log.debug("connecting with {}", props);</code></pre></p>
+<p>Do this: mark the entry with <code>"SECRET": true</code> in the schema, then:
+<pre class="highlight"><code class="language-java">SecretValue password = cfg.getSecret("db/password");</code></pre></p>
+<p>Why: a <code>SecretValue</code> shows as <code>[REDACTED]</code> in logs and <code>toString()</code>, stays out of exports, and can
+be wiped with <code>erase()</code>. Template: "Secrets".</p>
+<h3 id="redirecting-configuration-paths-for-tests-by-hand">Redirecting configuration paths for tests by hand<a class="headerlink" href="#redirecting-configuration-paths-for-tests-by-hand" title="Permanent link">&para;</a></h3>
+<p>Instead of:
+<pre class="highlight"><code class="language-java">System.setProperty("user.home", tempDir.toString());   // and hope nothing else reads it</code></pre></p>
+<p>Do this:
+<pre class="highlight"><code class="language-java">ConfigFactoryBuilder builder = ConfigFactoryBuilder.create("ACME", "demoApp");
+builder.setTestMode(true);
+builder.setTestConfigPaths(ConfigScope.USER, List.of(tempDir.toString()));</code></pre></p>
+<p>Why: test mode keeps tests away from the real configuration of the machine and the user, without
+changing production code. Template: "Tests"; details: <a href="test-mode.html">Test Mode</a>.</p>
+<h2 id="part-2-if-you-already-use-mconfig-do-it-this-way">Part 2: If you already use mConfig, do it this way<a class="headerlink" href="#part-2-if-you-already-use-mconfig-do-it-this-way" title="Permanent link">&para;</a></h2>
+<h3 id="a-default-at-the-call-site">A default at the call site<a class="headerlink" href="#a-default-at-the-call-site" title="Permanent link">&para;</a></h3>
+<p>Instead of:
+<pre class="highlight"><code class="language-java">Integer port = cfg.getInteger("server/port");
+if (port == null)
+    { port = 8080; }</code></pre></p>
+<p>Do this: declare <code>"DEFAULT": 8080</code> in the schema.
+<pre class="highlight"><code class="language-java">Integer port = cfg.getInteger("server/port");</code></pre></p>
+<p>Why: a default at the call site is invisible, unvalidated and undocumented, and the second place
+that reads the key will use a different one. With the default settings a missing value throws
+<code>ConfigException</code> anyway, so the <code>null</code> check is dead code.</p>
+<h3 id="parsing-or-validating-by-hand">Parsing or validating by hand<a class="headerlink" href="#parsing-or-validating-by-hand" title="Permanent link">&para;</a></h3>
+<p>Instead of:
+<pre class="highlight"><code class="language-java">int port = Integer.parseInt(cfg.getString("server/port"));</code></pre></p>
+<p>Do this:
+<pre class="highlight"><code class="language-java">Integer port = cfg.getInteger("server/port");</code></pre></p>
+<p>Why: the typed getters convert, and <code>TYPE</code> and <code>PATTERN</code> in the schema have already checked the value.</p>
+<h3 id="copying-values-into-fields-at-startup">Copying values into fields at startup<a class="headerlink" href="#copying-values-into-fields-at-startup" title="Permanent link">&para;</a></h3>
+<p>Instead of:
+<pre class="highlight"><code class="language-java">this.port = cfg.getInteger("server/port");   // in the constructor, used for the lifetime</code></pre></p>
+<p>Do this: keep the <code>Configuration</code> and read on use, or subscribe to updates
+(<a href="#a-file-watcher-or-a-restart-to-pick-up-changes">A file watcher or a restart to pick up changes</a>).
+<pre class="highlight"><code class="language-java">int port() { return cfg.getInteger("server/port"); }</code></pre></p>
+<p>Why: a copy never changes; hot reload does nothing for it.</p>
+<h3 id="a-factory-per-lookup">A factory per lookup<a class="headerlink" href="#a-factory-per-lookup" title="Permanent link">&para;</a></h3>
+<p>Instead of:
+<pre class="highlight"><code class="language-java">Configuration c = ConfigFactoryBuilder.create("ACME", "demoApp").build().getConfig("network");</code></pre></p>
+<p>Do this: build one <code>ConfigFactory</code> for the application, share it, close it on shutdown.</p>
+<p>Why: every factory scans the search locations again and owns watcher threads; a factory that is
+never closed leaks them.</p>
+<h3 id="a-secret-read-as-a-string-or-marked-the-wrong-way">A secret read as a string, or marked the wrong way<a class="headerlink" href="#a-secret-read-as-a-string-or-marked-the-wrong-way" title="Permanent link">&para;</a></h3>
+<p>Instead of:
+<pre class="highlight"><code class="language-java">String password = cfg.getString("db/password");</code></pre>
+<pre class="highlight"><code class="language-json">{ "KEY": "db/password", "TYPE": "STRING", "FLAGS": ["SECRET"] }</code></pre></p>
+<p>Do this:
+<pre class="highlight"><code class="language-json">{ "KEY": "db/password", "TYPE": "STRING", "SECRET": true }</code></pre>
+<pre class="highlight"><code class="language-java">SecretValue password = cfg.getSecret("db/password");</code></pre></p>
+<p>Why: <code>"FLAGS": ["SECRET"]</code> protects nothing, and since 0.9.0 a schema using it alone is refused; only
+<code>"SECRET": true</code> does. And a <code>String</code> cannot be wiped and ends up in a log line sooner or later.</p>
+<h3 id="a-dot-as-separator-in-hierarchical-keys">A dot as separator in hierarchical keys<a class="headerlink" href="#a-dot-as-separator-in-hierarchical-keys" title="Permanent link">&para;</a></h3>
+<p>Instead of:
+<pre class="highlight"><code class="language-java">cfg.getString("server.host");   // against a JSON, YAML or TOML file with nested "server"</code></pre></p>
+<p>Do this:
+<pre class="highlight"><code class="language-java">cfg.getString("server/host");</code></pre></p>
+<p>Why: the separator is <code>/</code>. A dot is part of the key; in flat formats such as <code>.properties</code> the
+key <code>server.host</code> is one literal name. A key is a relative path, so it means the same in every storage: nested in
+YAML or JSON, a file path in a mounted secret directory (<code>db/password</code>), a JSON Pointer in the entry's URI. Dots occur
+inside real names (<code>db.password</code>, Kubernetes Secret keys such as <code>tls.crt</code>), so they can't separate levels.</p>
+<h3 id="reading-the-environment-next-to-mconfig">Reading the environment next to mConfig<a class="headerlink" href="#reading-the-environment-next-to-mconfig" title="Permanent link">&para;</a></h3>
+<p>Instead of:
+<pre class="highlight"><code class="language-java">String host = System.getenv("DEMOAPP_NETWORK_SERVER_HOST");
+if (host == null)
+    { host = cfg.getString("server/host"); }</code></pre></p>
+<p>Do this:
+<pre class="highlight"><code class="language-java">String host = cfg.getString("server/host");</code></pre></p>
+<p>Why: with <code>mconfigsourceenvvar</code> the variable already arrives in the <code>SESSION</code> scope and overrides
+the files. Your own precedence logic duplicates the hierarchy and hides the origin of the value.</p>
+<h3 id="your-own-override-or-fallback-logic">Your own override or fallback logic<a class="headerlink" href="#your-own-override-or-fallback-logic" title="Permanent link">&para;</a></h3>
+<p>Instead of:
+<pre class="highlight"><code class="language-java">String value = overrides.containsKey(key) ? overrides.get(key) : cfg.getString(key);</code></pre></p>
+<p>Do this:
+<pre class="highlight"><code class="language-java">cfg.put(key, value, ConfigScope.RUNTIME);</code></pre></p>
+<p>Why: <code>RUNTIME</code> is the scope for in-memory overrides by your own code; it wins over everything
+except <code>POLICY</code>. Fallback between scopes is built in (<code>FALLBACKS_ACROSS_SCOPES</code>). The
+<code>ConfigUtil.withOverrides()</code> view is for cases where the configuration must not be changed.</p>
+<h3 id="packing-a-single-jar-with-jar-with-dependencies">Packing a single JAR with <code>jar-with-dependencies</code><a class="headerlink" href="#packing-a-single-jar-with-jar-with-dependencies" title="Permanent link">&para;</a></h3>
+<p>Instead of:
+<pre class="highlight"><code class="language-xml">&lt;descriptorRef&gt;jar-with-dependencies&lt;/descriptorRef&gt;</code></pre></p>
+<p>Do this: use a packaging that merges the <code>META-INF/services</code> files (the merging assembly
+descriptor, shade's <code>ServicesResourceTransformer</code>, or Shadow's <code>mergeServiceFiles()</code>).</p>
+<p>Why: that descriptor keeps one file per service interface, so storages and formats go missing;
+<code>build()</code> fails with <code>JAVA_SERVICE_CONFIGURATION_ERROR</code>, or sources are lost without notice.
+Template: "Dependencies"; details: <a href="getting-started.html#packaging-as-a-single-jar">Packaging as a single JAR</a>.</p>
+<h3 id="library-settings-in-the-global-mconfigproperties">Library settings in the global <code>mconfig.properties</code><a class="headerlink" href="#library-settings-in-the-global-mconfigproperties" title="Permanent link">&para;</a></h3>
+<p>Instead of: <code>src/main/resources/.config/metabit/mConfig/mconfig.properties</code></p>
+<p>Do this: <code>src/main/resources/.config/&lt;company&gt;/&lt;app&gt;/mconfig.properties</code>, or <code>setFeature(...)</code> in code.</p>
+<p>Why: the global file is not read since 0.9.0 (a WARNING names each copy); a component configures the library
+for itself only. Features marked <code>CODE_ONLY</code> can be set in code only.</p>
+<h3 id="policy-locations-registered-by-the-application">POLICY locations registered by the application<a class="headerlink" href="#policy-locations-registered-by-the-application" title="Permanent link">&para;</a></h3>
+<p>Instead of:
+<pre class="highlight"><code class="language-java">builder.setFeature(FilesystemFeatures.ADDITIONAL_RUNTIME_DIRECTORIES, List.of("POLICY:/opt/myapp/policy"));</code></pre></p>
+<p>Do this: leave <code>POLICY</code> to the administrator's locations (Group Policy, enforced settings). Use
+<code>HOST</code> or <code>APPLICATION</code> for what the application ships.</p>
+<p>Why: <code>POLICY</code> overrides everything, so an application must not grant it to itself. Outside test
+mode such a location fails unless <code>ALLOW_APPLICATION_POLICY_LOCATIONS</code> is set in code.</p>
+<h3 id="a-version-copied-from-documentation">A version copied from documentation<a class="headerlink" href="#a-version-copied-from-documentation" title="Permanent link">&para;</a></h3>
+<p>Instead of: copying <code>&lt;version&gt;${mconfig.version}&lt;/version&gt;</code>, or a version number from an example,
+into a build file.</p>
+<p>Do this: take the version the project already uses (its <code>pom.xml</code>, <code>build.gradle</code>, or the local
+repository). If none can be found, ask.</p>
+<p>Why: examples age; a placeholder without a definition does not build.</p>
+<h2 id="settings-that-replace-manual-code">Settings that replace manual code<a class="headerlink" href="#settings-that-replace-manual-code" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Instead of writing</th>
+<th>Set</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>checks for keys the schema does not know</td>
+<td><code>SCHEMA_STRICT_MODE=true</code></td>
+</tr>
+<tr>
+<td><code>null</code> handling for missing values</td>
+<td>schema <code>DEFAULT</code>; <code>EXCEPTION_ON_MISSING_ENTRY</code> decides between exception and <code>null</code></td>
+</tr>
+<tr>
+<td>loops over scopes for reading or writing</td>
+<td><code>FALLBACKS_ACROSS_SCOPES</code>, <code>WRITE_FALLBACK_ACROSS_SCOPES</code></td>
+</tr>
+<tr>
+<td>probing file formats in a fixed order</td>
+<td><code>FILE_FORMAT_READING_PRIORITIES</code>, <code>FILE_FORMAT_WRITING_PRIORITIES</code></td>
+</tr>
+</tbody>
+</table>
+<p>All settings: <a href="config-features.html">Config Features</a>.</p>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="extensions-and-advanced-use.html" class="btn btn-neutral float-left" title="3.10 Extensions and Advanced Use"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="examples/index.html" class="btn btn-neutral float-right" title="Overview">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+    
+      <span><a href="extensions-and-advanced-use.html" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="examples/index.html" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = ".";</script>
+    <script src="js/theme_extra.js"></script>
+    <script src="js/theme.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+      <script src="js/mermaid-init.js"></script>
+      <script src="search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

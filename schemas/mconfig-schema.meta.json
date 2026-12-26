@@ -3,7 +3,7 @@
   "$id": "https://meta-bit.github.io/mconfig/schemas/mconfig-schema.meta.json",
   "title": "mConfig schema file (.mconfig-schema.json), EDITION 1",
   "description": "Validates mConfig schema files (*.mconfig-schema.json) in their canonical form: upper-case property names, upper-case values. mConfig itself also accepts property names and values in other case, and ignores unknown entry properties with a warning; this meta-schema flags both, so editors point them out. Every file this meta-schema accepts is accepted by mConfig 0.9.1 and later. One exception depends on the validator: mConfig reads PATTERN as a Java regular expression, and a validator that checks it as a JavaScript one (ECMA-262) may accept a rare pattern Java refuses, such as a{,3}.",
-  "$comment": "Keep in step with JsonConfigSchemaParser (ENTRY_KEYS, applyData, knownMandatoryKeys, checkEdition) and documentation 23_configuration_schemas.md. MetaSchemaAgreementTest (mConfigSchema) checks that files accepted here are accepted by the parser; the build copies this file into the mConfigSchema JAR (META-INF/mconfig/).",
+  "$comment": "Keep in step with JsonConfigSchemaParser (ENTRY_KEYS, applyData, knownMandatoryKeys, checkEdition) and documentation configuration-schemas.md. MetaSchemaAgreementTest (mConfigSchema) checks that files accepted here are accepted by the parser; the build copies this file into the mConfigSchema JAR (META-INF/mconfig/).",
   "oneOf": [
     {
       "type": "array",

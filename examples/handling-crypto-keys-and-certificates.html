@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="description" content="Store and read RSA keys and X.509 certificates with mConfig as SecretValue, in DER or PEM form, using JCE and BouncyCastle." /><link rel="canonical" href="https://meta-bit.github.io/mconfig/examples/handling-crypto-keys-and-certificates.html" />
+      <link rel="shortcut icon" href="../img/favicon.ico" />
+    <title>Handling Crypto Keys and Certificates - mConfig Documentation</title>
+    <link rel="stylesheet" href="../css/theme.css" />
+    <link rel="stylesheet" href="../css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "Handling Crypto Keys and Certificates";
+        var mkdocs_page_input_path = "examples/handling-crypto-keys-and-certificates.md";
+        var mkdocs_page_url = "/mconfig/examples/handling-crypto-keys-and-certificates.html";
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="../js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href="../index.html" class="icon icon-home"> mConfig Documentation
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="../search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../index.html">Home</a>
+                </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 1 Introduction & Basics</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../what-is-mconfig.html">1.1 What is mConfig?</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../features-and-use-cases.html">1.2 Features and Use Cases</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../getting-started.html">1.3 Getting Started</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../regular-use.html">1.4 Regular Use</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../test-mode.html">1.5 Test Mode</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../configuring-mconfig.html">1.6 Configuring mConfig and its Modules</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 2 Core Concepts</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../scopes.html">2.1 Scopes</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../how-it-works.html">2.2 How it Works</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../priorities-and-hierarchies.html">2.3 Priorities and Hierarchies</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../configuration-schemas.html">2.4 Configuration Schemas</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../secrets-concept.html">2.5 Secrets Concept</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../security-model.html">2.6 Security Model</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../context-facts.html">2.7 Context Facts</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../design.html">2.8 Design Consolidated</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 3 Using mConfig</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../writing-configurations.html">3.1 Writing Configurations</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../comment-handling.html">3.2 Comment Handling</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../updates.html">3.3 Updates</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../config-events.html">3.4 Config Events</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../getting-information.html">3.5 Getting Information</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../logging.html">3.6 Logging</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../handling-secrets.html">3.7 Handling Secrets</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../windows-registry.html">3.8 Windows Registry Access</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../utilities-and-adapters.html">3.9 Utilities and Adapters</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../extensions-and-advanced-use.html">3.10 Extensions and Advanced Use</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../code-improvements.html">3.11 Better Practice: Replace This With That</a>
+                  </li>
+                  <li class="toctree-l1"><a class="" href="https://github.com/meta-bit/mconfig/blob/master/mConfigMapper/README.md">3.12 Experimental POJO Mapping</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Examples</span></p>
+              <ul class="current">
+                  <li class="toctree-l1"><a class="reference internal" href="index.html">Overview</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="simple-configuration-loading.html">Simple Configuration Loading</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="advanced-configuration-handling.html">Advanced Configuration Handling</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="integration-with-cicd.html">Integration with CI/CD</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="testing-configurations.html">Testing Configurations</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="mconfig-modules.html">mConfig Modules</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="java-modules.html">JPMS (Java Modules)</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="configuration-views.html">Configuration Views</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="zookeeper.html">ZooKeeper</a>
+                  </li>
+                  <li class="toctree-l1 current"><a class="reference internal current" href="#">Handling Crypto Keys and Certificates</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#1-prerequisites">1. Prerequisites</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#2-setup-configfactory">2. Setup ConfigFactory</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#3-generate-and-store-rsa-keypair-jce">3. Generate and Store RSA Keypair (JCE)</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#4-read-der-private-key-jce">4. Read DER Private Key (JCE)</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#5-generate-and-store-self-signed-x509-certificate-bouncycastle">5. Generate and Store Self-Signed X.509 Certificate (BouncyCastle)</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#6-read-x509-certificate-jce">6. Read X.509 Certificate (JCE)</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#7-pem-handling-bouncycastle">7. PEM Handling (BouncyCastle)</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#generate-pem-private-key">Generate PEM Private Key</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#read-pem-private-key">Read PEM Private Key</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#8-writing-to-specific-scopesdirs">8. Writing to Specific Scopes/Dirs</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#tips">Tips</a>
+    </li>
+    </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="schemas.html">Schemas</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="extension-features.html">Extension Features</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 4 Reference</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../mconfig-tool.html">4.1 mConfig Tool</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../config-features.html">4.2 Config Features</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../api-quick-reference.html">4.3 API Quick Reference</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../definitions-and-valid-values.html">4.4 Definitions and Valid Values</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../glossary.html">4.5 Glossary</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../faq.html">4.6 FAQ</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 5 Versions and Upgrades</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../versions.html">5.1 Versions</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../migrating-to-0-9.html">5.2 Migrating to 0.9</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 6 Project</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../contributing.html">6.1 Contributing</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../legal.html">6.2 Legal</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../ai-guidance.html">6.3 AI Guidance</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../links.html">6.4 Links</a>
+                  </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">mConfig Documentation</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href="../index.html" class="icon icon-home" aria-label="Docs"></a></li>
+          <li class="breadcrumb-item">Examples</li>
+      <li class="breadcrumb-item active">Handling Crypto Keys and Certificates</li>
+    <li class="wy-breadcrumbs-aside">
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="handling-cryptographic-keys-and-certificates-with-mconfig">Handling Cryptographic Keys and Certificates with mConfig<a class="headerlink" href="#handling-cryptographic-keys-and-certificates-with-mconfig" title="Permanent link">&para;</a></h1>
+<p>mConfig supports storing and retrieving cryptographic material (keys, certificates) securely using <code>SecretValue</code>. 
+Binary data (DER) is stored as <code>BYTES</code> entries marked as <code>SECRET</code> in schemas. 
+PEM can be stored as <code>STRING</code> or <code>BYTES</code> and parsed with BouncyCastle.</p>
+<p><strong>Note</strong>: Sensitive data is redacted in logs. Use <code>SecretValue.erase()</code> after use.</p>
+<h2 id="1-prerequisites">1. Prerequisites<a class="headerlink" href="#1-prerequisites" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>JCE</strong>: Included in JDK.</li>
+<li><strong>BouncyCastle</strong> (optional, for PEM/EC/FIPS): Add to classpath:
+  Maven:
+  <pre class="highlight"><code class="language-xml">&lt;dependency&gt;
+  &lt;groupId&gt;org.bouncycastle&lt;/groupId&gt;
+  &lt;artifactId&gt;bcprov-jdk18on&lt;/artifactId&gt;
+  &lt;version&gt;1.78&lt;/version&gt;
+&lt;/dependency&gt;</code></pre>
+  Gradle:
+  <pre class="highlight"><code class="language-gradle">implementation 'org.bouncycastle:bcprov-jdk18on:1.78'</code></pre></li>
+<li>Mark schema entries with <code>"SECRET": true</code>. The schema file is an array of entry objects:
+  <pre class="highlight"><code class="language-json">[
+  {
+    "KEY": "keys/rsa/private",
+    "TYPE": "BYTES",
+    "SECRET": true
+  },
+  {
+    "KEY": "certs/server",
+    "TYPE": "BYTES",
+    "SECRET": true
+  }
+]</code></pre>
+  <code>"FLAGS": ["SECRET"]</code> does not mark an entry as secret (see
+  <a href="../handling-secrets.html">Handling Secrets</a>). The schema has no field for the kind of secret;
+  pass the <code>SecretType</code> when storing the value, as shown below.</li>
+</ul>
+<h2 id="2-setup-configfactory">2. Setup ConfigFactory<a class="headerlink" href="#2-setup-configfactory" title="Permanent link">&para;</a></h2>
+<pre class="highlight"><code class="language-java">String schemaJson = ...; // the JSON array shown above
+ConfigFactory factory = ConfigFactoryBuilder.create("mycompany", "myapp").build();
+factory.addConfigSchema("crypto", schemaJson); // throws ConfigCheckedException
+Configuration config = factory.getConfig("crypto");</code></pre>
+<p><code>ConfigSchema.fromJSON(String, ConfigFactoryInstanceContext)</code> needs the factory-internal context and is
+not meant for application code; <code>addConfigSchema()</code> parses the JSON in the factory's context.</p>
+<p>Instead of specifying the schema programmatically, you can also 
+place the schema file in the respective resource directory within the jar/classpath,
+as <code>.config/mycompany/myapp/crypto.mconfig-schema.json</code>
+(separate folders below "main" for production, below "test" for integration tests.)</p>
+<h2 id="3-generate-and-store-rsa-keypair-jce">3. Generate and Store RSA Keypair (JCE)<a class="headerlink" href="#3-generate-and-store-rsa-keypair-jce" title="Permanent link">&para;</a></h2>
+<p>Since 0.9.2, <code>config.put(key, SecretValue, scope)</code> writes a secret value. The entry is secret by its source, with or
+without a schema, and keeps its <code>SecretType</code>. mConfig stores a copy, so you may <code>erase()</code> your own value right after the
+call.</p>
+<blockquote>
+<p><strong>Status (0.9.2):</strong> binary values (DER bytes, secret or not) cannot be stored in <strong>files</strong> yet: the text formats
+(<code>.properties</code>, INI, TOML, YAML, JSON) write them as UTF-8 text, which garbles bytes that are not valid UTF-8. In
+memory (<code>RUNTIME</code>) they work. For files, store the PEM form as text (section 7); the lines marked
+<code>NOT FOR FILES YET</code> below show the intended use.</p>
+</blockquote>
+<pre class="highlight"><code class="language-java">import java.security.*;
+
+// Generate
+KeyPairGenerator kpg = KeyPairGenerator.getInstance("RSA");
+kpg.initialize(2048);
+KeyPair kp = kpg.generateKeyPair();
+
+// DER bytes
+byte[] privDer = kp.getPrivate().getEncoded();
+byte[] pubDer = kp.getPublic().getEncoded();
+
+// Store as SecretValue: in memory, for this run
+SecretValue privSecret = new BasicSecretValue(privDer, SecretType.PRIVATE_KEY); // copies privDer
+config.put("keys/rsa/private", privSecret, ConfigScope.RUNTIME);
+privSecret.erase();               // mConfig keeps its own copy
+java.util.Arrays.fill(privDer, (byte) 0);
+
+// To a file in USER or HOST scope  -- NOT FOR FILES YET, see the status note above
+// config.put("keys/rsa/private", new BasicSecretValue(privDer, SecretType.PRIVATE_KEY), ConfigScope.USER);
+// config.put("keys/rsa/public", pubDer, ConfigScope.USER);</code></pre>
+<h2 id="4-read-der-private-key-jce">4. Read DER Private Key (JCE)<a class="headerlink" href="#4-read-der-private-key-jce" title="Permanent link">&para;</a></h2>
+<pre class="highlight"><code class="language-java">SecretValue privSecret = config.getSecret("keys/rsa/private");
+if (privSecret != null) 
+    {
+    byte[] derBytes = privSecret.getValue();
+    KeyFactory kf = KeyFactory.getInstance("RSA");
+    PKCS8EncodedKeySpec keySpec = new PKCS8EncodedKeySpec(derBytes);
+    PrivateKey privateKey = kf.generatePrivate(keySpec);
+    privSecret.erase(); // Secure wipe
+    }</code></pre>
+<h2 id="5-generate-and-store-self-signed-x509-certificate-bouncycastle">5. Generate and Store Self-Signed X.509 Certificate (BouncyCastle)<a class="headerlink" href="#5-generate-and-store-self-signed-x509-certificate-bouncycastle" title="Permanent link">&para;</a></h2>
+<pre class="highlight"><code class="language-java">import org.bouncycastle.jce.provider.BouncyCastleProvider;
+import org.bouncycastle.cert.*; // etc.
+// ...
+Security.addProvider(new BouncyCastleProvider());
+
+KeyPairGenerator kpg = KeyPairGenerator.getInstance("RSA", "BC");
+kpg.initialize(2048);
+KeyPair kp = kpg.generateKeyPair();
+
+long now = System.currentTimeMillis();
+X500Name issuer = new X500Name("CN=TestCA");
+BigInteger serial = BigInteger.valueOf(now);
+Date notBefore = new Date(now - 5000);
+Date notAfter = new Date(now + 365L * 24 * 3600 * 1000);
+
+ContentSigner signer = new JcaContentSignerBuilder("SHA256withRSA").setProvider("BC").build(kp.getPrivate());
+X509v3CertificateBuilder builder = new JcaX509v3CertificateBuilder(issuer, serial, notBefore, notAfter, issuer, kp.getPublic());
+X509CertificateHolder holder = builder.build(signer);
+X509Certificate cert = new JcaX509CertificateConverter().setProvider("BC").getCertificate(holder);
+
+byte[] certDer = cert.getEncoded();
+config.put("certs/server", new BasicSecretValue(certDer, SecretType.CERTIFICATE), ConfigScope.RUNTIME);
+// to a file  -- NOT FOR FILES YET, see the status note in section 3
+// config.put("certs/server", new BasicSecretValue(certDer, SecretType.CERTIFICATE), ConfigScope.USER);</code></pre>
+<h2 id="6-read-x509-certificate-jce">6. Read X.509 Certificate (JCE)<a class="headerlink" href="#6-read-x509-certificate-jce" title="Permanent link">&para;</a></h2>
+<pre class="highlight"><code class="language-java">SecretValue certSecret = config.getSecret("certs/server");
+if (certSecret != null)
+    {
+    byte[] derBytes = certSecret.getValue();
+    CertificateFactory cf = CertificateFactory.getInstance("X.509");
+    X509Certificate cert = (X509Certificate) cf.generateCertificate(new ByteArrayInputStream(derBytes));
+    certSecret.erase();
+    }</code></pre>
+<h2 id="7-pem-handling-bouncycastle">7. PEM Handling (BouncyCastle)<a class="headerlink" href="#7-pem-handling-bouncycastle" title="Permanent link">&para;</a></h2>
+<h3 id="generate-pem-private-key">Generate PEM Private Key<a class="headerlink" href="#generate-pem-private-key" title="Permanent link">&para;</a></h3>
+<pre class="highlight"><code class="language-java">import org.bouncycastle.util.io.pem.PemWriter;
+import org.bouncycastle.openssl.PEMEncryptedKeyPair;
+import org.bouncycastle.openssl.jcajce.JcaPEMWriter; // Simpler
+
+try (StringWriter sw = new StringWriter(); JcaPEMWriter pemWriter = new JcaPEMWriter(sw)) {
+    pemWriter.writeObject(kp.getPrivate());
+    String pem = sw.toString();
+    config.put("keys/rsa/private.pem", pem, ConfigScope.USER); // STRING
+}</code></pre>
+<h3 id="read-pem-private-key">Read PEM Private Key<a class="headerlink" href="#read-pem-private-key" title="Permanent link">&para;</a></h3>
+<pre class="highlight"><code class="language-java">SecretValue pemSecret = config.getSecret("keys/rsa/private.pem"); // mark the entry "SECRET": true in the schema
+try (PEMParser pemParser = new PEMParser(new CharArrayReader(pemSecret.getChars())))
+    {
+    Object obj = pemParser.readObject();
+    if (obj instanceof PEMKeyPair)
+        {
+        PEMKeyPair pemPair = (PEMKeyPair) obj;
+        JcaPEMKeyConverter conv = new JcaPEMKeyConverter().setProvider("BC");
+        PrivateKey privKey = conv.getPrivateKey(pemPair.getPrivateKeyInfo());
+        }
+    }
+finally
+    {
+    pemSecret.erase();
+    }</code></pre>
+<h2 id="8-writing-to-specific-scopesdirs">8. Writing to Specific Scopes/Dirs<a class="headerlink" href="#8-writing-to-specific-scopesdirs" title="Permanent link">&para;</a></h2>
+<p>mConfig writes to OS-standard paths:
+- <strong>USER</strong>: <code>~/.config/&lt;company&gt;/&lt;app&gt;/crypto</code> (JSON/TOML/etc.)
+- <strong>HOST</strong>: <code>/etc/opt/&lt;company&gt;/&lt;app&gt;/crypto</code> (Linux; admin req'd)</p>
+<p>Use <code>config.put(key, value, scope)</code>.</p>
+<h2 id="tips">Tips<a class="headerlink" href="#tips" title="Permanent link">&para;</a></h2>
+<ul>
+<li>Use <code>SecretType.PRIVATE_KEY</code>, <code>CERTIFICATE</code> for typing.</li>
+<li>Tests: integrationtestSecretsBC/JCE verify roundtrip.</li>
+<li>Prod: Rotate keys via CLI <code>mconfig set --scope USER</code>.</li>
+</ul>
+<p>See <a href="../design.html">../design.md</a> for more.</p>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="zookeeper.html" class="btn btn-neutral float-left" title="ZooKeeper"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="schemas.html" class="btn btn-neutral float-right" title="Schemas">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+    
+      <span><a href="zookeeper.html" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="schemas.html" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "..";</script>
+    <script src="../js/theme_extra.js"></script>
+    <script src="../js/theme.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+      <script src="../js/mermaid-init.js"></script>
+      <script src="../search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

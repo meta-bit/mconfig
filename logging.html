@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="description" content="Logging in mConfig: available logger implementations, SLF4J in production, console logging for tests, log levels and logger discovery." /><link rel="canonical" href="https://meta-bit.github.io/mconfig/logging.html" />
+      <link rel="shortcut icon" href="img/favicon.ico" />
+    <title>3.6 Logging - mConfig Documentation</title>
+    <link rel="stylesheet" href="css/theme.css" />
+    <link rel="stylesheet" href="css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "3.6 Logging";
+        var mkdocs_page_input_path = "logging.md";
+        var mkdocs_page_url = "/mconfig/logging.html";
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href="index.html" class="icon icon-home"> mConfig Documentation
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="./search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="index.html">Home</a>
+                </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 1 Introduction & Basics</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="what-is-mconfig.html">1.1 What is mConfig?</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="features-and-use-cases.html">1.2 Features and Use Cases</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="getting-started.html">1.3 Getting Started</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="regular-use.html">1.4 Regular Use</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="test-mode.html">1.5 Test Mode</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="configuring-mconfig.html">1.6 Configuring mConfig and its Modules</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 2 Core Concepts</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="scopes.html">2.1 Scopes</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="how-it-works.html">2.2 How it Works</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="priorities-and-hierarchies.html">2.3 Priorities and Hierarchies</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="configuration-schemas.html">2.4 Configuration Schemas</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="secrets-concept.html">2.5 Secrets Concept</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="security-model.html">2.6 Security Model</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="context-facts.html">2.7 Context Facts</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="design.html">2.8 Design Consolidated</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 3 Using mConfig</span></p>
+              <ul class="current">
+                  <li class="toctree-l1"><a class="reference internal" href="writing-configurations.html">3.1 Writing Configurations</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="comment-handling.html">3.2 Comment Handling</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="updates.html">3.3 Updates</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="config-events.html">3.4 Config Events</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="getting-information.html">3.5 Getting Information</a>
+                  </li>
+                  <li class="toctree-l1 current"><a class="reference internal current" href="#">3.6 Logging</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#available-implementations">Available Implementations</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#internal-and-hidden-implementations">Internal and Hidden Implementations</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#using-slf4j2logger-in-production">Using SLF4J2Logger in Production</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#add-dependencies">Add Dependencies</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#auto-discovery">Auto-Discovery</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#slf4j-configuration">SLF4J Configuration</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#consolelogging-for-development-and-tests">ConsoleLogging for Development and Tests</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#manual-activation">Manual Activation</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#usage-with-configfactorybuilder">Usage with ConfigFactoryBuilder</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#configuration">Configuration</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#log-levels">Log Levels</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#output-redirection">Output Redirection</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#outside-text-in-log-messages">Outside text in log messages</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#parse-errors">Parse errors</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#how-logging-is-discovered-and-selected">How Logging is Discovered and Selected</a>
+    </li>
+    </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="handling-secrets.html">3.7 Handling Secrets</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="windows-registry.html">3.8 Windows Registry Access</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="utilities-and-adapters.html">3.9 Utilities and Adapters</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="extensions-and-advanced-use.html">3.10 Extensions and Advanced Use</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="code-improvements.html">3.11 Better Practice: Replace This With That</a>
+                  </li>
+                  <li class="toctree-l1"><a class="" href="https://github.com/meta-bit/mconfig/blob/master/mConfigMapper/README.md">3.12 Experimental POJO Mapping</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Examples</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/index.html">Overview</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/simple-configuration-loading.html">Simple Configuration Loading</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/advanced-configuration-handling.html">Advanced Configuration Handling</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/integration-with-cicd.html">Integration with CI/CD</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/testing-configurations.html">Testing Configurations</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/mconfig-modules.html">mConfig Modules</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/java-modules.html">JPMS (Java Modules)</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/configuration-views.html">Configuration Views</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/zookeeper.html">ZooKeeper</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/handling-crypto-keys-and-certificates.html">Handling Crypto Keys and Certificates</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/schemas.html">Schemas</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/extension-features.html">Extension Features</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 4 Reference</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="mconfig-tool.html">4.1 mConfig Tool</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="config-features.html">4.2 Config Features</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="api-quick-reference.html">4.3 API Quick Reference</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="definitions-and-valid-values.html">4.4 Definitions and Valid Values</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="glossary.html">4.5 Glossary</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="faq.html">4.6 FAQ</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 5 Versions and Upgrades</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="versions.html">5.1 Versions</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="migrating-to-0-9.html">5.2 Migrating to 0.9</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 6 Project</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="contributing.html">6.1 Contributing</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="legal.html">6.2 Legal</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="ai-guidance.html">6.3 AI Guidance</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="links.html">6.4 Links</a>
+                  </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">mConfig Documentation</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href="index.html" class="icon icon-home" aria-label="Docs"></a></li>
+          <li class="breadcrumb-item">Part 3 Using mConfig</li>
+      <li class="breadcrumb-item active">3.6 Logging</li>
+    <li class="wy-breadcrumbs-aside">
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="36-logging-in-mconfig">3.6 Logging in mConfig<a class="headerlink" href="#36-logging-in-mconfig" title="Permanent link">&para;</a></h1>
+<p>mConfig uses a custom logging abstraction defined by the <code>ConfigLoggingInterface</code>. This allows the library to remain independent of specific logging frameworks while still providing necessary diagnostic information.</p>
+<h2 id="available-implementations">Available Implementations<a class="headerlink" href="#available-implementations" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Implementation</th>
+<th style="text-align: left;">Module</th>
+<th style="text-align: left;">Priority</th>
+<th style="text-align: left;">Service Name</th>
+<th style="text-align: left;">Use Case</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>NullLogging</code></td>
+<td style="text-align: left;"><code>mConfigCore</code></td>
+<td style="text-align: left;">0</td>
+<td style="text-align: left;"><code>null</code></td>
+<td style="text-align: left;">Default; silent operation.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>ConsoleLogging</code></td>
+<td style="text-align: left;"><code>mConfigCore</code></td>
+<td style="text-align: left;">1</td>
+<td style="text-align: left;"><code>console</code></td>
+<td style="text-align: left;">Dev/tests; prints to stdout/stderr. <strong>Not for production.</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>StdErrLogger</code></td>
+<td style="text-align: left;"><code>mConfigUtil</code></td>
+<td style="text-align: left;">1</td>
+<td style="text-align: left;"><code>stderr-logger</code></td>
+<td style="text-align: left;">Minimal logger printing to stderr.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>JavaSystemLogger</code></td>
+<td style="text-align: left;"><code>mConfigUtil</code></td>
+<td style="text-align: left;">2</td>
+<td style="text-align: left;"><code>java.System.Logger</code></td>
+<td style="text-align: left;">Uses JDK 9+ <code>System.Logger</code>.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>Slf4j2Logger</code></td>
+<td style="text-align: left;"><code>mConfigLoggingSlf4j</code></td>
+<td style="text-align: left;">5</td>
+<td style="text-align: left;"><code>slf4j</code></td>
+<td style="text-align: left;">Production use; forwards to SLF4J.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="internal-and-hidden-implementations">Internal and Hidden Implementations<a class="headerlink" href="#internal-and-hidden-implementations" title="Permanent link">&para;</a></h3>
+<p><code>InternalLogger</code> (<code>mConfigCore</code>, <code>impl.core</code>): Activated if <code>ConfigFeature.LOGGING_REDIRECT_TARGET</code> is set. Redirects to specified target.</p>
+<h2 id="using-slf4j2logger-in-production">Using SLF4J2Logger in Production<a class="headerlink" href="#using-slf4j2logger-in-production" title="Permanent link">&para;</a></h2>
+<p><code>Slf4j2Logger</code> (priority 5) bridges mConfig logging to SLF4J.</p>
+<h3 id="add-dependencies">Add Dependencies<a class="headerlink" href="#add-dependencies" title="Permanent link">&para;</a></h3>
+<p>Maven:</p>
+<pre class="highlight"><code class="language-xml">&lt;dependency&gt;
+    &lt;groupId&gt;org.metabit.platform.support.config&lt;/groupId&gt;
+    &lt;artifactId&gt;mConfigLoggingSlf4j&lt;/artifactId&gt;
+    &lt;version&gt;${mconfig.version}&lt;/version&gt;
+&lt;/dependency&gt;</code></pre>
+<p>Gradle:</p>
+<pre class="highlight"><code class="language-gradle">implementation 'org.metabit.platform.support.config:mConfigLoggingSlf4j:${mconfig.version}'</code></pre>
+<p><strong>Note:</strong> Also need SLF4J API + impl (e.g., logback-classic).</p>
+<h3 id="auto-discovery">Auto-Discovery<a class="headerlink" href="#auto-discovery" title="Permanent link">&para;</a></h3>
+<p>With <code>mConfigLoggingSlf4j</code> on classpath, auto-selected (highest prio).</p>
+<p>Override with <code>ConfigFactoryBuilder.setFeature(ConfigFeature.LOGGING_TO_USE_IN_CONFIGLIB, "slf4j")</code>.</p>
+<h3 id="slf4j-configuration">SLF4J Configuration<a class="headerlink" href="#slf4j-configuration" title="Permanent link">&para;</a></h3>
+<p>Configure SLF4J via <code>logback.xml</code>, etc. </p>
+<p><code>Slf4j2Logger</code> uses logger name from <code>ConfigFactoryBuilder</code> company/app or default "mConfig".</p>
+<h2 id="consolelogging-for-development-and-tests">ConsoleLogging for Development and Tests<a class="headerlink" href="#consolelogging-for-development-and-tests" title="Permanent link">&para;</a></h2>
+<p><code>ConsoleLogging</code> is a lightweight console logger (stdout for lower levels, stderr for WARN/ERROR) for debugging mConfig internals. It is included directly in <code>mConfigCore</code> with no external dependencies required.</p>
+<h3 id="manual-activation">Manual Activation<a class="headerlink" href="#manual-activation" title="Permanent link">&para;</a></h3>
+<p>You can instantiate <code>ConsoleLogging</code> directly and pass it to components.</p>
+<pre class="highlight"><code class="language-java">import org.metabit.platform.support.config.impl.logging.ConsoleLogging;
+import org.metabit.platform.support.config.ConfigFeature;
+
+// ... in your test ...
+ConsoleLogging logger = new ConsoleLogging("MyModuleTest");
+logger.setLevel("DEBUG");
+
+// Use with a component that takes a logger
+component.testComponent(settings, logger);</code></pre>
+<h3 id="usage-with-configfactorybuilder">Usage with ConfigFactoryBuilder<a class="headerlink" href="#usage-with-configfactorybuilder" title="Permanent link">&para;</a></h3>
+<p><code>ConfigFactoryBuilder</code> uses <code>ServiceLoader</code> to discover <code>ConfigLoggingInterface</code> implementations. </p>
+<p><code>ConsoleLogging</code> is discoverable via <code>ServiceLoader</code> and JPMS <code>provides</code> in <code>mConfigCore</code>.</p>
+<p>To force the use of <code>ConsoleLogging</code> when using <code>ConfigFactoryBuilder</code> in tests or development:</p>
+<pre class="highlight"><code class="language-java">ConfigFactoryBuilder builder = ConfigFactoryBuilder.create("company", "app");
+builder.setFeature(ConfigFeature.LOGGING_TO_USE_IN_CONFIGLIB, "console");</code></pre>
+<h2 id="configuration">Configuration<a class="headerlink" href="#configuration" title="Permanent link">&para;</a></h2>
+<h3 id="log-levels">Log Levels<a class="headerlink" href="#log-levels" title="Permanent link">&para;</a></h3>
+<p>Available levels: <code>TRACE</code>, <code>DEBUG</code>, <code>INFO</code>, <code>WARN</code>, <code>ERROR</code>.
+Default level for <code>ConsoleLogging</code> is <code>INFO</code>.</p>
+<p>You can set the level via <code>setLevel(String)</code>:
+<pre class="highlight"><code class="language-java">logger.setLevel("TRACE");</code></pre></p>
+<h3 id="output-redirection">Output Redirection<a class="headerlink" href="#output-redirection" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>INFO</code>, <code>DEBUG</code>, <code>TRACE</code> are printed to <code>System.out</code>.</li>
+<li><code>WARN</code>, <code>ERROR</code> are printed to <code>System.err</code>.</li>
+</ul>
+<h2 id="outside-text-in-log-messages">Outside text in log messages<a class="headerlink" href="#outside-text-in-log-messages" title="Permanent link">&para;</a></h2>
+<p>mConfig logs file names, paths and other names that come from outside the application: from the
+filesystem, environment variables, or configuration sources. Such text could contain line breaks
+that forge extra log lines, terminal escape sequences that rewrite a console, or bidirectional
+overrides that make a name look different from what it is (CWE-117).</p>
+<p>Since 0.8.15, the filesystem storage writes such text into log messages with these characters
+escaped: control characters as <code>\n</code>, <code>\r</code>, <code>\t</code> or <code>\uXXXX</code>, Unicode line and paragraph separators
+and bidi controls as <code>\uXXXX</code>. Everything else, backslashes in Windows paths included, is logged
+unchanged, so the logged location matches the real one. Names containing such characters are also
+refused as input; see <a href="definitions-and-valid-values.html#file-and-directory-names-from-the-filesystem">File and directory names from the filesystem</a>.</p>
+<p>Limits:</p>
+<ul>
+<li>Since 0.8.17 the other storages and the format parsers escape outside text the same way, including
+  exception messages they put into a log line. Names are not refused there; escaping only.</li>
+<li>Exceptions passed to the logger as such, with their stack traces, are not escaped.</li>
+<li>Lookups that a logging backend performs on message content, e.g. <code>${...}</code> in old log4j 2
+  versions, are the backend's responsibility. Use a current backend version.</li>
+</ul>
+<p>For library and module developers: build messages with
+<code>org.metabit.platform.support.config.spi.LogSafe.text(value)</code> for every outside value, and
+never put outside text into the format string of the format variants of <code>ConfigLoggingInterface</code>;
+pass it as an argument.</p>
+<h2 id="parse-errors">Parse errors<a class="headerlink" href="#parse-errors" title="Permanent link">&para;</a></h2>
+<p>When a configuration file or resource cannot be parsed, mConfig logs one WARNING and records a PARSE
+event. It always names the configuration, the location, the format, the type of error, the line and
+column, and the key at the error position if the parser can tell it. The file is skipped; other
+sources still supply their values.</p>
+<p>A parser's own message often quotes the content it failed on. If that content is a secret value, the
+message would carry it into the log. Since 0.8.17 the parser's message is therefore added only where
+the content cannot hold a secret:</p>
+<ul>
+<li>never for secret stores (e.g. Kubernetes Secrets) and for the bootstrap configurations of the cloud
+  modules (<code>vault</code>, <code>aws</code>, ...), which typically hold credentials without a schema;</li>
+<li>not if the configuration's schema marks the entry at the error position, or an entry above or below
+  it, as <code>SECRET</code>;</li>
+<li>not if the parser cannot tell the position (e.g. SnakeYAML) and the schema has any <code>SECRET</code> entry.</li>
+</ul>
+<p>The full list, including the cases that need no schema, is in
+<a href="secrets-concept.html#parse-errors">Secrets: parse errors</a>. The log line then says that the parser details were withheld. For development, set
+<a href="config-features.html"><code>LOG_PARSE_ERROR_DETAILS</code></a> in code to see every parser message. All of it is
+escaped like other outside text.</p>
+<h2 id="how-logging-is-discovered-and-selected">How Logging is Discovered and Selected<a class="headerlink" href="#how-logging-is-discovered-and-selected" title="Permanent link">&para;</a></h2>
+<p>In <code>DefaultConfigFactoryBuilder.findLoggerForConfigUse()</code>:</p>
+<ol>
+<li>
+<p>If <a href="config-features.html"><code>ConfigFeature.LOGGING_REDIRECT_TARGET</code></a> is set, instantiate <code>InternalLogger</code> with target and init.</p>
+</li>
+<li>
+<p>Load <code>ServiceLoader&lt;ConfigLoggingInterface&gt;</code>:</p>
+</li>
+<li>Prefer exact match to <a href="config-features.html"><code>ConfigFeature.LOGGING_TO_USE_IN_CONFIGLIB</code></a> by service name (case-insensitive).</li>
+<li>Otherwise, select highest priority (<code>getServiceModulePriority()</code>) among those that <code>init()</code> successfully.</li>
+<li>Fallback to <code>NullLogging</code>.</li>
+</ol>
+<p>All loggers must implement <code>init(ConfigFactorySettings)</code> (usually returns <code>true</code>) and <code>exit()</code>.</p>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="getting-information.html" class="btn btn-neutral float-left" title="3.5 Getting Information"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="handling-secrets.html" class="btn btn-neutral float-right" title="3.7 Handling Secrets">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+    
+      <span><a href="getting-information.html" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="handling-secrets.html" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = ".";</script>
+    <script src="js/theme_extra.js"></script>
+    <script src="js/theme.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+      <script src="js/mermaid-init.js"></script>
+      <script src="search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

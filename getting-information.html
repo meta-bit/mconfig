@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="description" content="Find out where mConfig looks and what it found: search lists, active source locations, discovered configurations, and raw or binary files." /><link rel="canonical" href="https://meta-bit.github.io/mconfig/getting-information.html" />
+      <link rel="shortcut icon" href="img/favicon.ico" />
+    <title>3.5 Getting Information - mConfig Documentation</title>
+    <link rel="stylesheet" href="css/theme.css" />
+    <link rel="stylesheet" href="css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "3.5 Getting Information";
+        var mkdocs_page_input_path = "getting-information.md";
+        var mkdocs_page_url = "/mconfig/getting-information.html";
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href="index.html" class="icon icon-home"> mConfig Documentation
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="./search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="index.html">Home</a>
+                </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 1 Introduction & Basics</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="what-is-mconfig.html">1.1 What is mConfig?</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="features-and-use-cases.html">1.2 Features and Use Cases</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="getting-started.html">1.3 Getting Started</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="regular-use.html">1.4 Regular Use</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="test-mode.html">1.5 Test Mode</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="configuring-mconfig.html">1.6 Configuring mConfig and its Modules</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 2 Core Concepts</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="scopes.html">2.1 Scopes</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="how-it-works.html">2.2 How it Works</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="priorities-and-hierarchies.html">2.3 Priorities and Hierarchies</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="configuration-schemas.html">2.4 Configuration Schemas</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="secrets-concept.html">2.5 Secrets Concept</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="security-model.html">2.6 Security Model</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="context-facts.html">2.7 Context Facts</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="design.html">2.8 Design Consolidated</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 3 Using mConfig</span></p>
+              <ul class="current">
+                  <li class="toctree-l1"><a class="reference internal" href="writing-configurations.html">3.1 Writing Configurations</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="comment-handling.html">3.2 Comment Handling</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="updates.html">3.3 Updates</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="config-events.html">3.4 Config Events</a>
+                  </li>
+                  <li class="toctree-l1 current"><a class="reference internal current" href="#">3.5 Getting Information</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#locations-potential-vs-instantiated">Locations: Potential vs. Instantiated</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#potential-search-list-getsearchlist">Potential Search List (getSearchList())</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#active-source-locations-getsourcelocations">Active Source Locations (getSourceLocations())</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#discovered-configurations-listavailableconfigurations">Discovered Configurations (listAvailableConfigurations())</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#directory-of-a-file-location">Directory of a File Location</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#legacy-support-blobs-and-where-to-put-files">Legacy support: BLOBs, and where to put files?</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#raw-files-text-and-binary">Raw Files (Text and Binary)</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#hierarchical-blobs">Hierarchical BLOBs</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#legacy-blobs">Legacy BLOBs</a>
+    </li>
+        </ul>
+    </li>
+    </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="logging.html">3.6 Logging</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="handling-secrets.html">3.7 Handling Secrets</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="windows-registry.html">3.8 Windows Registry Access</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="utilities-and-adapters.html">3.9 Utilities and Adapters</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="extensions-and-advanced-use.html">3.10 Extensions and Advanced Use</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="code-improvements.html">3.11 Better Practice: Replace This With That</a>
+                  </li>
+                  <li class="toctree-l1"><a class="" href="https://github.com/meta-bit/mconfig/blob/master/mConfigMapper/README.md">3.12 Experimental POJO Mapping</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Examples</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/index.html">Overview</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/simple-configuration-loading.html">Simple Configuration Loading</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/advanced-configuration-handling.html">Advanced Configuration Handling</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/integration-with-cicd.html">Integration with CI/CD</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/testing-configurations.html">Testing Configurations</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/mconfig-modules.html">mConfig Modules</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/java-modules.html">JPMS (Java Modules)</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/configuration-views.html">Configuration Views</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/zookeeper.html">ZooKeeper</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/handling-crypto-keys-and-certificates.html">Handling Crypto Keys and Certificates</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/schemas.html">Schemas</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/extension-features.html">Extension Features</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 4 Reference</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="mconfig-tool.html">4.1 mConfig Tool</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="config-features.html">4.2 Config Features</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="api-quick-reference.html">4.3 API Quick Reference</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="definitions-and-valid-values.html">4.4 Definitions and Valid Values</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="glossary.html">4.5 Glossary</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="faq.html">4.6 FAQ</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 5 Versions and Upgrades</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="versions.html">5.1 Versions</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="migrating-to-0-9.html">5.2 Migrating to 0.9</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 6 Project</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="contributing.html">6.1 Contributing</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="legal.html">6.2 Legal</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="ai-guidance.html">6.3 AI Guidance</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="links.html">6.4 Links</a>
+                  </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">mConfig Documentation</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href="index.html" class="icon icon-home" aria-label="Docs"></a></li>
+          <li class="breadcrumb-item">Part 3 Using mConfig</li>
+      <li class="breadcrumb-item active">3.5 Getting Information</li>
+    <li class="wy-breadcrumbs-aside">
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="35-getting-information">3.5 Getting Information<a class="headerlink" href="#35-getting-information" title="Permanent link">&para;</a></h1>
+<h2 id="locations-potential-vs-instantiated">Locations: Potential vs. Instantiated<a class="headerlink" href="#locations-potential-vs-instantiated" title="Permanent link">&para;</a></h2>
+<p>mConfig makes a clear architectural distinction between <em>candidate / potential search locations</em> and <em>active / instantiated layers</em>:</p>
+<h3 id="potential-search-list-getsearchlist">Potential Search List (<code>getSearchList()</code>)<a class="headerlink" href="#potential-search-list-getsearchlist" title="Permanent link">&para;</a></h3>
+<p>Where is the overall <code>ConfigFactory</code> looking across all scopes and storage providers?
+<code>ConfigFactory.getSearchList()</code> returns the ordered list of all candidate <code>ConfigLocation</code> instances.</p>
+<p>Candidate directories remain in this search list even if they do not exist on disk at initialization time. If a user or process creates one of these directories or files later while the application runs, background change checkers detect it and automatically bind the new configuration.</p>
+<pre class="highlight"><code class="language-java">List&lt;ConfigLocation&gt; searchList = configFactory.getSearchList();
+System.out.println("Search list (candidate locations):");
+for (ConfigLocation location : searchList) {
+    System.out.println("\t" + location.getScope() + "\t" + location.toLocationString());
+}</code></pre>
+<p><code>toLocationString()</code> has the form <code>config:[SCOPE]:storage:/handle</code>; it names the storage, so there is no separate
+getter for it. <code>ConfigLocation</code> is read-only (since 0.9.0): scope, location string, URI and <code>isWriteable()</code>.</p>
+<h3 id="active-source-locations-getsourcelocations">Active Source Locations (<code>getSourceLocations()</code>)<a class="headerlink" href="#active-source-locations-getsourcelocations" title="Permanent link">&para;</a></h3>
+<p>To see which locations actually exist and contributed active data layers to a specific loaded <code>Configuration</code>:</p>
+<pre class="highlight"><code class="language-java">Configuration cfg = configFactory.getConfig("network");
+System.out.println("Active source locations:");
+for (ConfigLocation location : cfg.getSourceLocations()) {
+    System.out.println("\t" + location.getScope() + "\t" + location.getURI("", null));
+}</code></pre>
+<p>For a file, the URI is that of the file the data came from, e.g. <code>file:///home/me/.config/ACME/demoApp/network.properties</code>.</p>
+<h3 id="discovered-configurations-listavailableconfigurations">Discovered Configurations (<code>listAvailableConfigurations()</code>)<a class="headerlink" href="#discovered-configurations-listavailableconfigurations" title="Permanent link">&para;</a></h3>
+<p>To scan candidate locations and list all configuration files that currently exist with their metadata:</p>
+<pre class="highlight"><code class="language-java">Set&lt;ConfigDiscoveryInfo&gt; discovered = configFactory.listAvailableConfigurations();
+for (ConfigDiscoveryInfo info : discovered) {
+    System.out.println(info.getConfigName() + " (" + info.getFormat() + ") in " + info.getScope());
+}</code></pre>
+<h3 id="directory-of-a-file-location">Directory of a File Location<a class="headerlink" href="#directory-of-a-file-location" title="Permanent link">&para;</a></h3>
+<p><code>ConfigLocation</code> has no path getter, but a file location has a <code>file:</code> URI, and <code>java.nio.file.Paths</code> turns it into a
+path. What the path points at depends on where the location comes from:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Location from</th>
+<th style="text-align: left;"><code>getURI("", null)</code> is</th>
+<th style="text-align: left;">Directory</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>factory.getSearchList()</code></td>
+<td style="text-align: left;">the directory searched (it may not exist yet)</td>
+<td style="text-align: left;">the path itself</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>cfg.getSourceLocations()</code>, <code>entry.getLocation()</code></td>
+<td style="text-align: left;">the file read; for mounted secrets, its directory</td>
+<td style="text-align: left;">the file's parent; for a directory, itself</td>
+</tr>
+</tbody>
+</table>
+<p>Locations of other storages (JAR resources, environment variables, Vault, Kubernetes, …) have other URI schemes and
+no directory; check the scheme first.</p>
+<pre class="highlight"><code class="language-java">for (ConfigLocation loc : cfg.getSourceLocations()) {
+    URI uri = loc.getURI("", null);
+    if (!"file".equals(uri.getScheme())) continue;
+    Path path = Paths.get(uri);
+    Path directory = Files.isDirectory(path) ? path : path.getParent();
+    System.out.println(loc.getScope() + "\t" + directory);
+}</code></pre>
+<p>A version that is compiled with every build is in <code>examples/snippets.md</code>, section 10. To pick a directory where
+your application can put files of its own, use <code>ConfigUtil.whereToPutMyFiles(...)</code>, see <a href="#legacy-blobs">Legacy BLOBs</a>.</p>
+<h2 id="legacy-support-blobs-and-where-to-put-files">Legacy support: BLOBs, and where to put files?<a class="headerlink" href="#legacy-support-blobs-and-where-to-put-files" title="Permanent link">&para;</a></h2>
+<p>Use Configuration mechanisms where possible; this enables all the features,
+including schema checking, network storage, and so on.</p>
+<h3 id="raw-files-text-and-binary">Raw Files (Text and Binary)<a class="headerlink" href="#raw-files-text-and-binary" title="Permanent link">&para;</a></h3>
+<p>You may need to access the entire content of a file as a single String or byte array. mConfig provides two specialized formats for this purpose: <code>text_file</code> and <code>binary_file</code>.</p>
+<p><strong>Reading a text file as a single String:</strong>
+By using the <code>text_file</code> format, the entire file content is read into a single entry with an empty key <code>""</code>.</p>
+<pre class="highlight"><code class="language-java">try (ConfigFactory factory = ConfigFactoryBuilder.create("myCompany", "myApplication")
+        .setFeature(ConfigFeature.FILE_FORMAT_READING_PRIORITIES, List.of("text_file"))
+        .build())
+    {
+    Configuration cfg = factory.getConfig("myTextFile");
+    String content = cfg.getString("");
+    }</code></pre>
+<p><strong>Reading a binary file as a byte array:</strong>
+The <code>binary_file</code> format works similarly but provides the content as a byte array.</p>
+<pre class="highlight"><code class="language-java">try (ConfigFactory factory = ConfigFactoryBuilder.create("myCompany", "myApplication")
+        .setFeature(ConfigFeature.FILE_FORMAT_READING_PRIORITIES, List.of("binary_file"))
+        .build())
+    {
+    Configuration cfg = factory.getConfig("myBinaryFile");
+    byte[] content = cfg.getBytes("");
+    }</code></pre>
+<h3 id="hierarchical-blobs">Hierarchical BLOBs<a class="headerlink" href="#hierarchical-blobs" title="Permanent link">&para;</a></h3>
+<p>In modern formats like JSON and YAML, binary data can be part of the hierarchical structure.</p>
+<p><strong>JSON (Base64):</strong>
+If a <code>ConfigSchema</code> defines a key as type <code>BYTES</code>, mConfig will automatically decode a Base64-encoded string in a JSON file.</p>
+<p><strong>YAML (!!binary):</strong>
+YAML supports binary data natively using the <code>!!binary</code> tag. mConfig will correctly retrieve these as byte arrays.</p>
+<pre class="highlight"><code class="language-java">byte[] data = cfg.getBytes("server/certificate");</code></pre>
+<h3 id="legacy-blobs">Legacy BLOBs<a class="headerlink" href="#legacy-blobs" title="Permanent link">&para;</a></h3>
+<p>The second fallback for supporting legacy applications is that you can get
+filesystem paths for a given Scope. If there are several for the same Scope,
+mConfigUtil will prioritize the most specific entry, and prefer those which
+exist already over those which would need to be created.</p>
+<pre class="highlight"><code class="language-Java">Path localPath = ConfigUtil.whereToPutMyFiles(configFactory, ConfigScope.USER, false);</code></pre>
+<p>But please, consider using regular mConfig functionality instead where possible.</p>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="config-events.html" class="btn btn-neutral float-left" title="3.4 Config Events"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="logging.html" class="btn btn-neutral float-right" title="3.6 Logging">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+    
+      <span><a href="config-events.html" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="logging.html" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = ".";</script>
+    <script src="js/theme_extra.js"></script>
+    <script src="js/theme.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+      <script src="js/mermaid-init.js"></script>
+      <script src="search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

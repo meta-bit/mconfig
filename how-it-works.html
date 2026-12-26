@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="description" content="Deep dive into mConfig internals: self-configuration, 2-phase bootstrapping, storage categories, OS search paths, and validation flow." /><link rel="canonical" href="https://meta-bit.github.io/mconfig/how-it-works.html" />
+      <link rel="shortcut icon" href="img/favicon.ico" />
+    <title>2.2 How it Works - mConfig Documentation</title>
+    <link rel="stylesheet" href="css/theme.css" />
+    <link rel="stylesheet" href="css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "2.2 How it Works";
+        var mkdocs_page_input_path = "how-it-works.md";
+        var mkdocs_page_url = "/mconfig/how-it-works.html";
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href="index.html" class="icon icon-home"> mConfig Documentation
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="./search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="index.html">Home</a>
+                </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 1 Introduction & Basics</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="what-is-mconfig.html">1.1 What is mConfig?</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="features-and-use-cases.html">1.2 Features and Use Cases</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="getting-started.html">1.3 Getting Started</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="regular-use.html">1.4 Regular Use</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="test-mode.html">1.5 Test Mode</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="configuring-mconfig.html">1.6 Configuring mConfig and its Modules</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 2 Core Concepts</span></p>
+              <ul class="current">
+                  <li class="toctree-l1"><a class="reference internal" href="scopes.html">2.1 Scopes</a>
+                  </li>
+                  <li class="toctree-l1 current"><a class="reference internal current" href="#">2.2 How it Works</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#self-configuration">Self-Configuration</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#2-phase-bootstrapping-post-initialization">2-Phase Bootstrapping (Post-Initialization)</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#concept-scopes">Concept: Scopes</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#default-scope-and-source-hierarchy">Default scope and source hierarchy</a>
+        <ul>
+    <li class="toctree-l4"><a class="reference internal" href="#why-secret-stores-rank-above-deployment-sources">Why secret stores rank above deployment sources</a>
+    </li>
+    <li class="toctree-l4"><a class="reference internal" href="#changes-from-08">Changes from 0.8</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#filesystem-search-paths-fileconfigstorage">Filesystem search paths (FileConfigStorage)</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#where-new-files-are-created">Where new files are created</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#the-process">The Process</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#layered-stack">Layered Stack</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#validation">validation</a>
+        <ul>
+    <li class="toctree-l4"><a class="reference internal" href="#schema-components">Schema Components</a>
+    </li>
+    <li class="toctree-l4"><a class="reference internal" href="#the-validation-process">The Validation Process</a>
+    </li>
+    <li class="toctree-l4"><a class="reference internal" href="#schema-activation">Schema Activation</a>
+    </li>
+        </ul>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#changes-monitoring">Changes &amp; Monitoring</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#behind-the-scenes">Behind the Scenes</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#anchor">Anchor</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#security-and-secrets">Security and Secrets</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#secret-redaction">Secret Redaction</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#the-secretvalue-api">The SecretValue API</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#binary-data-blobs">Binary Data (BLOBs)</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#hierarchical-blobs">Hierarchical BLOBs</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#flat-binary-files">Flat Binary Files</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#failure-handling">Failure Handling</a>
+    </li>
+        </ul>
+    </li>
+    </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="priorities-and-hierarchies.html">2.3 Priorities and Hierarchies</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="configuration-schemas.html">2.4 Configuration Schemas</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="secrets-concept.html">2.5 Secrets Concept</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="security-model.html">2.6 Security Model</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="context-facts.html">2.7 Context Facts</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="design.html">2.8 Design Consolidated</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 3 Using mConfig</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="writing-configurations.html">3.1 Writing Configurations</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="comment-handling.html">3.2 Comment Handling</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="updates.html">3.3 Updates</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="config-events.html">3.4 Config Events</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="getting-information.html">3.5 Getting Information</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="logging.html">3.6 Logging</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="handling-secrets.html">3.7 Handling Secrets</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="windows-registry.html">3.8 Windows Registry Access</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="utilities-and-adapters.html">3.9 Utilities and Adapters</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="extensions-and-advanced-use.html">3.10 Extensions and Advanced Use</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="code-improvements.html">3.11 Better Practice: Replace This With That</a>
+                  </li>
+                  <li class="toctree-l1"><a class="" href="https://github.com/meta-bit/mconfig/blob/master/mConfigMapper/README.md">3.12 Experimental POJO Mapping</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Examples</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/index.html">Overview</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/simple-configuration-loading.html">Simple Configuration Loading</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/advanced-configuration-handling.html">Advanced Configuration Handling</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/integration-with-cicd.html">Integration with CI/CD</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/testing-configurations.html">Testing Configurations</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/mconfig-modules.html">mConfig Modules</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/java-modules.html">JPMS (Java Modules)</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/configuration-views.html">Configuration Views</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/zookeeper.html">ZooKeeper</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/handling-crypto-keys-and-certificates.html">Handling Crypto Keys and Certificates</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/schemas.html">Schemas</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/extension-features.html">Extension Features</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 4 Reference</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="mconfig-tool.html">4.1 mConfig Tool</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="config-features.html">4.2 Config Features</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="api-quick-reference.html">4.3 API Quick Reference</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="definitions-and-valid-values.html">4.4 Definitions and Valid Values</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="glossary.html">4.5 Glossary</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="faq.html">4.6 FAQ</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 5 Versions and Upgrades</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="versions.html">5.1 Versions</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="migrating-to-0-9.html">5.2 Migrating to 0.9</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 6 Project</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="contributing.html">6.1 Contributing</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="legal.html">6.2 Legal</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="ai-guidance.html">6.3 AI Guidance</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="links.html">6.4 Links</a>
+                  </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">mConfig Documentation</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href="index.html" class="icon icon-home" aria-label="Docs"></a></li>
+          <li class="breadcrumb-item">Part 2 Core Concepts</li>
+      <li class="breadcrumb-item active">2.2 How it Works</li>
+    <li class="wy-breadcrumbs-aside">
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="22-how-it-works">2.2 How it Works<a class="headerlink" href="#22-how-it-works" title="Permanent link">&para;</a></h1>
+<p>To get library operation started, we need a lot of preparation and settings.
+These are collected in a factory builder, <code>ConfigFactoryBuilder</code>,
+which then builds a <code>ConfigFactory</code> with specific settings.
+The terms used on this page (storage, location, layer, search list, component) are defined in the
+<a href="glossary.html">Glossary</a>.</p>
+<h3 id="self-configuration">Self-Configuration<a class="headerlink" href="#self-configuration" title="Permanent link">&para;</a></h3>
+<p>Before the ConfigFactory is fully operational, it may perform "self-configuration".
+During <code>build()</code>, the factory searches the classpath for the component file
+<code>.config/&lt;company&gt;/&lt;application&gt;/mconfig.properties</code> of the company and application it is built for.</p>
+<p>This feature is enabled by default. It can be disabled by setting the <code>ENABLE_SELF_CONFIGURATION</code> flag to <code>false</code> in the <code>ConfigFactoryBuilder</code>.</p>
+<p>Settings found in this file are used to populate the internal <code>ConfigFactorySettings</code>, filling in
+features that the code has not set. Because the file is bound to company and application, every
+component using mConfig configures only its own factories. Security-relevant switches such as
+<code>ALLOW_MCONFIG_RUNTIME_SETTINGS</code> can only be set in code. The former global file
+<code>.config/metabit/mConfig/mconfig.properties</code> is not read since 0.9.0.
+See <a href="config-features.html#self-configuration-per-component">Self-configuration per component</a>.</p>
+<p>The ConfigFactory in turn produces individual Configuration objects.</p>
+<h3 id="2-phase-bootstrapping-post-initialization">2-Phase Bootstrapping (Post-Initialization)<a class="headerlink" href="#2-phase-bootstrapping-post-initialization" title="Permanent link">&para;</a></h3>
+<p>For advanced self-configuration, mConfig supports a 2-phase bootstrapping process. Once the <code>ConfigFactory</code> is fully initialized and the initial configuration stack is built, a <code>postInit</code> hook is called on all storage instances (<code>ConfigStorageInstance</code>), factory hooks (<code>ConfigFactoryHook</code>) and loggers (<code>ConfigLoggingInterface</code>). Secrets providers take part as storages, through the secrets adapter of <code>mConfigSecrets</code>. Storage instances receive a <code>BootstrapConfigContext</code>; the other module types receive the <code>ConfigFactory</code>. Each object's <code>postInit</code> runs once.</p>
+<p>The execution order for the <code>postInit</code> hook is deterministic:
+1.  <strong><code>ConfigStorageInstance</code></strong>: Instances run in storage order (category rank, then <code>STORAGE_TYPE_PRIORITIES</code>, then storage ID). They read their own connection settings via <code>BootstrapConfigContext.getRestrictedConfig(name, scopes)</code>, limited to scopes they do not serve themselves.
+2. <strong><code>ConfigFactoryHook</code></strong>: Administrative components (e.g., schema exporters) perform their tasks.
+3.  <strong><code>ConfigLoggingInterface</code></strong>: The logger refines its configuration (e.g., remote endpoints) using the complete stack.</p>
+<p>This allows modules to use the fully functional <code>ConfigFactory</code> to retrieve their own settings from any available source (including other modules) or perform post-startup administrative tasks. For example, a cloud storage module could use <code>postInit</code> to fetch its access credentials from a secrets provider that was initialized in the first phase, or a schema exporter component could automatically write discovered schemas to a specific directory. Advanced logging implementations can also use this hook to refine their remote endpoints or tokens using the fully resolved configuration hierarchy.</p>
+<p>That's the startup phase; once that is done, you use the Configuration objects.</p>
+<hr />
+<h2 id="concept-scopes">Concept: Scopes<a class="headerlink" href="#concept-scopes" title="Permanent link">&para;</a></h2>
+<p>mConfig uses the concept of hierarchical <strong>Scopes</strong>. This determines the priority and visibility of configuration entries across different environments.</p>
+<p>See the dedicated <strong><a href="scopes.html">Scopes</a></strong> section for a detailed explanation of the scope hierarchy and its importance.</p>
+<h3 id="default-scope-and-source-hierarchy">Default scope and source hierarchy<a class="headerlink" href="#default-scope-and-source-hierarchy" title="Permanent link">&para;</a></h3>
+<p>Scope ranks first: a value from a higher scope wins, whatever storage holds it. Within one scope, storages are
+ranked by their <strong>storage category</strong> (since 0.9.0): what kind of source a storage is. Each storage declares its
+category in its module descriptor; mConfig keeps the order of the categories. A storage does not need to appear in
+a list kept by mConfig to get a sensible rank.</p>
+<table>
+<thead>
+<tr>
+<th>Rank</th>
+<th>Category</th>
+<th>Meaning</th>
+<th>Storages</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><code>IN_MEMORY</code></td>
+<td>set by the program at run time</td>
+<td><code>RAM-RUNTIME</code>, <code>RAM-SESSION</code></td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>SECRET_STORE_LOCAL</code></td>
+<td>a secret store read locally, without network access: the operating system's credential store, secret volumes mounted and kept current by the platform</td>
+<td><code>declared-secrets</code>, <code>kubernetes-secret-mounts</code></td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>SECRET_STORE_SHARED</code></td>
+<td>a remote secret store, read over the network</td>
+<td><code>aws-secrets</code>, <code>vault</code></td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>DEPLOYMENT</code></td>
+<td>injected by the deployment: process environment, pod spec, mounted ConfigMap volumes</td>
+<td><code>envvar</code>, <code>kubernetes</code>, <code>kubernetes-fabric8</code>, <code>kubernetes-mounts</code></td>
+</tr>
+<tr>
+<td>5</td>
+<td><code>LOCAL</code></td>
+<td>persistent on this machine</td>
+<td><code>files</code>, <code>registry</code>, <code>registryjni</code></td>
+</tr>
+<tr>
+<td>6</td>
+<td><code>SHARED</code></td>
+<td>remote, shared by several machines</td>
+<td><code>zookeeper</code></td>
+</tr>
+<tr>
+<td>7</td>
+<td><code>BUNDLED</code></td>
+<td>shipped with the program</td>
+<td><code>JAR</code></td>
+</tr>
+</tbody>
+</table>
+<p>So in the SESSION scope a value put by code wins over an environment variable, which wins over a SESSION file.</p>
+<ul>
+<li><strong>Ties within a category:</strong> storages are ordered alphabetically by storage ID, and the ID that sorts first ranks
+  higher. "Alphabetically" means character by character, by character code, case-sensitive, and the same in every
+  locale (Java's <code>String.compareTo</code>). Storage IDs contain only ASCII letters, digits, <code>-</code> and <code>_</code>, so this is ASCII
+  order: <code>-</code> before digits, digits before capital letters, capital letters before small ones, <code>_</code> between the two.
+  An ID ranks above any longer ID it starts with: <code>kubernetes</code> above <code>kubernetes-fabric8</code>. This rule only makes the
+  order repeatable; it says nothing about which storage is better. If the order of two storages in one category
+  matters to you, set it with <code>STORAGE_TYPE_PRIORITIES</code>.</li>
+<li><strong>Several instances of one storage</strong> (two Vault servers, say) keep the order in which they were configured.</li>
+<li><strong>Locations added later</strong>, with <code>ConfigFactoryBuilder.addSource()</code> or by factory hooks, are placed at their rank
+  too. Among locations of equal rank, the one added later ranks higher.</li>
+<li><strong><code>STORAGE_TYPE_PRIORITIES</code></strong>, if set, wins over the categories. It may name only some storages; the ones it does
+  not name follow in category order. An entry also covers the IDs it prefixes up to a <code>-</code> or <code>.</code>: <code>RAM</code> covers
+  <code>RAM-RUNTIME</code> and <code>RAM-SESSION</code>. Its default lists mConfig's own storages in category order.</li>
+<li><strong>Storages without a category</strong> rank below all categories. None of mConfig's own storages is without one; secrets
+  providers declare theirs (<code>SECRET_STORE_LOCAL</code> or <code>SECRET_STORE_SHARED</code>).</li>
+</ul>
+<p>The Kubernetes modules read ConfigMaps and Secrets through the API as <code>kubernetes</code> (or <code>kubernetes-fabric8</code>), in the
+<code>CLUSTER</code> scope: they are cluster objects. The volumes mounted into the pod come from the pod spec, like environment
+variables, so they are read in the <code>SESSION</code> scope (since 0.9.0): ConfigMap volumes as <code>kubernetes-mounts</code>
+(<code>DEPLOYMENT</code>), Secret volumes as <code>kubernetes-secret-mounts</code> (<code>SECRET_STORE_LOCAL</code>, one file per key, every entry
+secret; module <code>mConfigSourceMountedSecrets</code>). Within <code>SESSION</code> this gives: Secret volume &gt; environment variable &gt;
+ConfigMap volume. ConfigMap volumes are the pod's structured baseline; a single <code>env:</code> entry is how operators
+override one key (a Deployment patch, <code>kubectl set env</code>, a CI/CD pipeline) without editing the ConfigMap. Local
+files (<code>USER</code>, <code>HOST</code>, <code>APPLICATION</code>) no longer shadow the mounts; to let a local directory win, add it at <code>RUNTIME</code>
+with <code>FILES_ADDITIONAL_RUNTIME_DIRECTORIES</code>.</p>
+<p>Docker/Compose and Podman secrets and systemd credentials have no module of their own. The application declares their
+directories in <code>MOUNTED_SECRETS_DIRECTORIES</code> (since 0.9.2), and the storage <code>declared-secrets</code> reads them
+(<code>SECRET_STORE_LOCAL</code>, <code>SESSION</code> unless the entry names a scope, every entry secret). It ranks above
+<code>kubernetes-secret-mounts</code> when both are present. See <a href="config-features.html#mounted-secrets-mconfigsourcemountedsecrets">Config Features</a>.</p>
+<h4 id="why-secret-stores-rank-above-deployment-sources">Why secret stores rank above deployment sources<a class="headerlink" href="#why-secret-stores-rank-above-deployment-sources" title="Permanent link">&para;</a></h4>
+<p>Secret stores are run by people and services trusted specifically with secrets. Environment variables, Helm values
+and other deployment values can be changed by everyone who deploys. A component built for secrets therefore takes
+precedence for secrets.</p>
+<p>Spring Boot, Quarkus and .NET rank the other way round by default: command-line arguments, then environment
+variables, then application properties, with a secret store integration (such as Spring Cloud Vault) as just
+another property source below the environment. That order comes from the 12-Factor App methodology (around 2011),
+which assumed that all environment-specific configuration and secrets come in through the process environment,
+within one trust boundary. It did not anticipate dynamic secret engines (short-lived database credentials),
+automated rotation, dedicated out-of-process secret managers, zero-trust architectures or multi-tenant clusters.</p>
+<p><strong>Scope still ranks before category.</strong> With the default scopes, environment variables (<code>SESSION</code>) and Kubernetes
+values (<code>CLUSTER</code>) still override Vault and AWS Secrets Manager (<code>CLOUD</code>); the category only decides between
+storages in one scope. Values that must not be overridden belong in the <code>POLICY</code> scope.</p>
+<h4 id="changes-from-08">Changes from 0.8<a class="headerlink" href="#changes-from-08" title="Permanent link">&para;</a></h4>
+<ul>
+<li>Secret stores and Kubernetes have a rank of their own. Before, <code>kubernetes</code> and <code>kubernetes-fabric8</code> ranked below
+  all listed storages, and the mounted volumes were read through <code>files</code> and ranked as such.</li>
+<li><code>secrets.&lt;provider&gt;</code> ranked second; without a category it now ranks last.</li>
+<li>Locations added with <code>addSource()</code> or by factory hooks always ranked highest in their scope; now they are placed
+  at their rank. A file location added in <code>SESSION</code>, for example, now ranks below the environment variables.</li>
+</ul>
+<p>See <a href="migrating-to-0-9.html#behaviour-changes-to-check">Migrating to 0.9</a>.</p>
+<p>The category list is a working list. It is reviewed and completed before 1.0; categories can be added or split
+without breaking existing modules.</p>
+<h3 id="filesystem-search-paths-fileconfigstorage">Filesystem search paths (FileConfigStorage)<a class="headerlink" href="#filesystem-search-paths-fileconfigstorage" title="Permanent link">&para;</a></h3>
+<p>The lists below show the default candidate search paths <em>as considered for the search list</em>.
+Later entries override earlier ones within the same scope. Where a new file goes is described in
+<a href="#where-new-files-are-created">Where new files are created</a>. <code>SUB_PATH</code> (if set) is appended to the application paths.
+<code>FILES_ADDITIONAL_*_DIRECTORIES</code> are prepended to their scope lists.</p>
+<blockquote>
+<p><strong>Candidate Search List &amp; Dynamic Discovery</strong>: <code>getSearchList()</code> contains all candidate <code>ConfigLocation</code>s considered by active storage providers (e.g., standard OS directories). Candidate directories are retained in the search list even if they do not exist on disk at initialization time. When a missing directory or configuration file is created later while the application runs, background change checkers detect it and dynamically attach it to active configurations. Conversely, <code>configuration.getSourceLocations()</code> lists only the locations that currently exist and contributed active data layers.</p>
+<p><strong>Optional Company Segment</strong>: <code>&lt;company&gt;</code> omitted if <code>COMPANY_NAME</code> blank/null/whitespace (recommended but can be intentionally left blank for app-only paths). Examples below show both forms where applicable.</p>
+<p><strong>Always below the application's directory</strong>: every location contains the application name (on Android,
+the directory belongs to the app). A configuration named <code>database</code> is read from, e.g.,
+<code>/etc/opt/&lt;company&gt;/&lt;app&gt;/database.properties</code>, never from a shared <code>/etc/database.properties</code>; applications
+do not see each other's files.</p>
+<p><strong>Order within a scope</strong>: a location further down a list overrides the ones above it in the same scope,
+e.g. on Linux <code>/usr/local/etc/&lt;app&gt;</code> overrides <code>/etc/opt/&lt;app&gt;</code>. See
+<a href="priorities-and-hierarchies.html">Priorities and Hierarchies</a>.</p>
+<p><strong>The installation's folder (<code>&lt;appDir&gt;</code>, APPLICATION scope)</strong>: the folder one installation of the program keeps
+its configuration in, next to the program. Since 0.9.2 it is <code>FILES_APPLICATION_DIRECTORY</code> if set (on every
+operating system, see <a href="config-features.html">Config Features</a>); otherwise, on Windows and macOS, the folder the
+program was started from:
+- a jpackage launcher: the launcher's folder;
+- a GraalVM native executable: its folder;
+- <code>java -jar app.jar</code>, or a launch script whose main class sits in a JAR: that JAR's folder. A folder named <code>lib</code>
+  stands for its parent (<code>bin/</code> + <code>lib/</code> layouts), so <code>&lt;root&gt;/lib/app.jar</code> gives <code>&lt;root&gt;</code>.</p>
+<p>There is none when the program runs from a class folder (IDE, <code>mvn exec</code>: the bundled defaults there would be read
+a second time, above HOST), inside a container such as a servlet container or a plugin host (all applications
+would share the container's folder), or from a jlink image. An executable Spring Boot JAR is not a container: its
+launcher class loader counts as the application's own, so <code>java -jar shop.jar</code> gives the JAR's folder. The USER and HOST locations are not affected. Until
+0.9.1, <code>&lt;appDir&gt;</code> was the folder of the mConfig filesystem module's JAR, which is right only for a single ("fat")
+JAR; on Windows, a WARNING names configuration still found there.</p>
+</blockquote>
+<p><strong>Linux, FreeBSD, OpenBSD, NetBSD, Solaris (and most Unix-like systems)</strong></p>
+<p>The BSDs and Solaris get these paths since 0.9.2; before, mConfig did not recognise them and used the fallback paths
+below. <code>/usr/local/etc</code> is where FreeBSD's ports keep their configuration.</p>
+<p>HOST scope:
+- <code>/etc/&lt;app&gt;/&lt;subPath&gt;</code>: the traditional place of distribution-packaged software (<code>/etc/nginx/</code>). Lowest in HOST,
+  so every location below overrides it; read so that existing installations keep working (read in 0.8.0 to 0.8.9,
+  not in 0.8.12 to 0.8.17, again since 0.9.0).
+- <code>$XDG_CONFIG_DIRS</code> (default <code>/etc/xdg</code>), each entry: <code>&lt;dir&gt;/&lt;app&gt;/&lt;subPath&gt;</code>; the first entry ranks highest, as
+  the XDG specification says (since 0.9.1; before, the last entry won)
+- <code>/etc/opt/[&lt;company&gt;/]&lt;app&gt;/&lt;subPath&gt;</code>
+- <code>/etc/opt/&lt;app&gt;/&lt;subPath&gt;</code>
+- <code>/usr/local/etc/&lt;app&gt;/&lt;subPath&gt;</code></p>
+<p>USER scope:
+- <code>$XDG_CONFIG_HOME/[&lt;company&gt;/]&lt;app&gt;/&lt;subPath&gt;</code> if <code>XDG_CONFIG_HOME</code> is set (an absolute path), otherwise
+  <code>~/.config/[&lt;company&gt;/]&lt;app&gt;/&lt;subPath&gt;</code>
+- <code>~/.&lt;app&gt;/&lt;subPath&gt;</code></p>
+<p>SESSION scope:
+- <code>$PWD/.config/&lt;app&gt;/&lt;subPath&gt;</code></p>
+<p><strong>Windows</strong></p>
+<p>SESSION scope:
+- <code>%CD%\.config\&lt;app&gt;\&lt;subPath&gt;</code>
+- <code>%CD%\&lt;app&gt;\&lt;subPath&gt;</code> (legacy side-by-side .ini, .properties, etc.)</p>
+<p>USER scope:
+- <code>%XDG_CONFIG_HOME%\&lt;app&gt;\&lt;subPath&gt;</code> (if set)
+- <code>%AppData%\[&lt;company&gt;\]&lt;app&gt;\&lt;subPath&gt;</code>
+- <code>%LocalAppData%\[&lt;company&gt;\]&lt;app&gt;\&lt;subPath&gt;</code>
+- <code>%UserProfile%\.config\&lt;app&gt;\&lt;subPath&gt;</code></p>
+<p><code>%UserProfile%\AppData\LocalLow</code> is not searched and never written: Windows keeps it for processes running at low
+integrity (sandboxed browsers and the like), which Java programs practically never are.</p>
+<p>APPLICATION scope (<code>&lt;appDir&gt;</code>: the installation's folder, see above; none if not determined):
+- <code>&lt;appDir&gt;\.config\&lt;app&gt;\&lt;subPath&gt;</code>
+- <code>&lt;appDir&gt;\&lt;app&gt;\&lt;subPath&gt;</code></p>
+<p>HOST scope:
+- <code>%ProgramData%\[&lt;company&gt;\]&lt;app&gt;\&lt;subPath&gt;</code>
+- <code>%AllUsersProfile%\[&lt;company&gt;\]&lt;app&gt;\&lt;subPath&gt;</code></p>
+<p><strong>macOS (experimental)</strong></p>
+<p>Lowest first within each scope (since 0.9.1). mConfig recognises macOS only since 0.9.2 (it reports itself as
+"Mac OS X"); with 0.9.1, macOS got the fallback paths below. Apple's place for an application's configuration files is
+Application Support; command-line tools commonly follow the Unix conventions (<code>~/.config</code>, Homebrew's <code>etc</code>).</p>
+<p>USER scope:
+- <code>~/Library/Preferences/[&lt;company&gt;/]&lt;app&gt;/&lt;subPath&gt;</code> (read only, see below)
+- <code>$XDG_CONFIG_HOME/[&lt;company&gt;/]&lt;app&gt;/&lt;subPath&gt;</code> if <code>XDG_CONFIG_HOME</code> is set (an absolute path), otherwise
+  <code>~/.config/[&lt;company&gt;/]&lt;app&gt;/&lt;subPath&gt;</code>
+- <code>~/Library/Application Support/[&lt;company&gt;/]&lt;app&gt;/&lt;subPath&gt;</code>
+- <code>~/.&lt;app&gt;/&lt;subPath&gt;</code></p>
+<p>HOST scope:
+- <code>/Library/Preferences/[&lt;company&gt;/]&lt;app&gt;/&lt;subPath&gt;</code> (read only, see below)
+- <code>/Library/Application Support/[&lt;company&gt;/]&lt;app&gt;/&lt;subPath&gt;</code>
+- <code>/usr/local/etc/&lt;app&gt;/&lt;subPath&gt;</code> (Homebrew on Intel)
+- <code>/opt/homebrew/etc/&lt;app&gt;/&lt;subPath&gt;</code> (Homebrew on Apple Silicon)</p>
+<p>APPLICATION scope (<code>&lt;appDir&gt;</code>: the installation's folder, see above; none if not determined), laid out as on
+Windows; not searched when the folder found lies inside an application bundle (<code>&lt;name&gt;.app/Contents/...</code>, as for a
+jpackage launcher), whose resources are the shipped defaults and whose configuration belongs in Application Support:
+- <code>&lt;appDir&gt;/.config/&lt;app&gt;/&lt;subPath&gt;</code>
+- <code>&lt;appDir&gt;/&lt;app&gt;/&lt;subPath&gt;</code></p>
+<p>The Preferences directories belong to macOS's preferences interface (<code>NSUserDefaults</code>, CFPreferences); Apple asks
+applications not to create files there. mConfig reads files found in the directories above, but never creates
+one there. Reading them as plain directories will be replaced by reading the preference domains (property lists)
+in a later release.</p>
+<p>SESSION scope:
+- <code>$PWD/.config/&lt;app&gt;/&lt;subPath&gt;</code></p>
+<p><strong>Android (not used yet)</strong></p>
+<p>Since 0.9.2 mConfig recognises Android (before, it came out as Linux), but uses the Linux paths above there until
+the Android paths below have been reviewed on a device. Planned:</p>
+<p>APPLICATION scope:
+- <code>/data/data/&lt;app&gt;/files/.config/&lt;subPath&gt;</code>
+- <code>/data/data/&lt;app&gt;/files/&lt;subPath&gt;</code></p>
+<p>USER scope:
+- <code>/data/data/&lt;app&gt;/files/&lt;subPath&gt;</code>
+- <code>/storage/emulated/0/Android/data/&lt;app&gt;/files/.config/&lt;subPath&gt;</code> (if <code>EXTERNAL_STORAGE</code> set)
+- <code>/storage/emulated/0/Android/data/&lt;app&gt;/files/&lt;subPath&gt;</code></p>
+<p>SESSION scope:
+- <code>/data/data/&lt;app&gt;/cache/.config/&lt;subPath&gt;</code>
+- Plus Linux-style fallbacks.</p>
+<p><strong>Fallback (an operating system mConfig does not recognise)</strong></p>
+<p>USER scope:
+- <code>~/.&lt;app&gt;/&lt;subPath&gt;</code></p>
+<p>HOST scope:
+- <code>$PWD/.config/&lt;app&gt;/&lt;subPath&gt;</code></p>
+<h3 id="where-new-files-are-created">Where new files are created<a class="headerlink" href="#where-new-files-are-created" title="Permanent link">&para;</a></h3>
+<p>A write goes into an existing file of the scope whenever it can: the highest-ranked writable one holding the key,
+otherwise the highest-ranked writable one. Only when there is none does mConfig create a file (since 0.9.1):</p>
+<ol>
+<li>in the place the platform's conventions name for new configuration files of that scope, if it can be used;</li>
+<li>otherwise in the highest-ranked writable location of the scope.</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Platform</th>
+<th style="text-align: left;">USER</th>
+<th style="text-align: left;">HOST</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Linux</td>
+<td style="text-align: left;"><code>$XDG_CONFIG_HOME/&lt;company&gt;/&lt;app&gt;/</code>, else <code>~/.config/&lt;company&gt;/&lt;app&gt;/</code></td>
+<td style="text-align: left;"><code>/etc/opt/&lt;company&gt;/&lt;app&gt;/</code> (setting: <code>/etc/&lt;app&gt;/</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;">macOS</td>
+<td style="text-align: left;"><code>$XDG_CONFIG_HOME/&lt;company&gt;/&lt;app&gt;/</code> if set, else <code>~/Library/Application Support/&lt;company&gt;/&lt;app&gt;/</code></td>
+<td style="text-align: left;"><code>/Library/Application Support/&lt;company&gt;/&lt;app&gt;/</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Windows</td>
+<td style="text-align: left;"><code>%AppData%\&lt;company&gt;\&lt;app&gt;\</code></td>
+<td style="text-align: left;"><code>%ProgramData%\&lt;company&gt;\&lt;app&gt;\</code></td>
+</tr>
+</tbody>
+</table>
+<p>A directory that does not exist can only be used with <code>CREATE_MISSING_PATHS</code>; a directory that already holds a file
+of the configuration which may not be written is skipped. Other scopes have no preferred place.</p>
+<p><strong>Why not <code>/etc/&lt;app&gt;/</code> or <code>/etc/xdg/&lt;app&gt;/</code> on Linux?</strong> Many administrators expect a program's system-wide
+configuration in <code>/etc/&lt;app&gt;/</code>, and XDG users in <code>/etc/xdg/&lt;app&gt;/</code>. mConfig reads both, so files placed there keep
+working. It creates new HOST files in <code>/etc/opt/&lt;company&gt;/&lt;app&gt;/</code> by default because the company name avoids
+collisions between programs of the same name from different vendors, and because that location ranks above
+<code>/etc/&lt;app&gt;/</code>, so the value written is the one read. XDG defines a write location only for the user
+(<code>XDG_CONFIG_HOME</code>); <code>XDG_CONFIG_DIRS</code> is a list of places to search. To create new HOST files in <code>/etc/&lt;app&gt;/</code>, set
+<code>FILES_HOST_CREATE_LOCATION=ETC</code> (<a href="config-features.html">Config Features</a>); this changes only where new files go,
+not which file wins when reading.</p>
+<p>Before 0.9.1 a new file went into the <em>lowest</em>-ranked writable location of the scope, so on Linux a new HOST file
+landed in <code>/etc/&lt;app&gt;/</code> whenever that directory existed.</p>
+<h2 id="the-process">The Process<a class="headerlink" href="#the-process" title="Permanent link">&para;</a></h2>
+<h3 id="layered-stack">Layered Stack<a class="headerlink" href="#layered-stack" title="Permanent link">&para;</a></h3>
+<p>When you ask for a ConfigEntry (or just its value) by providing a key, 
+the library starts searching.
+The normal method is using a layered stack, sorted by the aforementioned scopes.</p>
+<p>At top, if enabled, is the cache layer, at RUNTIME scope.
+Below it follow the other scopes, down to the PRODUCT scope, 
+where you can find the defaults layer.</p>
+<p>For each layer, the respective configuration source is asked whether it has
+an entry matching the key. The topmost layer which has a valid entry wins,
+and you get the ConfigEntry it has found.</p>
+<p>If you asked for just the value, not the full ConfigEntry, then the library
+tries to return the data found in the Java class matching the type of
+value you asked for (e.g. Boolean, Integer, byte array).</p>
+<h3 id="validation">validation<a class="headerlink" href="#validation" title="Permanent link">&para;</a></h3>
+<p>Note the mention of <strong>valid</strong> data.
+You can, and should, provide a ConfigSchema which declares the expected
+entries, and some information about them.</p>
+<h4 id="schema-components">Schema Components<a class="headerlink" href="#schema-components" title="Permanent link">&para;</a></h4>
+<p>A schema entry typically includes:
+- <strong>Key</strong>: The hierarchical name of the configuration entry.
+- <strong>Type</strong>: The expected data type (e.g., <code>STRING</code>, <code>NUMBER</code>, <code>BOOLEAN</code>, <code>BYTES</code>, <code>DATE</code>, <code>DURATION</code>).
+- <strong>Default Value</strong>: A fallback value used if the entry is missing from all other layers.
+- <strong>Description</strong>: Documentation for the entry, used in reports and UI.
+- <strong>Flags</strong>: Metadata like <code>MANDATORY</code>, <code>SECRET</code>, or <code>HIDDEN</code>.
+- <strong>Validation Rules</strong>: Patterns or ranges (e.g., regex for strings, min/max for numbers) to ensure data integrity.</p>
+<h4 id="the-validation-process">The Validation Process<a class="headerlink" href="#the-validation-process" title="Permanent link">&para;</a></h4>
+<p>When a configuration is accessed:
+1. <strong>Discovery</strong>: The library searches for the key through the layered stack.
+2. <strong>Type Enforcement</strong>: If a schema is active, the raw data from a layer is checked against the type specified in the schema. If it does not fit (e.g., "abc" for a <code>NUMBER</code>), the value is invalid.
+3. <strong>Constraint Checking</strong>: The value is checked against validation rules (regex, ranges, enums, named formats, arity).
+4. <strong>Outcome</strong>:
+   - <strong>Valid</strong>: The entry is returned.
+   - <strong>Invalid</strong> (since 0.9.0): the value is reported once per location and key, as a WARNING in the log and a
+     <code>VALIDATION/VALUE_REJECTED</code> event naming key, scope, location, reason and rule, and what is used instead.
+     The value itself is shown as <code>[REDACTED]</code> for secret entries. Then:
+     - with <code>ON_INVALID: FALLBACK</code> (the default), the value is ignored as if not set, and the search continues in
+       lower priority layers, down to the schema <code>DEFAULT</code>;
+     - with <code>ON_INVALID: FAIL</code> in the schema entry, or <code>EXCEPTION_ON_INVALID_ENTRY=true</code> for entries without it,
+       reading the key throws <code>ConfigException</code> with reason <code>INVALID_VALUE</code> at once.
+   - <strong>Nothing valid left</strong>: with <code>EXCEPTION_ON_MISSING_ENTRY=true</code> (the default), a <code>ConfigException</code> is thrown:
+     <code>INVALID_VALUE</code> if a rejected value was the reason, <code>NO_MATCHING_ENTRY</code> if nothing was configured at all.
+     With <code>false</code>, the getter returns <code>null</code>.</p>
+<p>To find invalid values at start-up rather than when a key is first read, call <code>Configuration.validate()</code> or
+<code>ConfigFactory.validateAll()</code> (<a href="configuration-schemas.html#invalid-values-on_invalid">Configuration Schemas</a>).</p>
+<h4 id="schema-activation">Schema Activation<a class="headerlink" href="#schema-activation" title="Permanent link">&para;</a></h4>
+<p>When a <code>ConfigSchema</code> is activated for a <code>Configuration</code>:
+- It populates the <strong>Default Layer</strong> (PRODUCT scope) with any default values defined in the schema.
+- It provides the metadata required for automated documentation and schema export.
+- It acts as a gatekeeper for all data entering the <code>Configuration</code> facade, ensuring type safety.</p>
+<h2 id="changes-monitoring">Changes &amp; Monitoring<a class="headerlink" href="#changes-monitoring" title="Permanent link">&para;</a></h2>
+<p>There's two different aspects to changes.</p>
+<p>First, getting notifications when the <em>value</em> of a config entry changes.
+This is actively checking, even polling, for changes, to notify your code about
+such events. It checks across different storages, formats, and the like.</p>
+<p>mConfig provides a subscription mechanism via <code>subscribeToUpdates(Consumer&lt;ConfigLocation&gt;)</code>. 
+This allows applications (and tools like the <code>mconfig monitor</code> command) to react
+to configuration changes in real-time.</p>
+<p>Second, the automated cache flush for some config sources. For most, reading is
+not much effort; but certain ones - especially files and parsing their formats -
+are not that cheap. So these are read, parsed, and then cached for some time.</p>
+<p>But the cache should not stay indefinitely, it needs to detect changes and/or
+refresh automatically. → <code>ConfigFeature.UPDATE_CHECK_FREQUENCY_MS</code></p>
+<h2 id="behind-the-scenes">Behind the Scenes<a class="headerlink" href="#behind-the-scenes" title="Permanent link">&para;</a></h2>
+<p>mConfig uses these concepts for separation of concerns:</p>
+<ul>
+<li>
+<p><strong>ConfigStorage</strong> (<code>ConfigStorageProvider</code> for the kind, <code>ConfigStorageInstance</code> for one configured use) is an
+  access medium: filesystem, classpath/JAR resources, Windows registry, environment variables, network services
+  such as ZooKeeper or Vault. It provides the technical access. Examples: <code>FileConfigStorage</code>, <code>JARConfigSource</code>, <code>EnvVarConfigStorage</code>,
+  <code>WindowsRegistryConfigSource</code>, <code>VaultConfigStorage</code>, <code>SchemaDefaultConfigStorage</code>.</p>
+</li>
+<li>
+<p><strong>ConfigFormat</strong> (<code>ConfigFormatInterface</code>) is how a configuration is encoded inside a blob-like storage:
+  Java properties, JSON, YAML, TOML, INI, and so on. Files, specifically, come in a number of different
+  formats; the format handles the actual parsing and writing.
+  The Windows registry is a storage, not a format; like environment variables and Vault, it converts
+  its own value types and needs no format.</p>
+</li>
+<li>
+<p><strong>ConfigLocation</strong>: a place where a configuration may be found: storage, storage-specific handle
+  (e.g. a directory), and scope. The <code>ConfigSearchList</code> of a factory is a list of these.</p>
+</li>
+</ul>
+<p>Since 0.9.0 the public <code>ConfigLocation</code> is read-only: scope, location string, URI. Storages and formats work
+  with its SPI subtype <code>ConfigStorageLocation</code>, which adds the storage, its opaque handle and the format. One
+  location type covers two levels, linked by <code>getParent()</code>: a <em>search location</em> in the search list, and a
+  <em>layer location</em> for the place one layer was read from (a specific file, for example).</p>
+<ul>
+<li><strong>ConfigLayer</strong>: the concrete data read from one location, mapped to hierarchical keys.
+  For blob-like storages (files, ZooKeeper BLOBs, JAR resources) a format produces the layer;
+  storages with structured data of their own (Windows registry, environment variables, Vault)
+  produce it themselves.</li>
+</ul>
+<p><strong>Module naming</strong>: a module named <code>mConfigSource&lt;Name&gt;</code> (e.g. <code>mConfigSourceFilesystem</code>,
+<code>mConfigSourceVault</code>) provides a storage, despite "Source" in its name.</p>
+<div class="mermaid">erDiagram
+    Configuration    }|--|| ConfigFactory : "comes from"
+    ConfigFactory    ||--|| ConfigSearchList : has
+    ConfigSearchList ||--|{ ConfigLocation : contains
+    ConfigLocation   }|--|| ConfigStorage : "accessed through"
+    Configuration    ||--|{ ConfigLayer : "stacks"
+    ConfigLayer      ||--|| ConfigLocation : "holds its (layer) location"
+    ConfigLocation   |o--o| ConfigLocation : "parent (search location)"
+    ConfigStorage    ||--o{ ConfigFormat : "may use"
+
+    Configuration    ||--o| ConfigSchema : "may use"
+    ConfigSchema     ||--o{ ConfigSchemaEntry : contains</div>
+<p><strong>Configuration</strong> : the API interface to access configurations; produces/keeps ConfigEntry instances,
+and provides simple access to the values.
+A Configuration is built by going through the search list of its ConfigFactory; for each location,
+the storage adds the layers it finds, sorted by scope.</p>
+<p><em>A Configuration object is a way to access configurations in a uniform way.</em></p>
+<h4 id="anchor">Anchor<a class="headerlink" href="#anchor" title="Permanent link">&para;</a></h4>
+<p>The ConfigFactoryBuilder gathers and combines all the settings.
+It creates a <strong>ConfigFactoryInstanceContext</strong> and a ConfigFactory to use it.</p>
+<p>The ConfigFactoryInstanceContext is passed to several objects the ConfigFactory
+uses, so they can get their respective features, settings, access to a logger,
+and so on - it is an internally shared resource.</p>
+<h2 id="security-and-secrets">Security and Secrets<a class="headerlink" href="#security-and-secrets" title="Permanent link">&para;</a></h2>
+<p>mConfig has built-in support for sensitive data such as passwords, API keys, and private certificates.</p>
+<h3 id="secret-redaction">Secret Redaction<a class="headerlink" href="#secret-redaction" title="Permanent link">&para;</a></h3>
+<p>Config entries marked as secrets in the <code>ConfigSchema</code> are automatically handled with care:
+- Their <code>toString()</code> representation is redacted (<code>[REDACTED]</code>). (using stars could be ambiguous)
+- They are stored in specialized <code>SecretConfigEntryLeaf</code> objects.
+- In-memory storage uses <code>byte[]</code> or <code>char[]</code> to allow for clearing the data after use.</p>
+<h3 id="the-secretvalue-api">The SecretValue API<a class="headerlink" href="#the-secretvalue-api" title="Permanent link">&para;</a></h3>
+<p>For programmatically accessing secrets, mConfig provides the <code>SecretValue</code> interface. 
+This allows retrieving the sensitive data without it being accidentally converted to a standard <code>String</code> that might linger in the Java String Pool.</p>
+<pre class="highlight"><code class="language-java">SecretValue password = config.getSecret("database/password");
+byte[] rawBytes = password.getValue();
+// ... use and then potentially clear the bytes</code></pre>
+<h2 id="binary-data-blobs">Binary Data (BLOBs)<a class="headerlink" href="#binary-data-blobs" title="Permanent link">&para;</a></h2>
+<p>Not all configuration is text-based. mConfig supports Binary Large Objects (BLOBs) for things like license files, binary keys, or certificates.</p>
+<h3 id="hierarchical-blobs">Hierarchical BLOBs<a class="headerlink" href="#hierarchical-blobs" title="Permanent link">&para;</a></h3>
+<p>In modern formats like JSON and YAML, binary data can be embedded directly.
+- <strong>YAML</strong> uses the standard <code>!!binary</code> tag.
+- <strong>JSON</strong> uses Base64 encoded strings. If a <code>ConfigSchema</code> is provided that marks a key as <code>BYTES</code> type, mConfig will automatically decode the Base64 string into a byte array.</p>
+<h3 id="flat-binary-files">Flat Binary Files<a class="headerlink" href="#flat-binary-files" title="Permanent link">&para;</a></h3>
+<p>For legacy support or specific use cases, an entire file can be treated as a single binary blob. This uses the <code>binary_file</code> format and is accessed via the empty string key (<code>""</code>).</p>
+<pre class="highlight"><code class="language-java">// Retrieving an entire .bin file as a single blob
+Configuration licenseCfg = factory.getConfig("license");
+byte[] licenseData = licenseCfg.getBytes("");</code></pre>
+<h3 id="failure-handling">Failure Handling<a class="headerlink" href="#failure-handling" title="Permanent link">&para;</a></h3>
+<p>If there is no ConfigEntry found at any layer, and no specific default is found,
+the reaction is determined by the ConfigFeature flags set.</p>
+<p>(a) return a generic default value depending on the type
+(b) throw ConfigException (runtime exception type)
+(c) return "null" as ConfigEntry handle, your own code wants to handle the details.
+— this will still cause an exception if you are asking for the value only. </p>
+<p>It is recommended, though, that you provide for each config entry you are reading
+a default value which is sensible and useful in the context of your use case. </p>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="scopes.html" class="btn btn-neutral float-left" title="2.1 Scopes"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="priorities-and-hierarchies.html" class="btn btn-neutral float-right" title="2.3 Priorities and Hierarchies">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+    
+      <span><a href="scopes.html" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="priorities-and-hierarchies.html" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = ".";</script>
+    <script src="js/theme_extra.js"></script>
+    <script src="js/theme.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+      <script src="js/mermaid-init.js"></script>
+      <script src="search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

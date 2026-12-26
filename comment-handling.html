@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="description" content="How mConfig keeps comments and the order of entries intact when it writes to configuration files, which format modules do so, and how to add comments from code." /><link rel="canonical" href="https://meta-bit.github.io/mconfig/comment-handling.html" />
+      <link rel="shortcut icon" href="img/favicon.ico" />
+    <title>3.2 Comment Handling - mConfig Documentation</title>
+    <link rel="stylesheet" href="css/theme.css" />
+    <link rel="stylesheet" href="css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "3.2 Comment Handling";
+        var mkdocs_page_input_path = "comment-handling.md";
+        var mkdocs_page_url = "/mconfig/comment-handling.html";
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href="index.html" class="icon icon-home"> mConfig Documentation
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="./search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="index.html">Home</a>
+                </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 1 Introduction & Basics</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="what-is-mconfig.html">1.1 What is mConfig?</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="features-and-use-cases.html">1.2 Features and Use Cases</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="getting-started.html">1.3 Getting Started</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="regular-use.html">1.4 Regular Use</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="test-mode.html">1.5 Test Mode</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="configuring-mconfig.html">1.6 Configuring mConfig and its Modules</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 2 Core Concepts</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="scopes.html">2.1 Scopes</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="how-it-works.html">2.2 How it Works</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="priorities-and-hierarchies.html">2.3 Priorities and Hierarchies</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="configuration-schemas.html">2.4 Configuration Schemas</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="secrets-concept.html">2.5 Secrets Concept</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="security-model.html">2.6 Security Model</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="context-facts.html">2.7 Context Facts</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="design.html">2.8 Design Consolidated</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 3 Using mConfig</span></p>
+              <ul class="current">
+                  <li class="toctree-l1"><a class="reference internal" href="writing-configurations.html">3.1 Writing Configurations</a>
+                  </li>
+                  <li class="toctree-l1 current"><a class="reference internal current" href="#">3.2 Comment Handling</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#why">Why</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#which-formats-keep-comments">Which formats keep comments</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#if-comments-matter-choosing-modules">If comments matter: choosing modules</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#comments-from-code">Comments from code</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#settings">Settings</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#how-comments-are-assigned">How comments are assigned</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#multi-line-comments">Multi-line comments</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#association">Association</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#merging">Merging</a>
+    </li>
+        </ul>
+    </li>
+    </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="updates.html">3.3 Updates</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="config-events.html">3.4 Config Events</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="getting-information.html">3.5 Getting Information</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="logging.html">3.6 Logging</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="handling-secrets.html">3.7 Handling Secrets</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="windows-registry.html">3.8 Windows Registry Access</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="utilities-and-adapters.html">3.9 Utilities and Adapters</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="extensions-and-advanced-use.html">3.10 Extensions and Advanced Use</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="code-improvements.html">3.11 Better Practice: Replace This With That</a>
+                  </li>
+                  <li class="toctree-l1"><a class="" href="https://github.com/meta-bit/mconfig/blob/master/mConfigMapper/README.md">3.12 Experimental POJO Mapping</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Examples</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/index.html">Overview</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/simple-configuration-loading.html">Simple Configuration Loading</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/advanced-configuration-handling.html">Advanced Configuration Handling</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/integration-with-cicd.html">Integration with CI/CD</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/testing-configurations.html">Testing Configurations</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/mconfig-modules.html">mConfig Modules</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/java-modules.html">JPMS (Java Modules)</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/configuration-views.html">Configuration Views</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/zookeeper.html">ZooKeeper</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/handling-crypto-keys-and-certificates.html">Handling Crypto Keys and Certificates</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/schemas.html">Schemas</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/extension-features.html">Extension Features</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 4 Reference</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="mconfig-tool.html">4.1 mConfig Tool</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="config-features.html">4.2 Config Features</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="api-quick-reference.html">4.3 API Quick Reference</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="definitions-and-valid-values.html">4.4 Definitions and Valid Values</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="glossary.html">4.5 Glossary</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="faq.html">4.6 FAQ</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 5 Versions and Upgrades</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="versions.html">5.1 Versions</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="migrating-to-0-9.html">5.2 Migrating to 0.9</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 6 Project</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="contributing.html">6.1 Contributing</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="legal.html">6.2 Legal</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="ai-guidance.html">6.3 AI Guidance</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="links.html">6.4 Links</a>
+                  </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">mConfig Documentation</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href="index.html" class="icon icon-home" aria-label="Docs"></a></li>
+          <li class="breadcrumb-item">Part 3 Using mConfig</li>
+      <li class="breadcrumb-item active">3.2 Comment Handling</li>
+    <li class="wy-breadcrumbs-aside">
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="32-comment-handling-in-mconfig">3.2 Comment Handling in mConfig<a class="headerlink" href="#32-comment-handling-in-mconfig" title="Permanent link">&para;</a></h1>
+<p>Comments in configuration files are an important source of information for users. They explain options, record
+decisions, give context, or point to documentation. When a program changes a value, they should still be there
+afterwards, and so should the order in which a person arranged the entries.</p>
+<p><strong>mConfig keeps comments and the order of entries when it writes to an existing file</strong>, with the format modules
+listed below: when your code calls <code>put()</code>, and when an operator runs <code>mconfig set</code>. </p>
+<p>Most ways of writing configuration
+from Java lose both. <code>java.util.Properties.store()</code> drops every comment, writes the keys in hash order, and adds a
+timestamp line; data-binding libraries such as Jackson rewrite the file from the values alone, so its comments are
+gone after the first write. 
+Avoid this by using mConfig and its respective format modules.</p>
+<p>You need no setting for this. The <code>COMMENTS_…</code> settings below only decide whether comments are also <em>read into</em>
+<code>ConfigEntry</code> objects, and whether comments from code are <em>written</em>; existing comments are kept either way.</p>
+<h2 id="why">Why<a class="headerlink" href="#why" title="Permanent link">&para;</a></h2>
+<p>A configuration file is often a person's document as much as a program's input: an operator or administrator
+maintains it, and its comments explain options, record decisions and point to documentation. mConfig treats it that
+way:</p>
+<ul>
+<li><strong>Comments are for people.</strong> mConfig never interprets them: no directives, no "shebang" logic in comments.</li>
+<li><strong>Keep what was not changed.</strong> A program that changes one value must not destroy the rest of the file: its
+  comments, and the order a person gave its entries.</li>
+<li><strong>Read-write symmetry.</strong> A file that is read and written back without disfiguring changes keeps its meaning and its
+  documentation.</li>
+</ul>
+<h2 id="which-formats-keep-comments">Which formats keep comments<a class="headerlink" href="#which-formats-keep-comments" title="Permanent link">&para;</a></h2>
+<p>What happens to a file when one value in it is changed and one key is added:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Format</th>
+<th style="text-align: left;">Module</th>
+<th style="text-align: left;">Comments kept</th>
+<th style="text-align: left;">Order kept</th>
+<th style="text-align: left;">Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>.properties</code></td>
+<td style="text-align: left;"><code>mConfigFormatJavaProperties</code></td>
+<td style="text-align: left;">Yes</td>
+<td style="text-align: left;">Yes</td>
+<td style="text-align: left;">The layout is tidied: <code>key: value</code> and <code>key value</code> become <code>key=value</code>, continuation lines are joined, blank lines between entries are dropped. A comment block separated from the next key by a blank line moves to the top of the file.</td>
+</tr>
+<tr>
+<td style="text-align: left;">INI</td>
+<td style="text-align: left;"><code>mConfigFormatINI</code></td>
+<td style="text-align: left;">Yes</td>
+<td style="text-align: left;">Yes</td>
+<td style="text-align: left;">Inline comments (<code>port = 8080 ; …</code>) are kept. Blank lines within a section are dropped.</td>
+</tr>
+<tr>
+<td style="text-align: left;">TOML</td>
+<td style="text-align: left;"><code>mConfigFormatTOML</code></td>
+<td style="text-align: left;">Partially</td>
+<td style="text-align: left;">Yes</td>
+<td style="text-align: left;">Comments directly above keys and tables, and inline comments of keys and tables, are kept. Currently lost: comment blocks followed by a blank line (including one at the top of the file) and comments at the end of the file. Comments inside a multi-line array get a second <code>#</code>, and an item's inline comment moves to its own line.</td>
+</tr>
+<tr>
+<td style="text-align: left;">YAML</td>
+<td style="text-align: left;"><code>mConfigFormatYAMLwithSnakeYAML</code></td>
+<td style="text-align: left;">Mostly</td>
+<td style="text-align: left;">Yes</td>
+<td style="text-align: left;">Comments and blank lines are kept, except the inline comment on the line of a value that is changed.</td>
+</tr>
+<tr>
+<td style="text-align: left;">TOML</td>
+<td style="text-align: left;"><code>mConfigFormatTOMLwithJackson</code></td>
+<td style="text-align: left;">No</td>
+<td style="text-align: left;">Yes</td>
+<td style="text-align: left;">Tables are written as dotted keys (<code>server.port = …</code>).</td>
+</tr>
+<tr>
+<td style="text-align: left;">YAML</td>
+<td style="text-align: left;"><code>mConfigFormatYAMLwithJackson</code></td>
+<td style="text-align: left;">No</td>
+<td style="text-align: left;">Yes</td>
+<td style="text-align: left;"></td>
+</tr>
+<tr>
+<td style="text-align: left;">JSON5</td>
+<td style="text-align: left;"><code>mConfigFormatJSONwithJackson</code></td>
+<td style="text-align: left;">No</td>
+<td style="text-align: left;">Yes</td>
+<td style="text-align: left;">Comments are read, but the file is written back without them, in JSON syntax.</td>
+</tr>
+<tr>
+<td style="text-align: left;">JSON</td>
+<td style="text-align: left;"><code>mConfigFormatJSONwithJackson</code></td>
+<td style="text-align: left;">(none)</td>
+<td style="text-align: left;">Yes</td>
+<td style="text-align: left;">JSON has no comments.</td>
+</tr>
+</tbody>
+</table>
+<p>The flaws noted for the native modules are being worked on; the aim is that every module of <code>mconfigstandard</code>, and the
+<code>mconfig</code> tool, keep comments intact.</p>
+<h3 id="if-comments-matter-choosing-modules">If comments matter: choosing modules<a class="headerlink" href="#if-comments-matter-choosing-modules" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong><code>mconfigbasic</code></strong> writes <code>.properties</code> files only, and keeps their comments.</li>
+<li><strong><code>mconfigstandard</code></strong> contains the Jackson modules for YAML and TOML, so as it stands using Jackson, <strong>YAML and TOML files lose
+  their comments when mConfig writes to them</strong> (<code>.properties</code> and INI files keep them). To keep them, add the
+  SnakeYAML and native TOML modules and switch the Jackson ones off, so that only one module handles each format:</li>
+</ul>
+<pre class="highlight"><code class="language-xml">&lt;dependency&gt;
+    &lt;groupId&gt;org.metabit.platform.support.config&lt;/groupId&gt;
+    &lt;artifactId&gt;mconfigformatyamlwithsnakeyaml&lt;/artifactId&gt;
+    &lt;version&gt;${mconfig.version}&lt;/version&gt;
+&lt;/dependency&gt;
+&lt;dependency&gt;
+    &lt;groupId&gt;org.metabit.platform.support.config&lt;/groupId&gt;
+    &lt;artifactId&gt;mconfigformattoml&lt;/artifactId&gt;
+    &lt;version&gt;${mconfig.version}&lt;/version&gt;
+&lt;/dependency&gt;</code></pre>
+<p>and in your <a href="configuring-mconfig.html">component file</a> <code>src/main/resources/.config/&lt;company&gt;/&lt;app&gt;/mconfig.properties</code>:</p>
+<pre class="highlight"><code class="language-properties">DISABLED_MODULE_IDS=format-yaml-jackson,format-toml-jackson</code></pre>
+<p>(or <code>builder.setFeature(ConfigFeature.DISABLED_MODULE_IDS, List.of("format-yaml-jackson", "format-toml-jackson"))</code>
+  in code). Keep JSON files with Jackson; JSON has no comments, and JSON5 has no other module yet.
+- <strong>The <code>mconfig</code> tool</strong> keeps comments in <code>.properties</code>, INI and TOML files; it writes YAML and JSON5 through
+  Jackson, so <code>mconfig set</code> on a YAML file loses its comments for now.</p>
+<h2 id="comments-from-code">Comments from code<a class="headerlink" href="#comments-from-code" title="Permanent link">&para;</a></h2>
+<p>Besides keeping existing comments, mConfig can add comments of its own:</p>
+<ol>
+<li><strong>Description from the schema</strong>: when an entry is created, mConfig can write the <code>DESCRIPTION</code> from its
+    <a href="configuration-schemas.html">schema</a> as a comment above it (<code>DESCRIPTION_ON_CREATE</code>).</li>
+<li><strong>Explicit comments</strong>: code can set a comment on a <code>ConfigEntry</code> with <code>setComment(String)</code>, for example to document
+    an automated change (<code># AUTO-REDUCED: disk space was below 5%</code>).</li>
+</ol>
+<p>Both are written by <code>mConfigFormatJavaProperties</code>, <code>mConfigFormatINI</code> and <code>mConfigFormatTOML</code>.</p>
+<h2 id="settings">Settings<a class="headerlink" href="#settings" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong><code>COMMENTS_READING</code></strong> (default: <code>false</code>): makes comments available on <code>ConfigEntry</code> (<code>getComment()</code>). Which lines
+  belong to which key is decided by the rules below, which may not fit every file.</li>
+<li><strong><code>COMMENTS_WRITING</code></strong> (default: <code>false</code>): writes comments from code (<code>setComment()</code>) to the file.</li>
+<li><strong><code>DESCRIPTION_ON_CREATE</code></strong> (default: <code>false</code>): uses the schema's <code>DESCRIPTION</code> as the comment of a new entry.</li>
+</ul>
+<p>Existing comments are kept whatever these are set to.</p>
+<h2 id="how-comments-are-assigned">How comments are assigned<a class="headerlink" href="#how-comments-are-assigned" title="Permanent link">&para;</a></h2>
+<h3 id="multi-line-comments">Multi-line comments<a class="headerlink" href="#multi-line-comments" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Representation</strong>: a single <code>String</code> with <code>\n</code> line separators.</li>
+<li><strong>Markers</strong>: on reading, the format's markers (<code>#</code>, <code>!</code>, <code>;</code>) stay part of the text.</li>
+<li><strong>Writing</strong>: each line gets the format's primary marker if it has none.</li>
+</ul>
+<h3 id="association">Association<a class="headerlink" href="#association" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Leading comments</strong>: consecutive comment lines directly above a key belong to that key.</li>
+<li><strong>Header comments</strong>: a comment block followed by a blank line belongs to no key. It is kept, and written at the top
+  of the file (in <code>.properties</code> files also when it stood between entries).</li>
+<li><strong>Inline comments</strong>: a comment on the same line as a value is added to that entry's comment, where the format has
+  inline comments.</li>
+</ul>
+<h3 id="merging">Merging<a class="headerlink" href="#merging" title="Permanent link">&para;</a></h3>
+<p>When an entry is written, its comment is put together in this order, duplicate lines removed:
+1.  <strong>Description from the schema</strong>: if <code>DESCRIPTION_ON_CREATE=true</code> and the entry is new.
+2.  <strong>Existing comments</strong>: from the file.
+3.  <strong>Comments from code</strong>: set with <code>ConfigEntry.setComment()</code>.</p>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="writing-configurations.html" class="btn btn-neutral float-left" title="3.1 Writing Configurations"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="updates.html" class="btn btn-neutral float-right" title="3.3 Updates">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+    
+      <span><a href="writing-configurations.html" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="updates.html" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = ".";</script>
+    <script src="js/theme_extra.js"></script>
+    <script src="js/theme.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+      <script src="js/mermaid-init.js"></script>
+      <script src="search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

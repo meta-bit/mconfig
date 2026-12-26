@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="description" content="Learn how mConfig abstracts OS-specific config paths, file formats, environment variables, and secret stores in modular Java apps." /><link rel="canonical" href="https://meta-bit.github.io/mconfig/what-is-mconfig.html" />
+      <link rel="shortcut icon" href="img/favicon.ico" />
+    <title>1.1 What is mConfig? - mConfig Documentation</title>
+    <link rel="stylesheet" href="css/theme.css" />
+    <link rel="stylesheet" href="css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "1.1 What is mConfig?";
+        var mkdocs_page_input_path = "what-is-mconfig.md";
+        var mkdocs_page_url = "/mconfig/what-is-mconfig.html";
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href="index.html" class="icon icon-home"> mConfig Documentation
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="./search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="index.html">Home</a>
+                </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 1 Introduction & Basics</span></p>
+              <ul class="current">
+                  <li class="toctree-l1 current"><a class="reference internal current" href="#">1.1 What is mConfig?</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#key-capabilities">Key Capabilities</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#minimal-example">Minimal Example</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#getting-started">Getting Started</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#status-licensing">Status &amp; Licensing</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#citing-mconfig">Citing mConfig</a>
+    </li>
+    </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="features-and-use-cases.html">1.2 Features and Use Cases</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="getting-started.html">1.3 Getting Started</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="regular-use.html">1.4 Regular Use</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="test-mode.html">1.5 Test Mode</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="configuring-mconfig.html">1.6 Configuring mConfig and its Modules</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 2 Core Concepts</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="scopes.html">2.1 Scopes</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="how-it-works.html">2.2 How it Works</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="priorities-and-hierarchies.html">2.3 Priorities and Hierarchies</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="configuration-schemas.html">2.4 Configuration Schemas</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="secrets-concept.html">2.5 Secrets Concept</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="security-model.html">2.6 Security Model</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="context-facts.html">2.7 Context Facts</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="design.html">2.8 Design Consolidated</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 3 Using mConfig</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="writing-configurations.html">3.1 Writing Configurations</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="comment-handling.html">3.2 Comment Handling</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="updates.html">3.3 Updates</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="config-events.html">3.4 Config Events</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="getting-information.html">3.5 Getting Information</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="logging.html">3.6 Logging</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="handling-secrets.html">3.7 Handling Secrets</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="windows-registry.html">3.8 Windows Registry Access</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="utilities-and-adapters.html">3.9 Utilities and Adapters</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="extensions-and-advanced-use.html">3.10 Extensions and Advanced Use</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="code-improvements.html">3.11 Better Practice: Replace This With That</a>
+                  </li>
+                  <li class="toctree-l1"><a class="" href="https://github.com/meta-bit/mconfig/blob/master/mConfigMapper/README.md">3.12 Experimental POJO Mapping</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Examples</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/index.html">Overview</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/simple-configuration-loading.html">Simple Configuration Loading</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/advanced-configuration-handling.html">Advanced Configuration Handling</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/integration-with-cicd.html">Integration with CI/CD</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/testing-configurations.html">Testing Configurations</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/mconfig-modules.html">mConfig Modules</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/java-modules.html">JPMS (Java Modules)</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/configuration-views.html">Configuration Views</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/zookeeper.html">ZooKeeper</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/handling-crypto-keys-and-certificates.html">Handling Crypto Keys and Certificates</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/schemas.html">Schemas</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="examples/extension-features.html">Extension Features</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 4 Reference</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="mconfig-tool.html">4.1 mConfig Tool</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="config-features.html">4.2 Config Features</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="api-quick-reference.html">4.3 API Quick Reference</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="definitions-and-valid-values.html">4.4 Definitions and Valid Values</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="glossary.html">4.5 Glossary</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="faq.html">4.6 FAQ</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 5 Versions and Upgrades</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="versions.html">5.1 Versions</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="migrating-to-0-9.html">5.2 Migrating to 0.9</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Part 6 Project</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="contributing.html">6.1 Contributing</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="legal.html">6.2 Legal</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="ai-guidance.html">6.3 AI Guidance</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="links.html">6.4 Links</a>
+                  </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">mConfig Documentation</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href="index.html" class="icon icon-home" aria-label="Docs"></a></li>
+          <li class="breadcrumb-item">Part 1 Introduction & Basics</li>
+      <li class="breadcrumb-item active">1.1 What is mConfig?</li>
+    <li class="wy-breadcrumbs-aside">
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="11-what-is-mconfig">1.1 What is mConfig?<a class="headerlink" href="#11-what-is-mconfig" title="Permanent link">&para;</a></h1>
+<p><strong>mConfig</strong> is a modular, 10-tier hierarchical configuration architecture and Java library. It unifies configuration access across platforms and deployment environments without requiring application code to know the location or format settings are stored in.</p>
+<h2 id="key-capabilities">Key Capabilities<a class="headerlink" href="#key-capabilities" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>10-Tier Scope Hierarchy</strong>: Strict, predictable precedence from top-level enterprise constraints down to bundled defaults (<code>POLICY</code> &gt; <code>RUNTIME</code> &gt; <code>SESSION</code> &gt; <code>USER</code> &gt; <code>APPLICATION</code> &gt; <code>HOST</code> &gt; <code>CLUSTER</code> &gt; <code>CLOUD</code> &gt; <code>ORGANIZATION</code> &gt; <code>PRODUCT</code>).</li>
+<li><strong>Decoupled Architecture</strong>: Strictly separates <strong>Storages</strong> (where configuration resides) from <strong>Formats</strong> (how data is parsed).</li>
+<li><strong>Storage Agnostic</strong>: Supports local filesystem (XDG paths, <code>%AppData%</code>, <code>%ProgramData%</code>, <code>/etc/opt/</code>), classpath/JAR resources, environment variables, Windows Registry, HashiCorp Vault, AWS Secrets Manager, Kubernetes ConfigMaps &amp; Secrets, mounted Secret volumes, and Apache ZooKeeper.</li>
+<li><strong>Format Agnostic</strong>: Supports Java Properties, JSON, JSON5, YAML, TOML, INI, and raw text or binary data.</li>
+<li><strong>Comment &amp; Structure Preservation</strong>: Preserves user comments and entry order when writing <code>.properties</code>, INI, YAML, or TOML files.</li>
+<li><strong>Type-Safe Schemas</strong>: Optional <code>&lt;config&gt;.mconfig-schema.json</code> contracts enforce types, validation patterns, defaults, arity, and mandatory flags centrally.</li>
+<li><strong>First-Class Secrets</strong>: Automatic redaction (<code>[REDACTED]</code>) in logs and diagnostics, and memory-safe secret values (<code>getSecret()</code>).</li>
+<li><strong>Test Isolation</strong>: Built-in test mode (<code>setTestMode(true)</code>) ensures unit and CI/CD tests never touch real host or user configuration files.</li>
+</ul>
+<h2 id="minimal-example">Minimal Example<a class="headerlink" href="#minimal-example" title="Permanent link">&para;</a></h2>
+<p>The standard way to bootstrap mConfig is via <code>ConfigFactoryBuilder</code>:</p>
+<pre class="highlight"><code class="language-java">try (ConfigFactory factory = ConfigFactoryBuilder.create("myCompany", "myApp").build())
+    {
+    Configuration config = factory.getConfig("network");
+
+    String host = config.getString("server/host");
+    int    port = config.getInteger("server/port");
+    }</code></pre>
+<p><em>Note: Use <code>/</code> as the separator for hierarchical keys (<code>server/port</code>).</em></p>
+<p>For quick prototyping, scripts, or single-line lookup, <code>ConfigUtil.quickConfig</code> is also available:</p>
+<pre class="highlight"><code class="language-java">Configuration config = ConfigUtil.quickConfig("myCompany", "myApp", "network");
+int port = config.getInteger("server/port");</code></pre>
+<h2 id="getting-started">Getting Started<a class="headerlink" href="#getting-started" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Quick Start Guide</strong>: Follow <a href="getting-started.html">1.3 Getting Started</a> for build dependencies, resource placement in <code>.config/</code>, and starter templates.</li>
+<li><strong>Ready-to-Use Starters</strong>: Clone minimal zero-config boilerplates for Maven, Gradle, or JPMS from <a href="https://github.com/meta-bit/mconfig/blob/master/examples/starters/README.md">examples/starters</a>.</li>
+<li><strong>Code Snippets</strong>: Find copy-paste templates for common tasks (environment overrides, hot-reload, secrets, tests) in <a href="https://github.com/meta-bit/mconfig/blob/master/examples/snippets.md">examples/snippets.md</a>.</li>
+</ul>
+<h2 id="status-licensing">Status &amp; Licensing<a class="headerlink" href="#status-licensing" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Status</strong>: mConfig is active and production-ready as of version 0.9.x, with API finalization targeted for 1.0.0.</li>
+<li><strong>License</strong>: Provided free of charge for both private and commercial use under the <a href="https://polyformproject.org/licenses/shield/1.0.0/">Polyform Shield License 1.0.0</a> with a commercial redistribution grant, transitioning to the Apache License 2.0 upon release 1.0.0 (see <a href="legal.html">6.2 Legal</a> and the <code>LICENSE</code> file for details).</li>
+</ul>
+<h2 id="citing-mconfig">Citing mConfig<a class="headerlink" href="#citing-mconfig" title="Permanent link">&para;</a></h2>
+<p>If you use mConfig in research or technical documentation, please cite it as:</p>
+<blockquote>
+<p>metabit JWilkes. mConfig: Unified Configuration Access (2002–present). Available at: https://metabit.org</p>
+</blockquote>
+<pre class="highlight"><code class="language-bibtex">@misc{mConfig,
+    author = { J.Wilkes, metabit },
+    title  = {mConfig: Unified Configuration Access},
+    year   = {2026},
+    url    = {https://metabit.org/}
+}</code></pre>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="index.html" class="btn btn-neutral float-left" title="Home"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="features-and-use-cases.html" class="btn btn-neutral float-right" title="1.2 Features and Use Cases">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+    
+      <span><a href="index.html" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="features-and-use-cases.html" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = ".";</script>
+    <script src="js/theme_extra.js"></script>
+    <script src="js/theme.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+      <script src="js/mermaid-init.js"></script>
+      <script src="search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>
