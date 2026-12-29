@@ -211,6 +211,10 @@ final class ModuleCatalogue
     /**
      * @return the runtime settings the accepted modules offer, name (without {@code MCONFIG_RUNTIME_}, upper case)
      * to feature. Names start with the module's own prefixes, which do not overlap, so they are unique.
+     * <p>
+     * A deprecated alias of a feature its module offers as a runtime setting is a runtime setting too, under the alias
+     * name (e.g. {@code MCONFIG_RUNTIME_FILE_MAX_SIZE}, from before the setting moved out of core); a real runtime
+     * setting of the same name wins.
      */
     Map<String, ConfigFeatureInterface> getRuntimeSettings()
         {
@@ -219,6 +223,15 @@ final class ModuleCatalogue
             {
             for (Map.Entry<String, ConfigFeatureInterface> e : m.descriptor.getRuntimeSettings().entrySet())
                 { result.put(e.getKey().toUpperCase(Locale.ROOT), e.getValue()); }
+            }
+        for (ModuleLoader.LoadedModule m : accepted.values())
+            {
+            Collection<ConfigFeatureInterface> offered = m.descriptor.getRuntimeSettings().values();
+            for (Map.Entry<String, ConfigFeatureInterface> a : m.descriptor.getDeprecatedAliases().entrySet())
+                {
+                if (offered.contains(a.getValue()))
+                    { result.putIfAbsent(a.getKey().toUpperCase(Locale.ROOT), a.getValue()); }
+                }
             }
         return result;
         }

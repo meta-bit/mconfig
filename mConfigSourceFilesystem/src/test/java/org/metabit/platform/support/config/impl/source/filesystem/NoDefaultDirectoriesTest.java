@@ -7,6 +7,7 @@ import org.metabit.platform.support.config.ConfigFactoryBuilder;
 import org.metabit.platform.support.config.ConfigFeature;
 import org.metabit.platform.support.config.ConfigLocation;
 import org.metabit.platform.support.config.ConfigScope;
+import org.metabit.platform.support.config.source.filesystem.FilesystemFeatures;
 
 import java.nio.file.Path;
 import java.util.List;
@@ -14,7 +15,7 @@ import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** NO_DEFAULT_DIRECTORIES (since 0.9.1): the filesystem storage searches only the directories given to it. */
+/** FILES_NO_DEFAULT_DIRECTORIES (since 0.9.1; NO_DEFAULT_DIRECTORIES before 0.9.2): the filesystem storage searches only the directories given to it. */
 class NoDefaultDirectoriesTest
 {
     @TempDir
@@ -31,8 +32,8 @@ class NoDefaultDirectoriesTest
     void onlyTheGivenDirectoriesAreSearched()
         {
         try (ConfigFactory factory = ConfigFactoryBuilder.create("metabit", "NO_DEFAULT_DIRS_TEST")
-                .setFeature(ConfigFeature.NO_DEFAULT_DIRECTORIES, true)
-                .setFeature(ConfigFeature.ADDITIONAL_RUNTIME_DIRECTORIES, List.of(dir.toString(), "HOST:"+dir.resolve("h")))
+                .setFeature(FilesystemFeatures.NO_DEFAULT_DIRECTORIES, true)
+                .setFeature(FilesystemFeatures.ADDITIONAL_RUNTIME_DIRECTORIES, List.of(dir.toString(), "HOST:"+dir.resolve("h")))
                 .build())
             {
             List<ConfigLocation> files = fileLocations(factory);
@@ -46,7 +47,7 @@ class NoDefaultDirectoriesTest
     void withoutTheSettingTheStandardDirectoriesStay()
         {
         try (ConfigFactory factory = ConfigFactoryBuilder.create("metabit", "NO_DEFAULT_DIRS_TEST")
-                .setFeature(ConfigFeature.ADDITIONAL_RUNTIME_DIRECTORIES, List.of(dir.toString()))
+                .setFeature(FilesystemFeatures.ADDITIONAL_RUNTIME_DIRECTORIES, List.of(dir.toString()))
                 .build())
             {
             assertTrue(fileLocations(factory).size() > 1, "standard directories expected next to the given one");
@@ -56,7 +57,7 @@ class NoDefaultDirectoriesTest
     @Test
     void isCodeOnlyBecauseItLeavesOutPolicyDirectories()
         {
-        assertEquals(ConfigFeature.SettingLevel.CODE_ONLY, ConfigFeature.NO_DEFAULT_DIRECTORIES.getSettingLevel());
+        assertEquals(ConfigFeature.SettingLevel.CODE_ONLY, FilesystemFeatures.NO_DEFAULT_DIRECTORIES.getSettingLevel());
         }
 }
 //___EOF___

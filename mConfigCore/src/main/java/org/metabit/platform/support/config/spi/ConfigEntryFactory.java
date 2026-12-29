@@ -12,7 +12,7 @@ import org.metabit.platform.support.config.schema.NullConfigSchema;
 
 
 /**
- * Factory for creating ConfigEntry instances based on type and scheme.
+ * Factory for creating ConfigEntry instances based on type and schema.
  * It would be punny if this was a ConfigTree; alas, it is not.
  */
 public class ConfigEntryFactory
@@ -23,13 +23,13 @@ public class ConfigEntryFactory
      * @param fullKey the full key of the entry
      * @param value the value to be stored
      * @param type the type of the entry
-     * @param scheme the config scheme (optional)
+     * @param schema the config schema (optional)
      * @param source the config source
      * @return the created ConfigEntry
      */
-    public static ConfigEntry createEntry(String fullKey, Object value, ConfigEntryType type, ConfigSchema scheme, ConfigStorageLocation source)
+    public static ConfigEntry createEntry(String fullKey, Object value, ConfigEntryType type, ConfigSchema schema, ConfigStorageLocation source)
         {
-        return createEntry(fullKey, value, type, scheme, new ConfigEntryMetadata(source));
+        return createEntry(fullKey, value, type, schema, new ConfigEntryMetadata(source));
         }
 
     /**
@@ -38,22 +38,22 @@ public class ConfigEntryFactory
      * @param fullKey the full key of the entry
      * @param value the value to be stored
      * @param type the type of the entry
-     * @param scheme the config scheme (optional)
+     * @param schema the config schema (optional)
      * @param layer the layer the entry belongs to
      * @return the created ConfigEntry
      */
-    public static ConfigEntry createEntryInLayer(String fullKey, Object value, ConfigEntryType type, ConfigSchema scheme, ConfigLayerInterface layer)
+    public static ConfigEntry createEntryInLayer(String fullKey, Object value, ConfigEntryType type, ConfigSchema schema, ConfigLayerInterface layer)
         {
-        return createEntry(fullKey, value, type, scheme, ConfigEntryMetadata.ofLayer(layer));
+        return createEntry(fullKey, value, type, schema, ConfigEntryMetadata.ofLayer(layer));
         }
 
-    private static ConfigEntry createEntry(String fullKey, Object value, ConfigEntryType type, ConfigSchema scheme, ConfigEntryMetadata meta)
+    private static ConfigEntry createEntry(String fullKey, Object value, ConfigEntryType type, ConfigSchema schema, ConfigEntryMetadata meta)
         {
-        if (scheme == null)
+        if (schema == null)
             {
-            scheme = NullConfigSchema.INSTANCE;
+            schema = NullConfigSchema.INSTANCE;
             }
-        ConfigEntrySpecification spec = scheme.getSpecification(fullKey);
+        ConfigEntrySpecification spec = schema.getSpecification(fullKey);
         if (spec == null) // schema implementations predating the never-null contract
             { spec = org.metabit.platform.support.config.schema.NullConfigEntrySpecification.INSTANCE; }
         meta.setSpecification(spec);
@@ -63,14 +63,16 @@ public class ConfigEntryFactory
             type = spec.getType();
             }
 
-        boolean isSecret = spec.isSecret();
+        // a SecretValue makes the entry secret by its source, with or without a schema saying so (since 0.9.2; before,
+        // it became a plain entry handing out the caller's object to every reader)
+        boolean isSecret = spec.isSecret() || (value instanceof SecretValue);
 
         if (isSecret)
             {
             SecretValue sv;
             if (value instanceof SecretValue)
                 {
-                sv = (SecretValue) value;
+                sv = copyOf((SecretValue) value); // the caller keeps its object and may erase it; the entry owns the copy
                 }
             else
                 {
@@ -96,6 +98,19 @@ public class ConfigEntryFactory
             }
 
         return new GenericConfigEntryLeaf(fullKey, value, type, meta);
+        }
+
+    /**
+     * a copy of a secret value with its own bytes and the same secret type, for an entry that owns its value.
+     *
+     * @param value the value to copy; not null
+     * @return the copy
+     */
+    static SecretValue copyOf(SecretValue value)
+        {
+        // getValue() hands out the value's own array (BasicSecretValue); the constructor copies it, and the original
+        // stays untouched: it belongs to the caller
+        return new BasicSecretValue(value.getValue(), value.getType());
         }
 }
 //___EOF___

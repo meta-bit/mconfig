@@ -17,24 +17,11 @@ import java.util.Locale;
  * -- optional: limitations for the value
  * -- optional: a description, reference, or other human-usable information about the field
  * -- flags, like "mandatory".
- *
- * 
- * @version $Id: $Id
  */
 public interface ConfigEntrySpecification
 {
-    /**
-     * <p>getKey.</p>
-     *
-     * @return a {@link java.lang.String} object
-     */
     String getKey();
 
-    /**
-     * <p>getType.</p>
-     *
-     * @return a {@link org.metabit.platform.support.config.ConfigEntryType} object
-     */
     ConfigEntryType getType();
 //
 // value limitation patterns... tricky. there's a String representation to which, and from which convert.
@@ -52,41 +39,21 @@ public interface ConfigEntrySpecification
 
     /**
      * <p>getDefaultEntry. default entry (instead of default type)</p>
-     *
-     * @return a {@link ConfigEntry} object
      */
     ConfigEntry getDefaultEntry();
 
-    /**
-     * <p>getDescription.</p>
-     *
-     * @return a {@link java.lang.String} object
-     */
     String getDescription();
 
     /**
-     * <p>getDescription.</p>
-     *
      * @param locale the locale for which to get the description.
-     * @return a {@link java.lang.String} object
      */
     default String getDescription(Locale locale)
         {
         return getDescription();
         }
 
-    /**
-     * <p>isMandatory.</p>
-     *
-     * @return a boolean
-     */
     boolean isMandatory();
 
-    /**
-     * <p>isSecret.</p>
-     *
-     * @return a boolean
-     */
     boolean isSecret();
 
     /**

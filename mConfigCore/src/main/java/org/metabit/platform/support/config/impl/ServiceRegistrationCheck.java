@@ -30,8 +30,8 @@ import java.util.*;
 public final class ServiceRegistrationCheck
 {
     static final String SERVICES_PREFIX = "META-INF/services/";
-    static final String DOCUMENTATION   = "https://github.com/meta-bit/mconfig/blob/master/documentation/src/site/markdown/13_getting_started.md";
-    static final String MIGRATION_PAGE  = "https://github.com/meta-bit/mconfig/blob/master/documentation/src/site/markdown/48_migrating_to_0_9.md";
+    static final String DOCUMENTATION   = "https://meta-bit.github.io/mconfig/getting-started.html";
+    static final String MIGRATION_PAGE  = "https://meta-bit.github.io/mconfig/migrating-to-0-9.html";
 
     /** core's own providers, by the service interface whose file other modules also ship. */
     static final Map<Class<?>, List<Class<?>>> CORE_PROVIDERS;

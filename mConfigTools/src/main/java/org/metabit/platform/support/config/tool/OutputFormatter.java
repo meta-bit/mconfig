@@ -2,7 +2,10 @@ package org.metabit.platform.support.config.tool;
 
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.dataformat.toml.TomlMapper;
-import tools.jackson.dataformat.yaml.YAMLMapper;
+import org.yaml.snakeyaml.DumperOptions;
+import org.yaml.snakeyaml.Yaml;
+import org.yaml.snakeyaml.nodes.Tag;
+import org.yaml.snakeyaml.representer.Representer;
 import org.metabit.platform.support.config.ConfigEntry;
 import org.metabit.platform.support.config.ConfigEntryType;
 import org.metabit.platform.support.config.ConfigEvent;
@@ -11,6 +14,7 @@ import org.metabit.platform.support.config.ConfigScope;
 import org.metabit.platform.support.config.Configuration;
 import org.metabit.platform.support.config.spi.SecretRedaction;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -92,20 +96,80 @@ final class OutputFormatter
         return toYaml(data, false);
         }
 
+    /**
+     * YAML output through SnakeYAML: block style, one document with an explicit start marker, long values kept on
+     * one line. YAML has no braces, so the Whitesmiths flag has no effect here.
+     *
+     * @param data        the tree to write: maps, lists, strings, booleans, numbers; other values as their text
+     * @param whitesmiths ignored for YAML
+     * @return the YAML text
+     */
     static String toYaml(Object data, boolean whitesmiths)
         {
-        ObjectMapper mapper = new YAMLMapper();
+        DumperOptions options = new DumperOptions();
+        options.setDefaultFlowStyle(DumperOptions.FlowStyle.BLOCK);
+        options.setExplicitStart(true);
+        options.setWidth(Integer.MAX_VALUE);
+        options.setSplitLines(false);
         try
             {
-            if (whitesmiths)
-                {
-                return mapper.writer().with(new ModerateWhitesmithsPrettyPrinter()).writeValueAsString(data);
-                }
-            return mapper.writer().withDefaultPrettyPrinter().writeValueAsString(data);
+            return new Yaml(new PlainRepresenter(options), options).dump(plainTree(data));
             }
-        catch (Exception e)
+        catch (RuntimeException e)
             {
             throw new IllegalStateException("Failed to serialize YAML output.", e);
+            }
+        }
+
+    /**
+     * copy of an output tree with only the types YAML writes without tags: string keys, lists for any collection or
+     * array, the text of enums and other objects. Numbers, booleans and null stay as they are.
+     */
+    private static Object plainTree(Object value)
+        {
+        if (value == null || value instanceof String || value instanceof Boolean || value instanceof Number)
+            { return value; }
+        if (value instanceof Map)
+            {
+            Map<String, Object> copy = new LinkedHashMap<>();
+            for (Map.Entry<?, ?> entry : ((Map<?, ?>) value).entrySet())
+                { copy.put(String.valueOf(entry.getKey()), plainTree(entry.getValue())); }
+            return copy;
+            }
+        if (value instanceof Iterable)
+            {
+            List<Object> copy = new ArrayList<>();
+            for (Object element : (Iterable<?>) value)
+                { copy.add(plainTree(element)); }
+            return copy;
+            }
+        if (value instanceof Object[])
+            {
+            List<Object> copy = new ArrayList<>();
+            for (Object element : (Object[]) value)
+                { copy.add(plainTree(element)); }
+            return copy;
+            }
+        if (value instanceof Enum)
+            { return ((Enum<?>) value).name(); }
+        return value.toString();
+        }
+
+    /**
+     * SnakeYAML writes every BigDecimal as a float with {@code toString()}: {@code 8080} would come out as
+     * {@code !!float '8080'}, large values in exponent form. Here a BigDecimal without fraction is a YAML int, any
+     * other a YAML float, both in plain notation.
+     */
+    private static final class PlainRepresenter extends Representer
+        {
+        PlainRepresenter(DumperOptions options)
+            {
+            super(options);
+            this.representers.put(BigDecimal.class, data ->
+                {
+                BigDecimal number = (BigDecimal) data;
+                return representScalar((number.scale() <= 0) ? Tag.INT : Tag.FLOAT, number.toPlainString());
+                });
             }
         }
 

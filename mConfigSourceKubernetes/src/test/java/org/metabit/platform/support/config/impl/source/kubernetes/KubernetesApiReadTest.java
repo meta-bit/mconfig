@@ -101,6 +101,41 @@ class KubernetesApiReadTest
             }
         }
 
+    /**
+     * a response nested deeper than the JSON parser accepts is a failed read: reported, and no layer with the keys
+     * parsed before the deep part (until 0.9.1 such a response overflowed the stack, and a broken one gave a partial
+     * layer). Runs on a thread with the default stack size.
+     */
+    @Test
+    void deeplyNestedResponseIsAFailedReadWithoutPartialValues() throws Exception
+        {
+        StringBuilder deep = new StringBuilder("{\"kind\":\"ConfigMap\",\"apiVersion\":\"v1\",\"data\":{\"early\":\"value\"},"
+                + "\"metadata\":{\"name\":\"deep-cm\",\"annotations\":{\"x\":");
+        for (int i = 0; i < 5000; i++) { deep.append('['); }
+        for (int i = 0; i < 5000; i++) { deep.append(']'); }
+        deep.append("}}}");
+        bodies.put("/api/v1/namespaces/team-a/configmaps/deep-cm", deep.toString());
+        java.util.concurrent.atomic.AtomicReference<Object> result = new java.util.concurrent.atomic.AtomicReference<>();
+        Thread t = new Thread(null, () ->
+            {
+            try (ConfigFactory factory = builder(bootstrapFile("kubernetes"))
+                    .setFeature(ConfigFeature.EVENTS_DETAIL_LEVEL, "NORMAL")
+                    .addSource(SourceSpec.of(ConfigScope.CLUSTER, StorageInstanceSpec.builder(KubernetesConfigStorage.STORAGE_ID).build(), "team-a/configmap/deep-cm"))
+                    .build())
+                {
+                Configuration cfg = factory.getConfig("app");
+                boolean early = cfg.getConfigEntryFromFullKey("early", null) != null;
+                boolean reported = factory.getEvents().stream().anyMatch(e -> "KUBERNETES_READ_FAILED".equals(e.getDetailCode()));
+                result.set("early="+early+", reported="+reported);
+                }
+            catch (Throwable e)
+                { result.set(e); }
+            }, "k8s-depth", 0);
+        t.start();
+        t.join();
+        assertEquals("early=false, reported=true", String.valueOf(result.get()));
+        }
+
     @Test
     void watchUsesTheResourcePathForEveryHandleSpelling() throws Exception
         {

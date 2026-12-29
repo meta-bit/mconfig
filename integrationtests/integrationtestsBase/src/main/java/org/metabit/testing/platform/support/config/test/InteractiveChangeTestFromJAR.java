@@ -1,6 +1,7 @@
 package org.metabit.testing.platform.support.config.test;
 
 import org.metabit.platform.support.config.*;
+import org.metabit.platform.support.config.source.filesystem.FilesystemFeatures;
 
 import java.io.Console;
 import java.io.IOException;
@@ -29,7 +30,7 @@ public class InteractiveChangeTestFromJAR
                 ConfigFactory factory = ConfigFactoryBuilder.create(COMPANY_NAME, APPLICATION_NAME)
                         // .setFeature(ConfigFeature.TEST_MODE,true) // -- testmode skips the search list setting if ./src/test does not exist at all.
                         // .setFeature(ConfigFeature.TESTMODE_DIRECTORIES, List.of("USER:"+tempdir.toAbsolutePath()))
-                        .setFeature(ConfigFeature.ADDITIONAL_USER_DIRECTORIES, List.of(tempdir.toAbsolutePath().toString()))
+                        .setFeature(FilesystemFeatures.ADDITIONAL_USER_DIRECTORIES, List.of(tempdir.toAbsolutePath().toString()))
                         .setFeature(ConfigFeature.EXCEPTION_ON_MISSING_ENTRY,false) // return null instead, please.
                         .build())
             {

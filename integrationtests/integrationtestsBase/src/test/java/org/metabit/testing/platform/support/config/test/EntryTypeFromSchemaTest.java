@@ -16,8 +16,9 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * since 0.9.1: an entry reports the type its schema declares ({@link ConfigEntry#getType()}), the storage's type stays
- * available ({@link ConfigEntry#getStorageType()}), and schema defaults are typed when loaded.
+ * since 0.9.1: an entry reports the type its schema declares ({@link ConfigEntry#getType()}), the stored type stays
+ * available ({@link ConfigEntry#getStoredType()}, 0.9.1: {@code getStorageType()}), and schema defaults are typed when
+ * loaded.
  * Realistic input: a .properties file (every value a STRING) and the schema
  * {@code .config/metabit/entryTypeTest/types.mconfig-schema.json} on the class path.
  */
@@ -51,6 +52,26 @@ class EntryTypeFromSchemaTest
                 .build();
         }
 
+    @SuppressWarnings("deprecation")
+    private static ConfigEntryType deprecatedName(ConfigEntry entry)
+        {
+        return entry.getStorageType();
+        }
+
+    /** an entry written for 0.9.1 overrides only getStorageType(); getStoredType() asks it */
+    @Test
+    void implementationWithTheOldNameStillAnswers()
+        {
+        ConfigEntry old = new org.metabit.platform.support.config.spi.GenericConfigEntryLeaf("k", "a,b", ConfigEntryType.STRING,
+                new org.metabit.platform.support.config.spi.ConfigEntryMetadata((org.metabit.platform.support.config.interfaces.ConfigStorageLocation) null))
+            {
+            @SuppressWarnings("deprecation")
+            @Override
+            public ConfigEntryType getStorageType() { return ConfigEntryType.MULTIPLE_STRINGS; }
+            };
+        assertEquals(ConfigEntryType.MULTIPLE_STRINGS, old.getStoredType());
+        }
+
     @Test
     void valuesFromAPropertiesFileReportTheSchemaType() throws Exception
         {
@@ -59,7 +80,8 @@ class EntryTypeFromSchemaTest
             Configuration config = factory.getConfig("types");
             ConfigEntry flag = config.getConfigEntryFromFullKey("flag", ALL);
             assertEquals(ConfigEntryType.BOOLEAN, flag.getType());
-            assertEquals(ConfigEntryType.STRING, flag.getStorageType());
+            assertEquals(ConfigEntryType.STRING, flag.getStoredType());
+            assertEquals(flag.getStoredType(), deprecatedName(flag), "the 0.9.1 name answers the same until removed");
             assertEquals(Boolean.TRUE, flag.getValueAsBoolean());
             assertEquals(ConfigEntryType.NUMBER, config.getConfigEntryFromFullKey("count", ALL).getType());
             assertEquals(ConfigEntryType.ENUM, config.getConfigEntryFromFullKey("variant", ALL).getType());
@@ -75,9 +97,9 @@ class EntryTypeFromSchemaTest
             ConfigEntry count = config.getConfigEntryFromFullKey("count", ALL);
             assertEquals(ConfigScope.PRODUCT, count.getScope());
             assertEquals(ConfigEntryType.NUMBER, count.getType());
-            assertEquals(ConfigEntryType.NUMBER, count.getStorageType(), "typed where it is declared");
+            assertEquals(ConfigEntryType.NUMBER, count.getStoredType(), "typed where it is declared");
             assertEquals(5, config.getInteger("count"));
-            assertEquals(ConfigEntryType.BOOLEAN, config.getConfigEntryFromFullKey("flag", ALL).getStorageType());
+            assertEquals(ConfigEntryType.BOOLEAN, config.getConfigEntryFromFullKey("flag", ALL).getStoredType());
             // a stable location naming the configuration, not an object hash code
             assertTrue(count.getLocation().toString().endsWith("schema-defaults:/types"), count.getLocation().toString());
             }
@@ -102,7 +124,7 @@ class EntryTypeFromSchemaTest
             Configuration config = factory.getConfig("types");
             ConfigEntry blob = config.getConfigEntryFromFullKey("blob", ALL);
             assertEquals(ConfigEntryType.BYTES, blob.getType());
-            assertEquals(ConfigEntryType.STRING, blob.getStorageType());
+            assertEquals(ConfigEntryType.STRING, blob.getStoredType());
             assertArrayEquals(BYTES, blob.getValueAsBytes(), "the entry's own bytes are decoded, as getBytes() does");
             assertArrayEquals(BYTES, config.getBytes("blob"));
             assertEquals("AAEC/w==", blob.getValueAsString(), "the text stays as stored");

@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.metabit.platform.support.config.*;
 import org.metabit.platform.support.config.source.filesystem.FilesSource;
+import org.metabit.platform.support.config.source.filesystem.FilesystemFeatures;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -28,7 +29,7 @@ class FileSizeLimitTest
         return ConfigFactoryBuilder.create("metabit", "FILE_SIZE_LIMIT_TEST")
                 .setTestMode(true)
                 .setTestConfigPaths(ConfigScope.USER, List.of(userDir.toAbsolutePath().toString()))
-                .setFeature(ConfigFeature.FILE_MAX_SIZE, maxSize)
+                .setFeature(FilesystemFeatures.MAX_SIZE, maxSize)
                 .addSource(FilesSource.directory(sessionDir).scope(ConfigScope.SESSION).build());
         }
 

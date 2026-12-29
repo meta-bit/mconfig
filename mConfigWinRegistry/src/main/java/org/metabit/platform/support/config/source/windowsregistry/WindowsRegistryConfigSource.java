@@ -9,8 +9,8 @@ import org.metabit.platform.support.config.spi.LogSafe;
 import org.metabit.platform.support.config.interfaces.*;
 import org.metabit.platform.support.config.schema.ConfigSchema;
 import org.metabit.platform.support.config.spi.InMemoryLayer;
-import org.metabit.platform.support.osdetection.OperatingSystem;
-import org.metabit.platform.support.osdetection.PlatformDetector;
+import org.metabit.platform.support.config.facts.OperatingSystem;
+import org.metabit.platform.support.config.facts.PlatformDetection;
 
 import java.net.URI;
 import java.net.URLEncoder;
@@ -88,7 +88,7 @@ public class WindowsRegistryConfigSource implements ConfigStorageInstance
      */
     public static boolean runsHere(FactorySettings settings, ConfigLoggingInterface logger)
         {
-        return new PlatformDetector().getOs() == OperatingSystem.WINDOWS;
+        return PlatformDetection.operatingSystem() == OperatingSystem.WINDOWS;
         }
 
     /**
@@ -102,7 +102,7 @@ public class WindowsRegistryConfigSource implements ConfigStorageInstance
         {
         this.ctx = ctx;
         this.logger = ctx.getLogger();
-        if (new PlatformDetector().getOs() != OperatingSystem.WINDOWS)
+        if (PlatformDetection.operatingSystem() != OperatingSystem.WINDOWS)
             {
             return true; // Silently disable on non-Windows
             }
@@ -406,7 +406,7 @@ public class WindowsRegistryConfigSource implements ConfigStorageInstance
     public Set<ConfigDiscoveryInfo> listAvailableConfigurations(ConfigStorageLocation location)
         {
         Set<ConfigDiscoveryInfo> configurations = new HashSet<>();
-        if (new PlatformDetector().getOs() != OperatingSystem.WINDOWS)
+        if (PlatformDetection.operatingSystem() != OperatingSystem.WINDOWS)
             {
             return configurations;
             }

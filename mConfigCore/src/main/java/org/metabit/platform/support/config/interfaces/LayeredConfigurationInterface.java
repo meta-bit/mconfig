@@ -8,24 +8,18 @@ import java.util.List;
 
 /**
  * <p>LayeredConfigurationInterface interface.</p>
- *
- * 
- * @version $Id: $Id
  */
 public interface LayeredConfigurationInterface extends BasicConfiguration
 {
-    /** {@inheritDoc} */
-    void setConfigSchema(final ConfigSchema scheme);
+    void setConfigSchema(final ConfigSchema schema);
 
     /**
      * add a config layer to this collection.
      *
-     * @param singleConfig a {@link org.metabit.platform.support.config.interfaces.ConfigLayerInterface} object
      * @param location the location of the layer
      */
     void add(ConfigLayerInterface singleConfig, ConfigStorageLocation location);
 
-    /** {@inheritDoc} */
     List<ConfigLocation> getSourceLocations();
 
     /**

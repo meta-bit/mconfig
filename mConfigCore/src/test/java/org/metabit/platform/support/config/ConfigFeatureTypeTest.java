@@ -217,8 +217,6 @@ class ConfigFeatureTypeTest
         assertTrue(QUIET.isBooleanType());
         assertTrue(LOGGING_TO_USE_IN_CONFIGLIB.isStringType());
         assertTrue(LOGLEVEL_NUMBER.isNumberType());
-        assertTrue(ADDITIONAL_RUNTIME_DIRECTORIES.isStringListType());
-        assertTrue(ADDITIONAL_USER_DIRECTORIES.isStringListType());
         assertTrue(FILE_FORMAT_READING_PRIORITIES.isStringListType());
         assertTrue(FILE_FORMAT_WRITING_PRIORITIES.isStringListType());
         assertTrue(FILE_FORMAT_READING_ALLOW_ALL_FORMATS.isBooleanType());
@@ -237,8 +235,6 @@ class ConfigFeatureTypeTest
         assertTrue(UPDATE_CHECK_SCOPES.isStringListType());
         assertTrue(EXCEPTION_ON_MISSING_ENTRY.isBooleanType());
         assertTrue(EXCEPTION_WHEN_CONFIGURATION_NOT_FOUND.isBooleanType());
-        assertTrue(FILENAME_EXTENSION_MAPPINGS.isStringListType());
-        assertTrue(NO_DEFAULT_DIRECTORIES.isBooleanType());
         assertTrue(DEFAULT_TEXTFILE_CHARSET.isStringType());
         assertTrue(CURRENT_PLATFORM_OS.isSpecialClassType(org.metabit.platform.support.osdetection.OperatingSystem.class));
         assertTrue(HOSTNAME.isStringType());

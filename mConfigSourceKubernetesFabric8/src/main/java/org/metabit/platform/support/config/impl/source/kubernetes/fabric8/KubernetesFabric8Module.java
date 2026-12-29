@@ -6,6 +6,7 @@ import org.metabit.platform.support.config.interfaces.ConfigModuleInterface;
 import org.metabit.platform.support.config.interfaces.StorageCategory;
 import org.metabit.platform.support.config.source.mounted.MountedDirectoryStorage;
 import org.metabit.platform.support.config.source.mounted.SecretDirectoryStorage;
+import org.metabit.platform.support.config.ConfigFactKey;
 import org.metabit.platform.support.config.ConfigScope;
 import org.metabit.platform.support.config.spi.SingleInstanceStorageProvider;
 
@@ -15,12 +16,17 @@ import org.metabit.platform.support.config.spi.SingleInstanceStorageProvider;
  */
 public final class KubernetesFabric8Module implements ConfigModuleInterface
 {
+    /** the module ID */
+    static final String MODULE_ID = "source-kubernetes-fabric8";
+
     @Override
     public ConfigModuleDescriptor describe()
         {
-        return ConfigModuleDescriptor.builder("source-kubernetes-fabric8")
+        return ConfigModuleDescriptor.builder(MODULE_ID)
                 .capability("kubernetes", "KUBERNETES_")
                 .features(KubernetesFabric8Features.ALL)
+                // tenant = namespace always; host, node, role from the own pod with readOwnPod (MLIB-158)
+                .fact(ConfigFactKey.TENANT).fact(ConfigFactKey.HOST).fact(ConfigFactKey.NODE).fact(ConfigFactKey.ROLE)
                 .bootstrapConfig(KubernetesFabric8Features.BOOTSTRAP_CONFIG_NAME, "/META-INF/mconfig/source-kubernetes-fabric8.mconfig-schema.json")
                 .storage(KubernetesFabric8ConfigStorage.STORAGE_ID, StorageCategory.DEPLOYMENT, ()->new SingleInstanceStorageProvider(
                         KubernetesFabric8ConfigStorage.STORAGE_ID, "Kubernetes API (Fabric8)", KubernetesFabric8ConfigStorage::runsHere,

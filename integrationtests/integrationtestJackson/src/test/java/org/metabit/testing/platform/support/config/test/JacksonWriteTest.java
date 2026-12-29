@@ -2,6 +2,7 @@ package org.metabit.testing.platform.support.config.test;
 
 import org.junit.jupiter.api.Test;
 import org.metabit.platform.support.config.*;
+import org.metabit.platform.support.config.source.filesystem.FilesystemFeatures;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -22,7 +23,7 @@ public class JacksonWriteTest
         try
             {
             ConfigFactoryBuilder builder = ConfigFactoryBuilder.create(COMPANY_NAME, APPLICATION_NAME);
-            builder.setFeature(ConfigFeature.ADDITIONAL_USER_DIRECTORIES, List.of(tempDir.toString()));
+            builder.setFeature(FilesystemFeatures.ADDITIONAL_USER_DIRECTORIES, List.of(tempDir.toString()));
             // specifically allow only the format module we're testing here.
             builder.setFeature(ConfigFeature.FILE_FORMAT_WRITING_PRIORITIES, List.of("JSONwithJackson"));
             

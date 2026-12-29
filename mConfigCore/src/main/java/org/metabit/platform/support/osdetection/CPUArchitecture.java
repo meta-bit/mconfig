@@ -8,11 +8,11 @@
 package org.metabit.platform.support.osdetection;
 
 /**
- * <p>CPUArchitecture class.</p>
- *
  * @author jwilkes
- * @version $Id: $Id
+ * @deprecated since 0.9.2: moved to {@link org.metabit.platform.support.config.facts.CPUArchitecture} (same values).
+ * Removed by 0.9.10.
  */
+@Deprecated
 public enum CPUArchitecture
 {
     INVALID(0), ALPHA(1), ARM(2), I386(3), IA64(4), MIPS(5), MIPS64(6), PPC(7),
@@ -30,17 +30,10 @@ CPUArchitecture(int value) { this.value = value; }
 
 /**
  * <p>Getter for the field <code>value</code>.</p>
- *
- * @return a int
  */
 public int getValue() { return value; }
 
 /* the names do not map 1:1, so we need above LUT. */
-/**
- * <p>getName.</p>
- *
- * @return a {@link java.lang.String} object
- */
 public String getName() { return NAMES[value]; }
 }
 //___EOF___

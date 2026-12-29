@@ -10,6 +10,7 @@ import org.metabit.platform.support.config.interfaces.SecretType;
 import org.metabit.platform.support.config.interfaces.SecretValue;
 import org.metabit.platform.support.config.schema.ConfigSchema;
 import org.metabit.platform.support.config.schema.NullConfigEntrySpecification;
+import org.metabit.platform.support.config.schema.ValidationResult;
 import org.metabit.platform.support.config.util.ConfigUtil;
 
 import java.math.BigDecimal;
@@ -205,7 +206,6 @@ public class OverridingConfiguration extends DelegatingConfigurationView
         }
 
     /**
-     * {@inheritDoc}
      * An override applies whatever the scopes; its entry has no scope and no location.
      */
     @Override
@@ -215,6 +215,41 @@ public class OverridingConfiguration extends DelegatingConfigurationView
         if (!overrides.containsKey(key))
             { return super.getConfigEntryFromFullKey(fullKey, scopes); }
         return overrideEntry(key, ConfigEntryType.STRING);
+        }
+
+    /**
+     * An override comes first, whatever the scopes, without scope and location; then the trace of the configuration
+     * below. An override the schema rejects is included with the failing result, as rejected values are in a trace;
+     * nothing is thrown for it here.
+     */
+    @Override
+    public List<ConfigEntry> getEntryTrace(String fullKey, EnumSet<ConfigScope> scopes)
+        {
+        String key = fullKey.trim();
+        List<ConfigEntry> trace = new ArrayList<>();
+        Object raw = overrideValue(overrides.get(key));
+        if (raw != null)
+            { trace.add(tracedOverride(key, raw)); }
+        trace.addAll(source.getEntryTrace(fullKey, scopes));
+        return trace;
+        }
+
+    /** the override as a trace entry: with its schema specification and the result of the schema check */
+    private ConfigEntry tracedOverride(String key, Object raw)
+        {
+        ConfigEntryMetadata noSource = new ConfigEntryMetadata((ConfigStorageLocation) null);
+        ConfigSchema schema = source.getConfigSchema();
+        if (schema == null)
+            { return new GenericConfigEntryLeaf(key, raw, ConfigEntryType.STRING, noSource); }
+        ConfigEntrySpecification specification = schema.getSpecification(key);
+        if (specification != null && !(specification instanceof NullConfigEntrySpecification))
+            { noSource.setSpecification(specification); }
+        final ValidationResult result = schema.validateConfigEntry(key, new GenericConfigEntryLeaf(key, raw, ConfigEntryType.STRING, noSource));
+        return new GenericConfigEntryLeaf(key, raw, ConfigEntryType.STRING, noSource)
+            {
+            @Override
+            public ValidationResult getValidationResult() { return result; }
+            };
         }
 
     @Override

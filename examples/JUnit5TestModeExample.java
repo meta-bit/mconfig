@@ -22,12 +22,10 @@ class JUnit5TestModeExample {
 
     @Test
     void testWithAutoCreatedPaths() throws ConfigCheckedException {
-        // Note: setTestMode() and setTestConfigPaths() return void, so they cannot be
-        // chained. Only setFeature() returns the builder.
+        // the builder methods chain (since 0.9.0); written one per line here for the comments
         ConfigFactoryBuilder builder = ConfigFactoryBuilder.create("myCompany", "myApp");
         builder.setTestMode(true);
-        builder.setFeature(ConfigFeature.CREATE_MISSING_PATHS, true);
-        builder.setFeature(ConfigFeature.AUTOMATIC_CONFIG_CREATION, true);
+        builder.setFeature(ConfigFeature.CREATE_MISSING_PATHS, true); // the first write creates the file, this the directories
         // Point a specific scope to our temp directory
         builder.setTestConfigPaths(ConfigScope.USER, Collections.singletonList(tempDir.toString()));
 

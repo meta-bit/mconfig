@@ -85,6 +85,9 @@ public class KubernetesConfigStorage implements ConfigStorageInstance
     private          Thread                     tokenWatchThread;
 
     private String       configuredNamespace; // the bootstrap configuration's "namespace"; null: from the ServiceAccount
+    private boolean      namespaceKnown;      // configured or read from the ServiceAccount, not the fallback "default"
+    private boolean      readOwnPod;          // bootstrap "readOwnPod" (MLIB-158)
+    private String       podName;             // bootstrap "podName"; null: the host name
     private String       saTokenPath;
     private String       saNamespacePath;
     private String       saCaCertPath;
@@ -174,6 +177,9 @@ public class KubernetesConfigStorage implements ConfigStorageInstance
         this.saCaCertPath = caCertPath;
         String ns = KubernetesBootstrap.string(config, KubernetesBootstrap.NAMESPACE, logger);
         this.configuredNamespace = ((ns != null) && !ns.isEmpty()) ? ns : null;
+        this.readOwnPod = Boolean.TRUE.equals(KubernetesBootstrap.bool(config, KubernetesBootstrap.READ_OWN_POD, logger));
+        String pod = KubernetesBootstrap.string(config, KubernetesBootstrap.POD_NAME, logger);
+        this.podName = ((pod != null) && !pod.trim().isEmpty()) ? pod.trim() : null;
         return true;
         }
 
@@ -185,6 +191,7 @@ public class KubernetesConfigStorage implements ConfigStorageInstance
             if (isValidNamespace(configuredNamespace))
                 {
                 this.namespace = configuredNamespace;
+                this.namespaceKnown = true;
                 return;
                 }
             logger.warn("Kubernetes: ignoring invalid namespace \""+LogSafe.text(configuredNamespace)+"\" from the bootstrap configuration");
@@ -200,6 +207,7 @@ public class KubernetesConfigStorage implements ConfigStorageInstance
                 if (isValidNamespace(detected))
                     {
                     this.namespace = detected;
+                    this.namespaceKnown = true;
                     }
                 else
                     {
@@ -358,6 +366,85 @@ public class KubernetesConfigStorage implements ConfigStorageInstance
         catch (Exception e)
             {
             logger.warn("Kubernetes: Failed to initialize HttpClient: "+LogSafe.text(e.getMessage()));
+            }
+        publishFacts(bootstrapCtx);
+        }
+
+    /**
+     * the facts this pod's environment tells (MLIB-158): the namespace as {@code tenant}, always (if known, not the
+     * fallback); with {@code readOwnPod}, role, node and host from the own pod.
+     */
+    private void publishFacts(BootstrapConfigContext bootstrapCtx)
+        {
+        if (bootstrapCtx == null)
+            { return; } // unit tests without a factory
+        ConfigFactsPublisher publisher;
+        try
+            { publisher = bootstrapCtx.getFactsPublisher(KubernetesModule.MODULE_ID); }
+        catch (UnsupportedOperationException e)
+            { return; } // a context that takes no facts
+        try
+            {
+            if (namespaceKnown)
+                { publisher.publish(ConfigFactKey.TENANT, namespace, ConfigFact.Level.CLOUD, ConfigFact.Stability.STABLE); }
+            if (readOwnPod)
+                { publishPodFacts(publisher); }
+            }
+        catch (RuntimeException e)
+            {
+            logger.warn("Kubernetes: facts not published: "+LogSafe.text(String.valueOf(e.getMessage())));
+            }
+        }
+
+    /** reads the own pod (one request at start, opt-in) and publishes role, node and host. The pod's content is never logged. */
+    private void publishPodFacts(ConfigFactsPublisher publisher)
+        {
+        if (httpClient == null)
+            {
+            logger.warn("Kubernetes: "+KubernetesBootstrap.READ_OWN_POD+" is set, but the API client is not available; no facts from the pod");
+            return;
+            }
+        // the host fact (detected or asserted; in a pod the pod name), read before this storage publishes its own
+        String name = (podName != null) ? podName : context.getFacts().get(ConfigFactKey.HOST).map(ConfigFact::getDisplayValue).orElse(null);
+        if ((name == null) || (name.length() > 253) || !DNS1123_SUBDOMAIN.matcher(name).matches())
+            {
+            logger.warn("Kubernetes: "+KubernetesBootstrap.READ_OWN_POD+": \""+LogSafe.text(String.valueOf(name))+"\" is no pod name; set "
+                    +KubernetesBootstrap.POD_NAME+" in the bootstrap configuration (e.g. from the downward API)");
+            return;
+            }
+        try
+            {
+            HttpRequest.Builder reqBuilder = HttpRequest.newBuilder()
+                    .uri(URI.create(apiEndpoint+API_V1_NAMESPACES+namespace+"/pods/"+name))
+                    .timeout(java.time.Duration.ofSeconds(5))
+                    .GET();
+            addAuthorization(reqBuilder);
+            HttpResponse<InputStream> response = httpClient.send(reqBuilder.build(), HttpResponse.BodyHandlers.ofInputStream());
+            String body = readBoundedBody(response);
+            int status = response.statusCode();
+            if (status != 200)
+                {
+                logger.warn("Kubernetes: "+KubernetesBootstrap.READ_OWN_POD+": reading pod "+LogSafe.text(namespace+"/"+name)+" gave HTTP "+status
+                        +((status == 401 || status == 403) ? "; the ServiceAccount needs RBAC get on pods in namespace "+LogSafe.text(namespace) : "")
+                        +"; no facts from the pod");
+                return;
+                }
+            PodFacts pod = PodFacts.parse(body);
+            publisher.publish(ConfigFactKey.HOST, name, ConfigFact.Level.CLOUD,
+                    pod.statefulSet ? ConfigFact.Stability.STABLE : ConfigFact.Stability.EPHEMERAL);
+            if (pod.node != null)
+                { publisher.publish(ConfigFactKey.NODE, pod.node, ConfigFact.Level.CLOUD, ConfigFact.Stability.EPHEMERAL); }
+            if (pod.role != null)
+                { publisher.publish(ConfigFactKey.ROLE, pod.role, ConfigFact.Level.CLOUD, ConfigFact.Stability.STABLE); }
+            }
+        catch (InterruptedException e)
+            {
+            Thread.currentThread().interrupt();
+            }
+        catch (Exception e) // the pod's spec may hold environment values: name the type only
+            {
+            logger.warn("Kubernetes: "+KubernetesBootstrap.READ_OWN_POD+": reading pod "+LogSafe.text(namespace+"/"+name)+" failed ("
+                    +e.getClass().getSimpleName()+"); no facts from the pod");
             }
         }
 
@@ -782,6 +869,9 @@ public class KubernetesConfigStorage implements ConfigStorageInstance
      * @param secret true for a Secret: its {@code data} is Base64, as {@code binaryData} always is.
      *               A ConfigMap's {@code data} is plain text (until 0.8.17 it was Base64-decoded as well, so
      *               ordinary values were dropped as "not base64" or decoded into garbage).
+     * @return the data of the response
+     * @throws IllegalArgumentException if the response is not readable JSON (also: nested too deeply); the message
+     *                                  names the parser's exception type only, never content
      */
     K8sResourceData parseK8sResponse(String json, final boolean secret)
         {
@@ -895,7 +985,10 @@ public class KubernetesConfigStorage implements ConfigStorageInstance
             }
         catch (Exception e)
             {
-            logger.warn("Kubernetes: JSON parsing failed: "+LogSafe.text(e.getMessage()));
+            // never a layer with only the keys parsed before the error (until 0.9.1 it was, with a WARNING);
+            // the caller treats it as a failed read: the values read before stay, reported
+            new K8sResourceData(data, binaryData).wipe();
+            throw new IllegalArgumentException("response is not readable JSON ("+e.getClass().getSimpleName()+")");
             }
         return new K8sResourceData(data, binaryData, resourceVersion[0]);
         }

@@ -25,7 +25,6 @@ class NetworkConfigTest
         builder.setTestMode(true);
         builder.setTestConfigPaths(ConfigScope.USER, List.of(tempDir.toAbsolutePath().toString()));
         builder.setFeature(ConfigFeature.CREATE_MISSING_PATHS, true);
-        builder.setFeature(ConfigFeature.AUTOMATIC_CONFIG_CREATION, true);
 
         try (ConfigFactory factory = builder.build())
             {

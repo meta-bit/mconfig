@@ -144,6 +144,15 @@ public class GenericConfigEntryLeaf extends AbstractConfigEntry implements Secre
             {
             throw new ConfigCheckedException(ConfigCheckedException.ConfigExceptionReason.NOT_WRITEABLE);
             }
+        if (newValue instanceof SecretValue)
+            {
+            // secret by its source (since 0.9.2): the layer gets a secret entry holding its own copy, in place of this
+            // one; before, this entry kept the caller's object and handed it out to every reader, unmarked
+            if (this.meta == null || this.meta.getLayer() == null)
+                { throw new ConfigCheckedException(ConfigCheckedException.ConfigExceptionReason.NOT_WRITEABLE); }
+            this.meta.getLayer().writeEntry(new SecretConfigEntryLeaf(key, ConfigEntryFactory.copyOf((SecretValue) newValue), this.meta));
+            return;
+            }
         this.value = newValue;
         this.type = newValueType;
         this.writeBack();

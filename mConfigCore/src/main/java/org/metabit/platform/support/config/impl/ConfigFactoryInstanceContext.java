@@ -4,6 +4,7 @@ import org.metabit.platform.support.config.ConfigFactory;
 import org.metabit.platform.support.config.ConfigLocation;
 import org.metabit.platform.support.config.impl.logging.NullLogging;
 import org.metabit.platform.support.config.interfaces.ConfigFactoryContext;
+import org.metabit.platform.support.config.interfaces.ConfigFactsPublisher;
 import org.metabit.platform.support.config.interfaces.ConfigFormatInterface;
 import org.metabit.platform.support.config.interfaces.ConfigLoggingInterface;
 import org.metabit.platform.support.config.interfaces.ConfigModuleDescriptor;
@@ -21,8 +22,6 @@ import java.util.Map;
 /**
  * internal implementation class. Encapsulation of the context  data for a
  * ConfigFactory instance.
- *
- * @version $Id: $Id
  */
 public class ConfigFactoryInstanceContext implements ConfigFactoryContext
 {
@@ -41,6 +40,7 @@ public class ConfigFactoryInstanceContext implements ConfigFactoryContext
     private final ModuleReportRecorder                        reportRecorder = new ModuleReportRecorder();
     private       StorageOrder                                storageOrder;     // null: not set by a builder
     private       ModuleBootstrapSchemas                      bootstrapSchemas = new ModuleBootstrapSchemas(null);
+    private volatile ConfigFactsImpl                          facts;            // null: not set by a builder
 
     /**
      * constructor.
@@ -51,6 +51,12 @@ public class ConfigFactoryInstanceContext implements ConfigFactoryContext
         {
         this.settings = configFactorySettings; // or copy
         this.searchList = new ConfigSearchList();
+        // keyed locations bind once the facts are final (MLIB-158); before, readers do not see them
+        this.searchList.useBinder(keyed->
+            {
+            ConfigFactsImpl f = getFacts();
+            return f.isFrozen() ? keyed.bind(f, getLogger()) : null;
+            });
         // safety inits
         this.logger = NullLogging.getSingletonInstance();
         this.configFormats = new HashMap<>();
@@ -69,8 +75,6 @@ public class ConfigFactoryInstanceContext implements ConfigFactoryContext
 
     /**
      * <p>Getter for the field <code>settings</code>.</p>
-     *
-     * @return a {@link org.metabit.platform.support.config.impl.ConfigFactorySettings} object
      */
     public ConfigFactorySettings getSettings()
         {
@@ -79,8 +83,6 @@ public class ConfigFactoryInstanceContext implements ConfigFactoryContext
 
     /**
      * <p>Getter for the field <code>logger</code>.</p>
-     *
-     * @return a {@link org.metabit.platform.support.config.interfaces.ConfigLoggingInterface} object
      */
     public ConfigLoggingInterface getLogger()
         {
@@ -89,8 +91,6 @@ public class ConfigFactoryInstanceContext implements ConfigFactoryContext
 
     /**
      * <p>Setter for the field <code>logger</code>.</p>
-     *
-     * @param logger a {@link org.metabit.platform.support.config.interfaces.ConfigLoggingInterface} object
      */
     public void setLogger(ConfigLoggingInterface logger)
         {
@@ -129,15 +129,11 @@ public class ConfigFactoryInstanceContext implements ConfigFactoryContext
 
     /**
      * <p>Getter for the field <code>searchList</code>.</p>
-     *
-     * @return a {@link org.metabit.platform.support.config.impl.ConfigSearchList} object
      */
     public ConfigSearchList getSearchList() { return searchList; } // needs a reference which can be changed.
 
     /**
      * <p>Getter for the field <code>configFormats</code>.</p>
-     *
-     * @return a {@link java.util.Map} object
      */
     public Map<String, ConfigFormatInterface> getConfigFormats()
         {
@@ -146,8 +142,6 @@ public class ConfigFactoryInstanceContext implements ConfigFactoryContext
 
     /**
      * <p>Setter for the field <code>configFormats</code>.</p>
-     *
-     * @param configFormats a {@link java.util.Map} object
      */
     public void setConfigFormats(Map<String, ConfigFormatInterface> configFormats)
         {
@@ -156,8 +150,6 @@ public class ConfigFactoryInstanceContext implements ConfigFactoryContext
 
     /**
      * <p>Getter for the field <code>classLoader</code>.</p>
-     *
-     * @return a {@link java.lang.ClassLoader} object
      */
     public ClassLoader getClassLoader()
         {
@@ -166,8 +158,6 @@ public class ConfigFactoryInstanceContext implements ConfigFactoryContext
 
     /**
      * <p>Setter for the field <code>classLoader</code>.</p>
-     *
-     * @param classLoader a {@link java.lang.ClassLoader} object
      */
     public void setClassLoader(ClassLoader classLoader)
         {
@@ -176,8 +166,6 @@ public class ConfigFactoryInstanceContext implements ConfigFactoryContext
 
     /**
      * <p>Getter for the field <code>sourceChangeNotifier</code>.</p>
-     *
-     * @return a {@link org.metabit.platform.support.config.impl.SourceChangeNotifier} object
      */
     public SourceChangeNotifier getSourceChangeNotifier()
         {
@@ -186,8 +174,6 @@ public class ConfigFactoryInstanceContext implements ConfigFactoryContext
 
     /**
      * <p>Setter for the field <code>sourceChangeNotifier</code>.</p>
-     *
-     * @param sourceChangeNotifier a {@link org.metabit.platform.support.config.impl.SourceChangeNotifier} object
      */
     public void setSourceChangeNotifier(SourceChangeNotifier sourceChangeNotifier)
         {
@@ -206,7 +192,6 @@ public class ConfigFactoryInstanceContext implements ConfigFactoryContext
         this.sourceChangeChecker = sourceChangeChecker;
         }
 
-    /** {@inheritDoc} */
     @Override
     public org.metabit.platform.support.config.ConfigEventList getEvents()
         {
@@ -224,9 +209,9 @@ public class ConfigFactoryInstanceContext implements ConfigFactoryContext
         }
 
     /**
-     * get the scheme repository.
+     * get the schema repository.
      *
-     * @return the scheme repository.
+     * @return the schema repository.
      */
     public ConfigSchemaRepository getSchemaRepository()
         {
@@ -264,10 +249,31 @@ public class ConfigFactoryInstanceContext implements ConfigFactoryContext
     /** @return what the builder and the factory decided, for {@code ConfigFactoryDiagnostics} */
     ModuleReportRecorder getReportRecorder() { return reportRecorder; }
 
+    /** @return the factory's facts; those of the settings if no builder set them (contexts made by hand in tests) */
+    @Override
+    public ConfigFactsImpl getFacts()
+        {
+        ConfigFactsImpl f = facts;
+        return (f != null) ? f : settings.facts();
+        }
+
+    /** @param facts the facts of the factory being built */
+    void setFacts(ConfigFactsImpl facts) { this.facts = facts; }
+
+    @Override
+    public ConfigFactsPublisher getFactsPublisher(String moduleID)
+        {
+        return getFacts().publisherFor(moduleID);
+        }
+
     /** @return the rank of storages within a scope; null if no builder set it */
     public StorageOrder getStorageOrder() { return storageOrder; }
 
     /** @param storageOrder the rank of storages within a scope, as derived by the builder */
-    void setStorageOrder(StorageOrder storageOrder) { this.storageOrder = storageOrder; }
+    void setStorageOrder(StorageOrder storageOrder)
+        {
+        this.storageOrder = storageOrder;
+        searchList.useCategories((storageOrder == null) ? null : storageOrder::categoryOf); // marks shared locations (D11c)
+        }
 }
 //___EOF___

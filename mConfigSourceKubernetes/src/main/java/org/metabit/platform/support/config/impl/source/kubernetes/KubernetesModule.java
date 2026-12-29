@@ -6,6 +6,7 @@ import org.metabit.platform.support.config.interfaces.ConfigModuleInterface;
 import org.metabit.platform.support.config.interfaces.StorageCategory;
 import org.metabit.platform.support.config.source.mounted.MountedDirectoryStorage;
 import org.metabit.platform.support.config.source.mounted.SecretDirectoryStorage;
+import org.metabit.platform.support.config.ConfigFactKey;
 import org.metabit.platform.support.config.ConfigScope;
 import org.metabit.platform.support.config.spi.SingleInstanceStorageProvider;
 
@@ -15,12 +16,17 @@ import org.metabit.platform.support.config.spi.SingleInstanceStorageProvider;
  */
 public final class KubernetesModule implements ConfigModuleInterface
 {
+    /** the module ID */
+    static final String MODULE_ID = "source-kubernetes";
+
     @Override
     public ConfigModuleDescriptor describe()
         {
-        return ConfigModuleDescriptor.builder("source-kubernetes")
+        return ConfigModuleDescriptor.builder(MODULE_ID)
                 .capability("kubernetes", "KUBERNETES_")
                 .features(KubernetesFeatures.ALL)
+                // tenant = namespace always; host, node, role from the own pod with readOwnPod (MLIB-158)
+                .fact(ConfigFactKey.TENANT).fact(ConfigFactKey.HOST).fact(ConfigFactKey.NODE).fact(ConfigFactKey.ROLE)
                 .bootstrapConfig(KubernetesFeatures.BOOTSTRAP_CONFIG_NAME, "/META-INF/mconfig/source-kubernetes.mconfig-schema.json")
                 .storage(KubernetesConfigStorage.STORAGE_ID, StorageCategory.DEPLOYMENT, ()->new SingleInstanceStorageProvider(
                         KubernetesConfigStorage.STORAGE_ID, "Kubernetes API ConfigSource", KubernetesConfigStorage::runsHere, KubernetesConfigStorage::new))

@@ -2,6 +2,7 @@ package org.metabit.testing.platform.support.config.test;
 
 import org.junit.jupiter.api.Test;
 import org.metabit.platform.support.config.*;
+import org.metabit.platform.support.config.source.filesystem.FilesystemFeatures;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -26,7 +27,7 @@ class ChangeCheckOnReadTest
         Path file = dir.resolve("onread.properties");
         Files.write(file, "key=before\n".getBytes(StandardCharsets.UTF_8));
         try (ConfigFactory f = ConfigFactoryBuilder.create("metabit", "changeOnReadTest")
-                .setFeature(ConfigFeature.ADDITIONAL_RUNTIME_DIRECTORIES, List.of(dir.toAbsolutePath().toString()))
+                .setFeature(FilesystemFeatures.ADDITIONAL_RUNTIME_DIRECTORIES, List.of(dir.toAbsolutePath().toString()))
                 .setFeature(ConfigFeature.UPDATE_CHECK_FREQUENCY_MS, 0)
                 .build())
             {

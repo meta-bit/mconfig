@@ -285,14 +285,6 @@ public class CheeseConfiguration implements Configuration
         return wrapped.put(fullKey, value, scopes);
         }
 
-    /**
-     * <p>put.</p>
-     *
-     * @param fullKey a {@link String} object
-     * @param value   a {@link Long} object
-     * @param scope   a {@link ConfigScope} object
-     * @throws ConfigException if any.
-     */
     @Override
     public ConfigWriteResult put(String fullKey, Long value, ConfigScope scope)
             throws ConfigException
@@ -300,14 +292,6 @@ public class CheeseConfiguration implements Configuration
         return wrapped.put(fullKey, value, scope);
         }
 
-    /**
-     * <p>put.</p>
-     *
-     * @param fullKey a {@link String} object
-     * @param value   a {@link Long} object
-     * @param scopes  a {@link EnumSet} object
-     * @throws ConfigException if any.
-     */
     @Override
     public ConfigWriteResult put(String fullKey, Long value, EnumSet<ConfigScope> scopes)
             throws ConfigException
@@ -371,6 +355,18 @@ public class CheeseConfiguration implements Configuration
 
     @Override
     public ConfigWriteResult put(String fullKey, List<String> value, EnumSet<ConfigScope> scopes)
+        {
+        return wrapped.put(fullKey, value, scopes);
+        }
+
+    @Override
+    public ConfigWriteResult put(String fullKey, org.metabit.platform.support.config.interfaces.SecretValue value, ConfigScope scope)
+        {
+        return wrapped.put(fullKey, value, scope);
+        }
+
+    @Override
+    public ConfigWriteResult put(String fullKey, org.metabit.platform.support.config.interfaces.SecretValue value, EnumSet<ConfigScope> scopes)
         {
         return wrapped.put(fullKey, value, scopes);
         }
@@ -443,11 +439,11 @@ public class CheeseConfiguration implements Configuration
 
     /**
      * Retrieves all configuration keys from all configuration layers,
-     * along with their corresponding scheme entries if they exist.
+     * along with their corresponding schema entries if they exist.
      *
      * @param scopes the scopes to retrieve keys from.
      * @return a {@link Map} with flattened keys as keys and their {@link ConfigEntrySpecification} as values.
-     *         Values can be null if no matching scheme entry exists.
+     *         Values can be null if no matching schema entry exists.
      */
     @Override
     public Map<String, ConfigEntrySpecification> getAllConfigurationKeysWithSchemasFlattened(EnumSet<ConfigScope> scopes)
@@ -467,10 +463,20 @@ public class CheeseConfiguration implements Configuration
         return wrapped.getConfigEntryFromFullKey(fullKey, scopes);
         }
 
+    /**
+     * The trace of the wrapped configuration. Defaults passed to the getters here are not part of it: they are
+     * given per call and stored nowhere.
+     */
     @Override
-    public void setConfigSchema(ConfigSchema scheme)
+    public List<ConfigEntry> getEntryTrace(String fullKey, EnumSet<ConfigScope> scopes)
         {
-        wrapped.setConfigSchema(scheme);
+        return wrapped.getEntryTrace(fullKey, scopes);
+        }
+
+    @Override
+    public void setConfigSchema(ConfigSchema schema)
+        {
+        wrapped.setConfigSchema(schema);
         }
 
     @Override

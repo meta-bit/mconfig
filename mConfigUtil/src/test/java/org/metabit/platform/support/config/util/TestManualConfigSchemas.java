@@ -57,7 +57,8 @@ class TestManualConfigSchemas
         // add temp subdirectory to search path in builder?
         configFactoryBuilder = ConfigFactoryBuilder.create(COMPANY_NAME, APPLICATION_NAME);
         // prepend this temp directory to our config directory search list
-        configFactoryBuilder.setFeature(ConfigFeature.ADDITIONAL_RUNTIME_DIRECTORIES, Arrays.asList(tempDir1.toAbsolutePath().toString(), tempDir2.toAbsolutePath().toString()));
+        // by name: mConfigUtil does not read the filesystem module (JPMS), whose setting this is
+        configFactoryBuilder.setFeature("FILES_ADDITIONAL_RUNTIME_DIRECTORIES",Arrays.asList(tempDir1.toAbsolutePath().toString(), tempDir2.toAbsolutePath().toString()));
         }
 
     // workaround, see https://github.com/junit-team/junit5/issues/2811

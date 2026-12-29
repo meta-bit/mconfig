@@ -4,9 +4,9 @@ import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.metabit.platform.support.config.ConfigEvent;
-import org.metabit.platform.support.config.ConfigFeature;
 import org.metabit.platform.support.config.interfaces.ConfigFactoryContext;
 import org.metabit.platform.support.config.interfaces.FactorySettings;
+import org.metabit.platform.support.config.source.filesystem.FilesystemFeatures;
 import org.metabit.platform.support.config.spi.ConfigToolContexts;
 
 import java.nio.charset.StandardCharsets;
@@ -25,7 +25,7 @@ class SchemaFileLimitTest
 
     private static ConfigFactoryContext withLimit(int max)
         {
-        return ConfigToolContexts.standalone(FactorySettings.of(Collections.singletonMap(ConfigFeature.FILE_MAX_SIZE, max)), null);
+        return ConfigToolContexts.standalone(FactorySettings.of(Collections.singletonMap(FilesystemFeatures.MAX_SIZE, max)), null);
         }
 
     private static boolean hasEvent(ConfigFactoryContext ctx, String detailCode)

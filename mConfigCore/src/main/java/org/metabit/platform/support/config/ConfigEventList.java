@@ -7,8 +7,6 @@ import org.metabit.platform.support.config.impl.ConfigEventListImpl;
  * related to a specific configuration, or the {ConfigFactory}.
  * <p>
  * API stability: <b>evolving</b>. May change within 0.9.x, with a deprecation first.
- *
- * @version $Id: $Id
  */
 public class ConfigEventList
         extends ConfigEventListImpl

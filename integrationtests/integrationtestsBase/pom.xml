@@ -4,7 +4,7 @@
     <parent>
         <groupId>org.metabit.testing.platform.support.config.test</groupId>
         <artifactId>integrationtests</artifactId>
-        <version>0.9.1</version>
+        <version>0.9.2</version>
     </parent>
     <artifactId>integrationtestsbase</artifactId>
     <name>integrationtestsBase</name>
@@ -54,6 +54,13 @@
             <groupId>org.metabit.platform.support.config</groupId>
             <artifactId>mconfigschema</artifactId>
             <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <!-- for ExampleSourcesCompileTest: the declared-secrets template in examples/snippets.md (MLIB-204) -->
+            <groupId>org.metabit.platform.support.config</groupId>
+            <artifactId>mconfigsourcemountedsecrets</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
         </dependency>
 
         <!--

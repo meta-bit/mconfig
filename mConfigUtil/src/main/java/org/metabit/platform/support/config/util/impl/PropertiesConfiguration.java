@@ -36,7 +36,7 @@ import java.util.function.Consumer;
  * Properties into the unified structure.
  * <p>
  * Consider loading the Properties via mConfig itself, e.g. by supplying their
- * paths via ConfigFeature.ADDITIONAL_USER_DIRECTORIES and similar features.
+ * paths via {@code FilesystemFeatures.ADDITIONAL_USER_DIRECTORIES} and similar features.
  *
  * @see ConfigUtil#fromProperties(Properties)
  */
@@ -125,7 +125,6 @@ public class PropertiesConfiguration extends ReadOnlyConfigurationView
         { return converted(fullKey, ConfigEntryType.MULTIPLE_STRINGS, ConfigEntry::getValueAsStringList); }
 
     /**
-     * {@inheritDoc}
      * The property is wrapped as a secret; in the Properties it stays a plain String.
      *
      * @return the property as a SecretValue; null if there is no such property.
@@ -196,6 +195,16 @@ public class PropertiesConfiguration extends ReadOnlyConfigurationView
         if (value == null) return null;
         ConfigEntryMetadata dummy = new ConfigEntryMetadata((ConfigStorageLocation) null);
         return new GenericConfigEntryLeaf(key, value, ConfigEntryType.STRING, dummy);
+        }
+
+    /**
+     * Properties have one value per key, without scope or location: the trace is that entry, or empty.
+     */
+    @Override
+    public List<ConfigEntry> getEntryTrace(String fullKey, EnumSet<ConfigScope> scopes)
+        {
+        ConfigEntry entry = getConfigEntryFromFullKey(fullKey, scopes);
+        return (entry == null) ? Collections.emptyList() : Collections.singletonList(entry);
         }
 
     @Override

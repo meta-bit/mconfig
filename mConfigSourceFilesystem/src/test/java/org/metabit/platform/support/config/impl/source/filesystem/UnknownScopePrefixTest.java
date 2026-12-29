@@ -3,9 +3,9 @@ package org.metabit.platform.support.config.impl.source.filesystem;
 import org.junit.jupiter.api.Test;
 import org.metabit.platform.support.config.ConfigFactory;
 import org.metabit.platform.support.config.ConfigFactoryBuilder;
-import org.metabit.platform.support.config.ConfigFeature;
 import org.metabit.platform.support.config.ConfigLocation;
 import org.metabit.platform.support.config.ConfigScope;
+import org.metabit.platform.support.config.source.filesystem.FilesystemFeatures;
 
 import java.util.List;
 import java.util.Locale;
@@ -23,7 +23,7 @@ class UnknownScopePrefixTest
     void misspeltScopeIsSkipped()
         {
         ConfigFactoryBuilder builder = ConfigFactoryBuilder.create("metabit", "UNKNOWN_SCOPE_TEST");
-        builder.setFeature(ConfigFeature.ADDITIONAL_USER_DIRECTORIES, List.of("HSOT:/nonexistent/"+MARKER+"-typo", "HOST:/nonexistent/"+MARKER+"-valid"));
+        builder.setFeature(FilesystemFeatures.ADDITIONAL_USER_DIRECTORIES, List.of("HSOT:/nonexistent/"+MARKER+"-typo", "HOST:/nonexistent/"+MARKER+"-valid"));
         try (ConfigFactory factory = builder.build())
             {
             List<ConfigLocation> searchList = factory.getSearchList();
@@ -43,7 +43,7 @@ class UnknownScopePrefixTest
         try
             {
             ConfigFactoryBuilder builder = ConfigFactoryBuilder.create("metabit", "UNKNOWN_SCOPE_TEST");
-            builder.setFeature(ConfigFeature.ADDITIONAL_USER_DIRECTORIES, List.of("application:/nonexistent/"+MARKER+"-tr"));
+            builder.setFeature(FilesystemFeatures.ADDITIONAL_USER_DIRECTORIES, List.of("application:/nonexistent/"+MARKER+"-tr"));
             try (ConfigFactory factory = builder.build())
                 {
                 List<ConfigLocation> searchList = factory.getSearchList();

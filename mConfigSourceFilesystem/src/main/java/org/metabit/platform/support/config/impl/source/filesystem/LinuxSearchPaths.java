@@ -1,8 +1,14 @@
 package org.metabit.platform.support.config.impl.source.filesystem;
 
 import org.metabit.platform.support.config.ConfigScope;
+import org.metabit.platform.support.config.spi.LogSafe;
 
+import java.io.IOException;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.function.Function;
+import java.util.function.LongSupplier;
 
 /**
  * Initializes Linux search paths for config discovery
@@ -16,20 +22,37 @@ import java.util.function.Function;
  */
 class LinuxSearchPaths implements SearchPathInitializer
     {
+    /** the origin of a directory from {@code $CONFIGURATION_DIRECTORY} ({@code ConfigStorageLocation.getOrigin()}) */
+    static final String ORIGIN = "systemd ConfigurationDirectory=";
+
     private final Function<String, String> environment;
+    private final LongSupplier             ownPid;
+    private final DirectoryTrust           trust;
 
     LinuxSearchPaths()
         { this(System::getenv); }
 
     /** @param environment the lookup for environment variables (for tests) */
     LinuxSearchPaths(final Function<String, String> environment)
-        { this.environment = environment; }
+        { this(environment, ()->ProcessHandle.current().pid(), DirectoryTrust.POSIX); }
+
+    /**
+     * @param environment the lookup for environment variables
+     * @param ownPid      this process's ID
+     * @param attributes  reads owner and permissions of a path (for tests)
+     */
+    LinuxSearchPaths(final Function<String, String> environment, final LongSupplier ownPid, final DirectoryTrust.AttributeReader attributes)
+        {
+        this.environment = environment;
+        this.ownPid = ownPid;
+        this.trust = new DirectoryTrust(attributes);
+        }
 
     @Override
     public void initSearchPaths(SearchLocationList searchList, String companyName, String applicationName, String subDir, FileConfigStorage storage)
         {
         // HOST Scope on Linux. Registered lowest first: a later entry overrides an earlier one in the same scope.
-        // New HOST files go to /etc/opt/<company>/<app> by default, to /etc/<app> with FILE_HOST_CREATE_LOCATION=ETC
+        // New HOST files go to /etc/opt/<company>/<app> by default, to /etc/<app> with FILES_HOST_CREATE_LOCATION=ETC
         // (preferred creation location, since 0.9.1); the read order is the same either way.
         boolean createInEtc = storage.hostCreatesInEtc();
 
@@ -111,10 +134,121 @@ class LinuxSearchPaths implements SearchPathInitializer
         // Common for self-compiled or local admin software
         storage.addPathToSearchList(searchList, "/usr/local/etc", ConfigScope.HOST, applicationName, subDir);
 
+        // systemd ConfigurationDirectory= (since 0.9.2): registered last, so it ranks highest in its scope
+        if (storage.readsSystemdConfigurationDirectory())
+            { addSystemdConfigurationDirectories(searchList, storage); }
+
         // relative to the current working directory the application was started from.
         storage.addAbsolutePathToSearchList(searchList, System.getProperty("user.dir"), ConfigScope.SESSION, ".config", applicationName, subDir);
 
         return;
+        }
+
+    /**
+     * the directories of {@code $CONFIGURATION_DIRECTORY} (MLIB-204 follow-up): the unit file points there, so they
+     * are "meant for us" and read directly, without company or application appended. Only for the unit's main
+     * process, and only directories that pass {@link DirectoryTrust}. Several directories (colon-separated): the
+     * first ranks highest.
+     */
+    void addSystemdConfigurationDirectories(SearchLocationList searchList, FileConfigStorage storage)
+        {
+        String dirs = environment.apply("CONFIGURATION_DIRECTORY");
+        if ((dirs == null) || dirs.trim().isEmpty())
+            { return; }
+        String execPid = environment.apply("SYSTEMD_EXEC_PID");
+        if ((execPid == null) || !execPid.trim().equals(Long.toString(ownPid.getAsLong())))
+            {
+            // inherited from a parent process (a helper or a CLI started by the service), or not started by systemd
+            storage.logInfo("CONFIGURATION_DIRECTORY ignored: this process is not the main process of a systemd unit (SYSTEMD_EXEC_PID)");
+            return;
+            }
+        Path home = realPathOrNull(System.getProperty("user.home"));
+        String userName = System.getProperty("user.name");
+        String[] entries = dirs.split(":");
+        for (int i = entries.length-1; i >= 0; i--) // registered lowest first: the first entry ends up highest
+            {
+            String raw = entries[i].trim();
+            if (raw.isEmpty())
+                { continue; }
+            Path dir;
+            try
+                { dir = Paths.get(raw); }
+            catch (InvalidPathException e)
+                {
+                storage.logWarn("CONFIGURATION_DIRECTORY entry \""+LogSafe.text(raw)+"\" is not a valid path; ignored");
+                continue;
+                }
+            if (!dir.isAbsolute() || containsDotDot(dir))
+                {
+                storage.logWarn("CONFIGURATION_DIRECTORY entry \""+LogSafe.text(raw)+"\" must be absolute, without '..'; ignored");
+                continue;
+                }
+            Path real = realPathOrNull(raw);
+            if (real == null)
+                {
+                storage.logWarn("CONFIGURATION_DIRECTORY entry \""+LogSafe.text(raw)+"\" does not exist or cannot be resolved; ignored");
+                continue;
+                }
+            ConfigScope scope;
+            String expectedUser;
+            if (real.startsWith("/etc") && (real.getNameCount() > 1)) // below /etc; /etc itself is never read directly
+                {
+                scope = ConfigScope.HOST;
+                expectedUser = null;
+                }
+            else if ((home != null) && real.startsWith(home) && !real.equals(home))
+                {
+                scope = ConfigScope.USER;
+                expectedUser = userName;
+                }
+            else
+                {
+                storage.logInfo("CONFIGURATION_DIRECTORY entry \""+LogSafe.text(raw)+"\" is neither under /etc nor under the home directory; ignored");
+                continue;
+                }
+            String reason = trust.check(real, expectedUser);
+            if (reason != null)
+                {
+                storage.logWarn("CONFIGURATION_DIRECTORY entry \""+LogSafe.text(raw)+"\" not used: "+LogSafe.text(reason));
+                continue;
+                }
+            storage.logInfo("systemd ConfigurationDirectory= "+LogSafe.text(real)+" added to the search list, scope "+scope);
+            final Path checked = real;
+            final String owner = expectedUser;
+            // checked again before every read: a directory that became writable for others delivers nothing then
+            storage.addAnnouncedDirectoryToSearchList(searchList, real, scope, ORIGIN, ()->recheck(checked, owner));
+            }
+        }
+
+    /** the trust check before a read: the directory resolved anew (a link may have been swapped), then checked */
+    private String recheck(Path dir, String expectedUser)
+        {
+        Path real = realPathOrNull(dir.toString());
+        if (real == null)
+            { return "it no longer exists or cannot be resolved"; }
+        if (!real.equals(dir))
+            { return "it now resolves to "+real; }
+        return trust.check(real, expectedUser);
+        }
+
+    private static boolean containsDotDot(Path path)
+        {
+        for (Path element : path)
+            {
+            if ("..".equals(element.toString()))
+                { return true; }
+            }
+        return false;
+        }
+
+    private static Path realPathOrNull(String raw)
+        {
+        if (raw == null)
+            { return null; }
+        try
+            { return Paths.get(raw).toRealPath(); }
+        catch (IOException|InvalidPathException|SecurityException e)
+            { return null; }
         }
     }
 //___EOF___

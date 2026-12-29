@@ -255,7 +255,6 @@ public class JsonSchemaConfigSchema implements ConfigSchema
         }
 
     /**
-     * {@inheritDoc}
      * The reason comes from the JSON Schema keyword that failed; the rule is that keyword. The validator's
      * messages are not used: they may quote the value, which may be a secret.
      */
@@ -318,13 +317,13 @@ public class JsonSchemaConfigSchema implements ConfigSchema
     private JsonNode convertToNode(String fullKey, ConfigEntry entry)
             throws Exception
         {
-        if (entry.getStorageType() == ConfigEntryType.STRING)
+        if (entry.getStoredType() == ConfigEntryType.STRING)
             {
             JsonNode converted = convertText(entry.getValueAsString(), textTargetTypes.get(fullKey));
             if (converted != null)
                 { return converted; }
             }
-        switch (entry.getStorageType()) // as stored, unchanged by the schema's type (since 0.9.1)
+        switch (entry.getStoredType()) // as stored, unchanged by the schema's type (since 0.9.1)
             {
             case BOOLEAN:
                 return mapper.valueToTree(entry.getValueAsBoolean());

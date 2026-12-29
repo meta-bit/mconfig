@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
  * Validator for sizes with units (e.g., "10MB", "1.5GiB") parsed to bytes.
  * Supports decimal (KB=1000, MB=1e6) and binary (KiB=1024, MiB=1MiB).
  * Units case-insensitive. Bare number assumes bytes.
- * Use in scheme JSON: "type": "NUMBER", "validationPattern": "size"
+ * Use in schema JSON: "type": "NUMBER", "validationPattern": "size"
  */
 public class SizeValidator {
     private static final Pattern SIZE_PATTERN = Pattern.compile("^(\\d+(?:\\.\\d+)?)\\s*(B?)([KMGT]I?B?)?$", Pattern.CASE_INSENSITIVE);

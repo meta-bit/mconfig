@@ -18,6 +18,7 @@ module metabit.mconfig.core
     exports org.metabit.platform.support.config.schema.repository;
     exports org.metabit.platform.support.config.schema.provider;
     exports org.metabit.platform.support.config.spi;
+    exports org.metabit.platform.support.config.facts;
 
     // internal, not exported (MLIB-93 / MLIB-170 phase C): config.impl, config.impl.entry, config.impl.logging,
     // config.source.core, config.schema.impl, config.impl.util. mConfig's own modules use the public API only;

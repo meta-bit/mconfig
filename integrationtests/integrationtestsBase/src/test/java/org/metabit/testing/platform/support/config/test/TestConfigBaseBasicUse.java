@@ -3,6 +3,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.metabit.platform.support.config.*;
+import org.metabit.platform.support.config.source.filesystem.FilesystemFeatures;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -27,7 +28,7 @@ public class TestConfigBaseBasicUse
      // file system access is expected to be given; at least some entries must be available, and in the search list.
      try (ConfigFactory factory = ConfigFactoryBuilder.create(COMPANY_NAME, APPLICATION_NAME)
           // prepend this temp directory to our config directory search list
-            .setFeature(ConfigFeature.ADDITIONAL_RUNTIME_DIRECTORIES, List.of(tempDir1.toAbsolutePath().toString()))
+            .setFeature(FilesystemFeatures.ADDITIONAL_RUNTIME_DIRECTORIES, List.of(tempDir1.toAbsolutePath().toString()))
              .build())
          {
          List<ConfigLocation> searchList = factory.getSearchList();

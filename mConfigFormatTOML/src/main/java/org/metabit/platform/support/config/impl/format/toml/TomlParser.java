@@ -21,9 +21,19 @@ import java.util.Map;
 
 final class TomlParser
 {
+    /**
+     * the deepest value accepted, counted in path segments: table header segments (plus one for an array of tables),
+     * dotted key segments, and one per array or inline table a value is nested in. Deeper input is refused with a
+     * {@link TomlParseException}: the parser and the walks over the tree it builds (key listing, writing) recurse per
+     * level, so unbounded input would overflow the stack. Real TOML nests far less.
+     */
+    static final int MAX_NESTING_DEPTH = 128;
+
     private final TomlCharStream stream;
     private       List<String>   tablePath = new ArrayList<>(); // current table, for reporting the position of an error
     private       List<String>   entryKey;                      // key of the entry being parsed; null between entries
+    private       int            tableDepth;                    // depth of the current table's values' parent
+    private       int            depth;                         // depth of the value being parsed
 
     TomlParser(String content)
         {
@@ -82,6 +92,7 @@ final class TomlParser
             entryKey = null;
             List<String> keyPath = parseKeyPath();
             entryKey = keyPath;
+            depth = checkDepth(tableDepth+keyPath.size());
             stream.skipWhitespace();
             stream.expect('=');
             stream.skipWhitespace();
@@ -115,6 +126,24 @@ final class TomlParser
         return path.isEmpty() ? null : String.join("/", path);
         }
 
+    /**
+     * @param newDepth the depth of a value about to be parsed
+     * @return the depth, if within {@link #MAX_NESTING_DEPTH}
+     * @throws TomlParseException if deeper
+     */
+    private int checkDepth(int newDepth)
+            throws TomlParseException
+        {
+        if (newDepth > MAX_NESTING_DEPTH)
+            {
+            // no key path in the report: it could be thousands of segments long; line and column locate it
+            tablePath = new ArrayList<>();
+            entryKey = null;
+            throw stream.error("nested deeper than "+MAX_NESTING_DEPTH+" levels", stream.getLine(), stream.getColumn());
+            }
+        return newDepth;
+        }
+
     private List<String> mergeComments(List<String> existing, List<String> additional)
         {
         if (additional == null || additional.isEmpty())
@@ -140,6 +169,9 @@ final class TomlParser
         stream.skipWhitespace();
         List<String> keyPath = parseKeyPath();
         tablePath = new ArrayList<>(keyPath);
+        // an array of tables adds its index; an array of tables among the parents adds one each as well, which is
+        // not counted here: the real depth stays below twice the limit
+        tableDepth = checkDepth(keyPath.size()+(arrayTable ? 1 : 0));
         stream.skipWhitespace();
 
         if (arrayTable)
@@ -309,13 +341,16 @@ final class TomlParser
             stream.next();
             return table;
             }
+        int tableItself = depth;
         while (true)
             {
             List<String> keyPath = parseKeyPath();
+            depth = checkDepth(tableItself+keyPath.size());
             stream.skipWhitespace();
             stream.expect('=');
             stream.skipWhitespace();
             TomlValue value = parseValue();
+            depth = tableItself;
             assignInlineValue(table, keyPath, value);
             stream.skipWhitespace();
             char ch = stream.peek();
@@ -339,6 +374,8 @@ final class TomlParser
             throws TomlParseException
         {
         stream.expect('[');
+        int arrayItself = depth;
+        int elementDepth = arrayItself+1;
         List<TomlArrayItem> items = new ArrayList<>();
         List<String> trailingComments = null;
         TomlType elementType = null;
@@ -351,7 +388,9 @@ final class TomlParser
                 trailingComments = copyComments(leadingComments);
                 break;
                 }
+            depth = checkDepth(elementDepth);
             TomlValue value = parseValue();
+            depth = arrayItself;
             if (value.getType() == TomlType.TABLE || value.getType() == TomlType.ARRAY_TABLE)
                 {
                 throw stream.error("arrays cannot contain tables", stream.getLine(), stream.getColumn());

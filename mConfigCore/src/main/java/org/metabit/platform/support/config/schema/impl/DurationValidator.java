@@ -7,7 +7,7 @@ import java.time.Duration;
 
 /**
  * Validator for durations (ISO-8601, e.g. "PT1H30M").
- * Use in scheme JSON: "type": "DURATION", "validationPattern": "duration"
+ * Use in schema JSON: "type": "DURATION", "validationPattern": "duration"
  */
 public class DurationValidator {
     public boolean validate(ConfigEntry entry) {

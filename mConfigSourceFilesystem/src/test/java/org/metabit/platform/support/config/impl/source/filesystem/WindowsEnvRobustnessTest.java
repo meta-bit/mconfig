@@ -1,7 +1,7 @@
 package org.metabit.platform.support.config.impl.source.filesystem;
 
 import org.junit.jupiter.api.Test;
-import org.metabit.platform.support.osdetection.OperatingSystem;
+import org.metabit.platform.support.config.facts.OperatingSystem;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 

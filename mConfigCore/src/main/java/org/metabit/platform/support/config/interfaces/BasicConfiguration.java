@@ -12,9 +12,6 @@ import java.util.Iterator;
  * the actual thing.
  * handles ConfigEntry objects.
  * For the abstraction to specific java types, see Configuration.
- *
- * 
- * @version $Id: $Id
  */
 public interface BasicConfiguration extends AutoCloseable
 {

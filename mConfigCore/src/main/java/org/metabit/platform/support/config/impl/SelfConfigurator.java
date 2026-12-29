@@ -1,6 +1,8 @@
 package org.metabit.platform.support.config.impl;
 
 import org.metabit.platform.support.config.spi.BooleanLiterals;
+import org.metabit.platform.support.config.ConfigFact;
+import org.metabit.platform.support.config.ConfigFactKeyInterface;
 import org.metabit.platform.support.config.ConfigFeature;
 import org.metabit.platform.support.config.ConfigFeatureInterface;
 import org.metabit.platform.support.config.spi.LogSafe;
@@ -33,6 +35,8 @@ public final class SelfConfigurator
 {
     static final String CONFIG_RESOURCE_PATH_PREFIX = ".config/";
     static final String SELF_CONFIG_FILE_NAME       = "mconfig.properties";
+    /** entries {@code facts/<key>=<value>} assert facts (since 0.9.2, MLIB-158) */
+    static final String FACTS_PREFIX                = "facts/";
     /** no longer read since 0.9.0; only looked up to warn about it. Remove the lookup and the WARNING in 0.9.10 (MLIB-147). */
     static final String FORMER_GLOBAL_SELF_CONFIG_FILE = ".config/metabit/mConfig/mconfig.properties";
 
@@ -120,7 +124,18 @@ public final class SelfConfigurator
         for (String key : props.stringPropertyNames())
             {
             String value = props.getProperty(key);
+            if (key.regionMatches(true, 0, FACTS_PREFIX, 0, FACTS_PREFIX.length()))
+                {
+                applyFact(settings.facts(), key.substring(FACTS_PREFIX.length()), value, logger, url);
+                continue;
+                }
             ConfigFeatureInterface feature = settings.lookupFeature(key);
+            if (feature == ConfigFeature.HOSTNAME)
+                {
+                logger.warn("Self-configuration: ignoring "+LogSafe.text(key)+" from "+LogSafe.text(url)+"; the component file ships inside the JAR and "
+                        +"would give every installation the same host. Set the host in code (setFact) or let mConfig detect it.");
+                continue;
+                }
             if (feature != null && !feature.getSettingLevel().allowsComponentFile())
                 {
                 logger.warn("Self-configuration: ignoring "+LogSafe.text(key)+" from "+LogSafe.text(url)+"; "+describeAllowed(feature.getSettingLevel())+" may set this feature.");
@@ -172,6 +187,47 @@ public final class SelfConfigurator
                 {
                 logger.error("Failed to apply self-configuration for "+LogSafe.text(key)+" from "+LogSafe.text(url), e);
                 }
+            }
+        }
+
+    /**
+     * a fact asserted in the component file, {@code facts/<key>=<value>} (MLIB-158): EXPLICIT and STABLE, unless code
+     * asserted it already (code wins, as for features). Several component files asserting different values make the
+     * fact conflicted, never first-on-the-class-path-wins. Facts that tell machines apart (host, instance, node) are
+     * refused: the file ships inside the JAR.
+     */
+    private static void applyFact(ConfigFactsImpl facts, String name, String value, ConfigLoggingInterface logger, URL url)
+        {
+        ConfigFactKeyInterface key = facts.knownKey(name);
+        if (key == null)
+            {
+            logger.warn("Self-configuration: unknown fact "+LogSafe.text(name)+" in "+LogSafe.text(url)+"; neither core nor an installed module defines it, so it has no effect.");
+            return;
+            }
+        if (!key.isSettableInComponentFile())
+            {
+            logger.warn("Self-configuration: ignoring fact "+key.getKey()+" from "+LogSafe.text(url)+"; the component file ships inside the JAR and would give "
+                    +"every installation the same "+key.getKey()+". Assert it in code (setFact) instead.");
+            return;
+            }
+        if ((value == null) || value.trim().isEmpty())
+            {
+            logger.warn("Self-configuration: ignoring fact "+key.getKey()+" from "+LogSafe.text(url)+"; the value is empty.");
+            return;
+            }
+        if (facts.isAssertedByOtherThan(key, ConfigFactsImpl.PUBLISHER_COMPONENT_FILE))
+            {
+            logger.debug("Self-configuration: fact "+key.getKey()+" from "+LogSafe.text(url)+" not applied; code asserted it (code wins).");
+            return;
+            }
+        try
+            {
+            facts.publish(key, value, ConfigFact.Level.EXPLICIT, ConfigFact.Stability.STABLE, ConfigFactsImpl.PUBLISHER_COMPONENT_FILE);
+            logger.debug("Applied self-configuration: fact "+key.getKey()+" = "+LogSafe.text(value));
+            }
+        catch (RuntimeException e)
+            {
+            logger.warn("Self-configuration: fact "+key.getKey()+" from "+LogSafe.text(url)+" not applied: "+LogSafe.text(e.getMessage()));
             }
         }
 

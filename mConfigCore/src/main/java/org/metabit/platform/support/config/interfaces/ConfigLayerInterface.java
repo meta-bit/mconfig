@@ -14,15 +14,10 @@ import java.util.Iterator;
  * with keys for branches, and with key-value(-metadata) leaves.
  * <p>
  * simplified access allows a combined String where "/" are separators for keys.
- *
- * 
- * @version $Id: $Id
  */
 public interface ConfigLayerInterface extends Comparable<ConfigLayerInterface>
 {
     /**
-     * <p>getEntry.</p>
-     *
      * @param hierarchicalKey key(s), with '/' as separator for key parts.
      * @return the matching ConfigEntry instance, or null if no match was found.
      */
@@ -64,19 +59,8 @@ public interface ConfigLayerInterface extends Comparable<ConfigLayerInterface>
      */
     boolean isEmpty();
 
-    /**
-     * <p>getScope.</p>
-     *
-     * @return a {@link org.metabit.platform.support.config.ConfigScope} object
-     */
     ConfigScope getScope();
 
-    /**
-     * <p>writeEntry.</p>
-     *
-     * @param entryToWrite a {@link org.metabit.platform.support.config.ConfigEntry} object
-     * @throws org.metabit.platform.support.config.ConfigCheckedException if any.
-     */
     void writeEntry(ConfigEntry entryToWrite)
             throws ConfigCheckedException;
 
@@ -89,23 +73,12 @@ public interface ConfigLayerInterface extends Comparable<ConfigLayerInterface>
     int flush()
             throws ConfigCheckedException;
 
-    /**
-     * <p>getSource.</p>
-     *
-     * @return a {@link ConfigStorageLocation} object
-     */
     ConfigStorageLocation getLocation();
 
-    /** {@inheritDoc} */
     @Override
     int compareTo(ConfigLayerInterface o);
 
     // return null on refusal/being impossible.
-    /**
-     * <p>tryToGetKeyIterator.</p>
-     *
-     * @return a {@link java.util.Iterator} object
-     */
     Iterator<String> tryToGetKeyIterator();
 
     // boolean hasChangedSincePreviousCheck();

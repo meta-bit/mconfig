@@ -3,6 +3,7 @@ package org.metabit.testing.platform.support.config.test;
 import org.junit.jupiter.api.Test;
 import org.metabit.platform.support.config.*;
 import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
+import org.metabit.platform.support.config.source.filesystem.FilesystemFeatures;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -23,7 +24,7 @@ public class RawWriteTest
         try
             {
             ConfigFactoryBuilder builder = ConfigFactoryBuilder.create(COMPANY_NAME, APPLICATION_NAME);
-            builder.setFeature(ConfigFeature.ADDITIONAL_USER_DIRECTORIES, List.of(tempDir.toString()));
+            builder.setFeature(FilesystemFeatures.ADDITIONAL_USER_DIRECTORIES, List.of(tempDir.toString()));
             builder.setFeature(ConfigFeature.FILE_FORMAT_WRITING_PRIORITIES, List.of("text_file"));
             
             try (ConfigFactory factory = builder.build())
@@ -57,7 +58,7 @@ public class RawWriteTest
         try
             {
             ConfigFactoryBuilder builder = ConfigFactoryBuilder.create(COMPANY_NAME, APPLICATION_NAME);
-            builder.setFeature(ConfigFeature.ADDITIONAL_USER_DIRECTORIES, List.of(tempDir.toString()));
+            builder.setFeature(FilesystemFeatures.ADDITIONAL_USER_DIRECTORIES, List.of(tempDir.toString()));
             builder.setFeature(ConfigFeature.FILE_FORMAT_WRITING_PRIORITIES, List.of("binary_file"));
             
             try (ConfigFactory factory = builder.build())
@@ -102,7 +103,7 @@ public class RawWriteTest
             Files.createDirectories(targetDir);
 
             ConfigFactoryBuilder builder = ConfigFactoryBuilder.create(COMPANY_NAME, APPLICATION_NAME, subPath);
-            builder.setFeature(ConfigFeature.ADDITIONAL_USER_DIRECTORIES, List.of(tempDir.toString()));
+            builder.setFeature(FilesystemFeatures.ADDITIONAL_USER_DIRECTORIES, List.of(tempDir.toString()));
             builder.setFeature(ConfigFeature.FILE_FORMAT_WRITING_PRIORITIES, List.of("text_file"));
 
             try (ConfigFactory factory = builder.build())

@@ -2,9 +2,13 @@ package org.metabit.platform.support.config.impl;
 
 import org.metabit.platform.support.config.ConfigScope;
 import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
+import org.metabit.platform.support.config.interfaces.StorageCategory;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
+import java.util.function.Function;
 
 /**
  * Encapsulated collection of search locations ({@link ConfigStorageLocation}).
@@ -16,27 +20,103 @@ import java.util.List;
  * {@link StorageOrder}. Entries added after that (sources added by the application, locations added by factory
  * hooks) are inserted at their rank within their scope (MLIB-169, A); among entries of equal rank, the one added
  * later ranks higher (B).
- *
- * @version $Id: $Id
+ * <p>
+ * <b>Keyed locations</b> (MLIB-158): a {@link KeyedConfigLocation} is registered like any entry, but readers get
+ * {@link #getEntries()}, where it is replaced by its bound locations once the facts are final, and left out before
+ * (bootstrap reads during the factory's start never bind to a provisional value). <b>Shared</b>: an entry of a storage
+ * whose category is SHARED or SECRET_STORE_SHARED is marked shared when registered (D11c).
  */
 public class ConfigSearchList
     {
-    private final    List<ConfigStorageLocation> entries = new ArrayList<>();
-    private volatile StorageOrder                rankOrder; // null until the factory has sorted the list
-
-    public List<ConfigStorageLocation> getEntries()
+    /** binds a keyed location. */
+    interface KeyedBinder
         {
-        return entries;
+        /**
+         * @param keyed the keyed location
+         * @return its bound locations (possibly none), or null while the facts are not final
+         */
+        List<ConfigStorageLocation> bind(KeyedConfigLocation keyed);
         }
 
-    public boolean isEmpty()
+    private final    List<ConfigStorageLocation>       entries = new ArrayList<>(); // as registered, keyed ones included
+    private volatile StorageOrder                      rankOrder;  // null until the factory has sorted the list
+    private volatile Function<String, StorageCategory> categories; // null: no marking (contexts made by hand)
+    private volatile KeyedBinder                       binder;     // null: keyed locations are left out
+    private          int                               keyedCount;
+    private          List<ConfigStorageLocation>       boundView;  // the readers' view once every keyed entry is bound
+
+    /**
+     * the search locations as readers use them: keyed locations replaced by their bound locations, or left out while
+     * the facts are not final. Without keyed locations, the list itself.
+     *
+     * @return the entries in order
+     */
+    public synchronized List<ConfigStorageLocation> getEntries()
+        {
+        if (keyedCount == 0)
+            { return entries; }
+        if (boundView != null)
+            { return boundView; }
+        List<ConfigStorageLocation> view = new ArrayList<>(entries.size()+keyedCount);
+        boolean complete = true;
+        KeyedBinder b = binder;
+        for (ConfigStorageLocation entry : entries)
+            {
+            if (!(entry instanceof KeyedConfigLocation))
+                {
+                view.add(entry);
+                continue;
+                }
+            List<ConfigStorageLocation> bound = (b == null) ? null : b.bind((KeyedConfigLocation) entry);
+            if (bound == null)
+                { complete = false; }
+            else
+                { view.addAll(bound); }
+            }
+        List<ConfigStorageLocation> result = Collections.unmodifiableList(view);
+        if (complete)
+            { boundView = result; } // facts are fixed for the factory's life: bind once
+        return result;
+        }
+
+    /** @return the entries as registered, keyed locations unbound; for diagnostics */
+    public synchronized List<ConfigStorageLocation> getRegisteredEntries()
+        {
+        return Collections.unmodifiableList(new ArrayList<>(entries));
+        }
+
+    public synchronized boolean isEmpty()
         {
         return entries.isEmpty();
         }
 
-    public int size()
+    public synchronized int size()
         {
         return entries.size();
+        }
+
+    /** @param binder binds keyed locations; set by the factory's context */
+    synchronized void useBinder(KeyedBinder binder)
+        {
+        this.binder = binder;
+        boundView = null;
+        }
+
+    /** @param categories the category of a storage ID, for marking shared entries; set with the storage order */
+    void useCategories(Function<String, StorageCategory> categories)
+        {
+        this.categories = categories;
+        }
+
+    /**
+     * sort the registered entries (the factory's sort by scope and storage order).
+     *
+     * @param order the order
+     */
+    synchronized void sort(Comparator<ConfigStorageLocation> order)
+        {
+        entries.sort(order);
+        boundView = null;
         }
 
     /**
@@ -53,11 +133,12 @@ public class ConfigSearchList
      * Inserts an entry at the beginning of its scope's section: it ranks <b>lowest</b> in its scope. Once the list
      * is ranked, lowest among the entries of its rank.
      *
-     * @param entry the location to add
-     * @param scope the {@link org.metabit.platform.support.config.ConfigScope} of the entry
+     * @param location the location to add
+     * @param scope    the {@link org.metabit.platform.support.config.ConfigScope} of the entry
      */
-    public synchronized void insertAtScopeStart(final ConfigStorageLocation entry, final ConfigScope scope)
+    public synchronized void insertAtScopeStart(final ConfigStorageLocation location, final ConfigScope scope)
         {
+        ConfigStorageLocation entry = registered(location);
         int start = firstIndexOfScope(scope);
         if (rankOrder != null)
             {
@@ -67,25 +148,26 @@ public class ConfigSearchList
                 {
                 if (rankOrder.compareRank(idOf(entries.get(i)), idOf(entry)) <= 0)
                     {
-                    entries.add(i, entry);
+                    add(i, entry);
                     return;
                     }
                 }
-            entries.add(end, entry);
+            add(end, entry);
             return;
             }
-        entries.add(start, entry);
+        add(start, entry);
         }
 
     /**
      * Inserts an entry at the end of its scope's section: it ranks <b>highest</b> in its scope. Once the list is
      * ranked, highest among the entries of its rank: before the first entry ranking strictly higher.
      *
-     * @param entry the location to add
-     * @param scope the {@link org.metabit.platform.support.config.ConfigScope} of the entry
+     * @param location the location to add
+     * @param scope    the {@link org.metabit.platform.support.config.ConfigScope} of the entry
      */
-    public synchronized void insertAtScopeEnd(final ConfigStorageLocation entry, final ConfigScope scope)
+    public synchronized void insertAtScopeEnd(final ConfigStorageLocation location, final ConfigScope scope)
         {
+        ConfigStorageLocation entry = registered(location);
         int start = firstIndexOfScope(scope);
         int end = endOfScope(scope, start);
         if (rankOrder != null)
@@ -94,12 +176,12 @@ public class ConfigSearchList
                 {
                 if (rankOrder.compareRank(idOf(entries.get(i)), idOf(entry)) < 0)
                     {
-                    entries.add(i, entry);
+                    add(i, entry);
                     return;
                     }
                 }
             }
-        entries.add(end, entry);
+        add(end, entry);
         }
 
     /**
@@ -108,27 +190,28 @@ public class ConfigSearchList
      * ties included by storage ID, not "later wins" as for added sources ({@link #insertAtScopeEnd}). Among locations of
      * the same storage it goes last, ranking highest of them.
      *
-     * @param entry the location to add
-     * @param scope the {@link org.metabit.platform.support.config.ConfigScope} of the entry
+     * @param location the location to add
+     * @param scope    the {@link org.metabit.platform.support.config.ConfigScope} of the entry
      */
-    public synchronized void insertAsDefault(final ConfigStorageLocation entry, final ConfigScope scope)
+    public synchronized void insertAsDefault(final ConfigStorageLocation location, final ConfigScope scope)
         {
         if (rankOrder == null)
             {
-            insertAtScopeEnd(entry, scope);
+            insertAtScopeEnd(location, scope);
             return;
             }
+        ConfigStorageLocation entry = registered(location);
         int start = firstIndexOfScope(scope);
         int end = endOfScope(scope, start);
         for (int i = start; i < end; i++)
             {
             if (rankOrder.compare(idOf(entries.get(i)), idOf(entry)) < 0)
                 {
-                entries.add(i, entry);
+                add(i, entry);
                 return;
                 }
             }
-        entries.add(end, entry);
+        add(end, entry);
         }
 
     /**
@@ -136,16 +219,52 @@ public class ConfigSearchList
      * ranks higher. A layer location (a file, for example) has the position of the search location it was read from.
      *
      * @param location a search location, or a layer location whose parent is one
-     * @return the index in this list, or -1 if neither the location nor its parent is listed
+     * @return the index in {@link #getEntries()}, or -1 if neither the location nor its parent is listed
      */
     public synchronized int positionOf(final ConfigStorageLocation location)
         {
         if (location == null)
             { return -1; }
-        int index = entries.indexOf(location);
+        List<ConfigStorageLocation> view = getEntries();
+        int index = view.indexOf(location);
         if ((index < 0) && (location.getParent() != null))
-            { index = entries.indexOf(location.getParent()); }
+            { index = view.indexOf(location.getParent()); }
         return index;
+        }
+
+    /**
+     * the search location a location belongs to: itself if it is one (no parent, or bound from a keyed location),
+     * else its parent.
+     *
+     * @param location a search or layer location
+     * @return the search location to read anew when it changed
+     */
+    static ConfigStorageLocation searchLocationOf(final ConfigStorageLocation location)
+        {
+        ConfigStorageLocation parent = location.getParent();
+        return ((parent == null) || (parent instanceof KeyedConfigLocation)) ? location : parent;
+        }
+
+    /** the entry as registered: marked shared if its storage's category is a shared one (D11c) */
+    private ConfigStorageLocation registered(final ConfigStorageLocation location)
+        {
+        Function<String, StorageCategory> c = categories;
+        StorageCategory category = (c == null) ? null : c.apply(idOf(location));
+        if ((category != StorageCategory.SHARED) && (category != StorageCategory.SECRET_STORE_SHARED))
+            { return location; }
+        if (location instanceof KeyedConfigLocation)
+            { return ((KeyedConfigLocation) location).withShared(); }
+        if ((location instanceof ConfigLocationImpl) && (location.getParent() == null))
+            { return ((ConfigLocationImpl) location).withShared(); }
+        return location;
+        }
+
+    private void add(int index, ConfigStorageLocation entry)
+        {
+        entries.add(index, entry);
+        if (entry instanceof KeyedConfigLocation)
+            { keyedCount++; }
+        boundView = null;
         }
 
     /** index of the first entry of the scope, or where it would start: after all entries of higher scopes. */

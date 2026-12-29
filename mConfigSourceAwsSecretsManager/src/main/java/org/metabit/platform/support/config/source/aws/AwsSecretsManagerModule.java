@@ -1,5 +1,6 @@
 package org.metabit.platform.support.config.source.aws;
 
+import org.metabit.platform.support.config.ConfigFactKey;
 import org.metabit.platform.support.config.interfaces.ConfigModuleDescriptor;
 import org.metabit.platform.support.config.interfaces.ConfigModuleInterface;
 import org.metabit.platform.support.config.interfaces.StorageCategory;
@@ -10,12 +11,17 @@ import org.metabit.platform.support.config.interfaces.StorageCategory;
  */
 public final class AwsSecretsManagerModule implements ConfigModuleInterface
 {
+    /** the module ID */
+    static final String MODULE_ID = "source-aws";
+
     @Override
     public ConfigModuleDescriptor describe()
         {
-        return ConfigModuleDescriptor.builder("source-aws")
+        return ConfigModuleDescriptor.builder(MODULE_ID)
                 .capability("aws-secrets", "AWS_SECRETS_")
                 .features(AwsFeatures.ALL)
+                // instance, zone, region from the EC2 instance metadata service, opt-in publishFacts (MLIB-158)
+                .fact(ConfigFactKey.INSTANCE).fact(ConfigFactKey.ZONE).fact(ConfigFactKey.REGION)
                 .bootstrapConfig(AwsFeatures.BOOTSTRAP_CONFIG_NAME, "/META-INF/mconfig/source-aws.mconfig-schema.json")
                 .storage(AwsSecretsManagerConfigStorage.STORAGE_ID, StorageCategory.SECRET_STORE_SHARED, AwsStorageProvider::new)
                 .build();

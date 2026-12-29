@@ -58,6 +58,20 @@ public class ConfigSchemaUnenforcedFlagsTest
         assertTrue(message.contains("audit/log"), message);
         assertTrue(message.contains("WRITE_ONLY"), message);
         assertFalse(message.contains("server/port"), message);
+        // since 0.9.2 the reasons differ: READ_ONLY and WRITE_ONLY are dropped, SENSITIVE is planned
+        assertTrue(message.contains("'user/email': FLAGS not supported: READ_ONLY"), message);
+        assertTrue(message.contains("'user/email': FLAGS not enforced yet: SENSITIVE"), message);
+        assertTrue(message.contains("'audit/log': FLAGS not supported: WRITE_ONLY"), message);
+        }
+
+    /** as properties, the dropped markers are refused as not supported, SENSITIVE as not enforced yet */
+    @Test
+    void droppedMarkersAsPropertiesAreNotSupported()
+        {
+        String message = refusalOf("[{\"KEY\": \"a\", \"TYPE\": \"STRING\", \"READ_ONLY\": true},"
+                + " {\"KEY\": \"b\", \"TYPE\": \"STRING\", \"SENSITIVE\": true}]");
+        assertTrue(message.contains("READ_ONLY is not a schema property (not supported)"), message);
+        assertTrue(message.contains("SENSITIVE is not a schema property (not enforced yet)"), message);
         }
 
     @Test

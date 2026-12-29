@@ -132,7 +132,23 @@ public class ConfigurationPhaseWrapper extends AbstractConfiguration implements 
         {
         if (delegate instanceof AbstractConfiguration)
             { return ((AbstractConfiguration) delegate).putGeneric(fullKey, value, type, scope); }
+        if (value instanceof org.metabit.platform.support.config.interfaces.SecretValue)
+            { return delegate.put(fullKey, (org.metabit.platform.support.config.interfaces.SecretValue) value, scope); }
         return delegate.put(fullKey, String.valueOf(value), scope);
+        }
+
+    @Override
+    public ConfigWriteResult put(String fullKey, org.metabit.platform.support.config.interfaces.SecretValue value, ConfigScope scope)
+            throws ConfigException
+        {
+        return delegate.put(fullKey, value, scope);
+        }
+
+    @Override
+    public ConfigWriteResult put(String fullKey, org.metabit.platform.support.config.interfaces.SecretValue value, EnumSet<ConfigScope> scopes)
+            throws ConfigException
+        {
+        return delegate.put(fullKey, value, scopes);
         }
 
     @Override
@@ -268,9 +284,9 @@ public class ConfigurationPhaseWrapper extends AbstractConfiguration implements 
         }
 
     @Override
-    public void setConfigSchema(ConfigSchema scheme)
+    public void setConfigSchema(ConfigSchema schema)
         {
-        delegate.setConfigSchema(scheme);
+        delegate.setConfigSchema(schema);
         }
 
     @Override

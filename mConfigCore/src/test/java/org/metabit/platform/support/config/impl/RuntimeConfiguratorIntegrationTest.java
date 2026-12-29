@@ -150,7 +150,7 @@ public class RuntimeConfiguratorIntegrationTest
         env.put("PATH", "/usr/bin");
 
         Properties sysProps = new Properties();
-        sysProps.setProperty("mconfig.runtime.file.max.size", "1048576");
+        sysProps.setProperty("mconfig.runtime.files.max.size", "1048576");
         sysProps.setProperty("MCONFIG_RUNTIME_DEBUG_OUTPUT", "sysprop");
         sysProps.setProperty("java.version", "17");
 
@@ -159,7 +159,7 @@ public class RuntimeConfiguratorIntegrationTest
         try
         {
             Map<String, String> merged = RuntimeConfigurator.mergeWithSystemProperties(env, sysProps);
-            assertEquals("1048576", merged.get("MCONFIG_RUNTIME_FILE_MAX_SIZE"));
+            assertEquals("1048576", merged.get("MCONFIG_RUNTIME_FILES_MAX_SIZE"));
             assertEquals("sysprop", merged.get("MCONFIG_RUNTIME_DEBUG_OUTPUT"), "system property overrides env var");
             assertEquals("/usr/bin", merged.get("PATH"));
             assertFalse(merged.containsKey("java.version"), "unrelated system properties are not copied");

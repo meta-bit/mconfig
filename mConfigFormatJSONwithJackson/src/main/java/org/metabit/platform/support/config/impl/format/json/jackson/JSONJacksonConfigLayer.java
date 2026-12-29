@@ -267,7 +267,7 @@ public class JSONJacksonConfigLayer implements ConfigLayerInterface
 
     //! how to get "source" from "location"?
     // write down for dev notes.
-    //! don't we need the scheme, in case?
+    //! don't we need the schema, in case?
     ConfigEntry jacksonJsonNodeToConfigEntry(final String leafKey, final JsonNode jsonNode, ConfigEntryMetadata meta)
         {
         switch (jsonNode.getNodeType())

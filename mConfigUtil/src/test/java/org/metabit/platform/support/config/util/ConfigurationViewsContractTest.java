@@ -40,7 +40,8 @@ class ConfigurationViewsContractTest
                 "mysql.host=db1\nmysql.port=3306\nmysql.mode=fast\nmysql.password=s3cr3t-value\nother=x\n".getBytes(StandardCharsets.UTF_8));
 
         ConfigFactoryBuilder builder = ConfigFactoryBuilder.create("metabit", "CONFIGVIEWTEST");
-        builder.setFeature(ConfigFeature.ADDITIONAL_RUNTIME_DIRECTORIES, Collections.singletonList(tempDir.toAbsolutePath().toString()));
+        // by name: mConfigUtil does not read the filesystem module (JPMS), whose setting this is
+        builder.setFeature("FILES_ADDITIONAL_RUNTIME_DIRECTORIES",Collections.singletonList(tempDir.toAbsolutePath().toString()));
         factory = builder.build();
 
         Set<ConfigSchemaEntry> entries = new HashSet<>();
@@ -79,6 +80,10 @@ class ConfigurationViewsContractTest
         assertNotWriteable(()->view.put("db.host", "changed"));
         assertNotWriteable(()->view.put("other", Arrays.asList("a", "b")));
         assertNotWriteable(()->view.put("other", Arrays.asList("a", "b"), ConfigScope.RUNTIME));
+        SecretValue secret = new org.metabit.platform.support.config.spi.BasicSecretValue("pw".getBytes(StandardCharsets.UTF_8),
+                org.metabit.platform.support.config.interfaces.SecretType.PLAIN_TEXT);
+        assertNotWriteable(()->view.put("other", secret, ConfigScope.RUNTIME));
+        assertNotWriteable(()->view.put("other", secret, EnumSet.of(ConfigScope.RUNTIME)));
         assertEquals("db1", cfg.getString("mysql.host"), "nothing reached the configuration behind the view");
         assertEquals("x", cfg.getString("other"));
         }
@@ -104,6 +109,8 @@ class ConfigurationViewsContractTest
         assertFalse(view.isWriteable());
         assertNotWriteable(()->view.put("mysql.host", "changed"));
         assertNotWriteable(()->view.put("mysql.host", "changed", ConfigScope.RUNTIME));
+        assertNotWriteable(()->view.put("mysql.host", new org.metabit.platform.support.config.spi.BasicSecretValue("pw".getBytes(StandardCharsets.UTF_8),
+                org.metabit.platform.support.config.interfaces.SecretType.PLAIN_TEXT), ConfigScope.RUNTIME));
         assertEquals("elsewhere", view.getString("mysql.host"));
         }
 

@@ -3,6 +3,7 @@ package org.metabit.platform.support.config.impl;
 import org.metabit.platform.support.config.*;
 import org.metabit.platform.support.config.spi.LogSafe;
 import org.metabit.platform.support.config.interfaces.BootstrapConfigContext;
+import org.metabit.platform.support.config.interfaces.ConfigFactsPublisher;
 import org.metabit.platform.support.config.interfaces.ConfigLoggingInterface;
 import org.metabit.platform.support.config.interfaces.BlobSink;
 import org.metabit.platform.support.config.interfaces.ConfigStorageInstance;
@@ -11,16 +12,10 @@ import org.metabit.platform.support.config.interfaces.LayeredConfigurationInterf
 import org.metabit.platform.support.config.schema.ConfigSchema;
 import org.metabit.platform.support.config.schema.NullConfigSchema;
 import org.metabit.platform.support.config.schema.provider.ConfigSchemaProvider;
-import org.metabit.platform.support.osdetection.OperatingSystem;
 
 import java.lang.ref.WeakReference;
 import java.util.*;
 
-/**
- * <p>DefaultConfigFactory class.</p>
- *
- * @version $Id: $Id
- */
 public class DefaultConfigFactory implements ConfigFactoryInternal, BootstrapConfigContext, ConfigFactoryDiagnostics
 {
     public     ConfigFactoryInstanceContext                ctx;
@@ -33,9 +28,6 @@ public class DefaultConfigFactory implements ConfigFactoryInternal, BootstrapCon
     private final Set<String>                                 schemaLookedUp = java.util.concurrent.ConcurrentHashMap.newKeySet(); // names asked of the providers (MLIB-184)
 
 
-    /**
-     * <p>Constructor for DefaultConfigFactory.</p>
-     */
     public DefaultConfigFactory()
         {
         this.events = new ConfigEventList(1000);
@@ -45,7 +37,6 @@ public class DefaultConfigFactory implements ConfigFactoryInternal, BootstrapCon
         }
 
     /**
-     * {@inheritDoc}
      * <p>
      * INCOMPLETE until {@code build()} has finished, e.g. when asked from a factory hook or {@code postInit()}.
      */
@@ -58,7 +49,6 @@ public class DefaultConfigFactory implements ConfigFactoryInternal, BootstrapCon
         return c.getReportRecorder().snapshot(c.getStorageProviders().keySet(), c.getStorageOrder());
         }
 
-    /** {@inheritDoc} */
     @Override
     public org.metabit.platform.support.config.interfaces.FactorySettings getEffectiveSettings()
         {
@@ -68,7 +58,6 @@ public class DefaultConfigFactory implements ConfigFactoryInternal, BootstrapCon
         return c.getSettings().readOnly();
         }
 
-    /** {@inheritDoc} */
     @Override
     public int evaluateRequirements(ConfigFactorySettings configFactorySettings)
         {
@@ -89,7 +78,6 @@ public class DefaultConfigFactory implements ConfigFactoryInternal, BootstrapCon
             { ctx.setSourceChangeChecker(new SourceChangeChecker(ctx)); }
         }
 
-    /** {@inheritDoc} */
     @Override
     public boolean initialize(ConfigFactoryInstanceContext ctx)
         {
@@ -161,8 +149,7 @@ public class DefaultConfigFactory implements ConfigFactoryInternal, BootstrapCon
         // Higher scope ordinal comes first.
         // Within the same scope, later-added layers in LayeredConfiguration have higher priority.
         // Since getConfig loads from start to end of searchList, we want higher priority storages LATER in the list.
-        List<ConfigStorageLocation> searchListEntries = ctx.getSearchList().getEntries();
-        Collections.sort(searchListEntries, (a, b)->
+        ctx.getSearchList().sort((a, b)->
             {
             if (a.getScope() != b.getScope())
                 {
@@ -195,7 +182,7 @@ public class DefaultConfigFactory implements ConfigFactoryInternal, BootstrapCon
             logger.debug("settings");
             ctx.getSettings().forEach((key, value)->
                     logger.debug(String.format("\t%s\t%s\t: %s", key, value.getClass().getCanonicalName(), value)));
-            logger.debug("we're on "+ctx.getSettings().getObject(ConfigFeature.CURRENT_PLATFORM_OS, OperatingSystem.class));
+            logger.debug("we're on "+ctx.getFacts().get(ConfigFactKey.OS).map(ConfigFact::getDisplayValue).orElse("an unknown operating system"));
             logger.debug("config storage instances");
             for (ConfigStorageInstance instance : instances.instances())
                 { logger.debug(String.format("\t%s\t%s", LogSafe.text(String.valueOf(instance.getInstanceID())), instance.getClass().getSimpleName())); }
@@ -301,7 +288,6 @@ public class DefaultConfigFactory implements ConfigFactoryInternal, BootstrapCon
         return Collections.unmodifiableList(this.ctx.getSearchList().getEntries());
         }
 
-    /** {@inheritDoc} */
     @Override
     public ConfigEventList getEvents()
         {
@@ -431,7 +417,6 @@ public class DefaultConfigFactory implements ConfigFactoryInternal, BootstrapCon
         return null;
         }
 
-    /** {@inheritDoc} */
     @Override
     public Configuration getConfig(final String configName)
             throws ConfigException
@@ -442,7 +427,6 @@ public class DefaultConfigFactory implements ConfigFactoryInternal, BootstrapCon
         }
 
 
-    /** {@inheritDoc} */
     @Override
     public Configuration getConfig(final String configName, final ConfigSchema configSchema)
             throws ConfigException
@@ -450,7 +434,6 @@ public class DefaultConfigFactory implements ConfigFactoryInternal, BootstrapCon
         return this.getConfig(configName, configSchema, EnumSet.allOf(ConfigScope.class));
         }
 
-    /** {@inheritDoc} */
     @Override
     public Configuration getConfigSpecial(final String configName, final EnumSet<ConfigScope> scopes, final Map<String, String> wanted)
             throws ConfigCheckedException
@@ -536,7 +519,6 @@ public class DefaultConfigFactory implements ConfigFactoryInternal, BootstrapCon
         }
 
     /**
-     * {@inheritDoc}
      * An open instance with the registered schema is validated in place, so its "reported once" state is shared.
      * For a configuration not open yet, a temporary instance is read, validated and closed again.
      * So calling this will use a noticeable amount of memory temporarily. In environments with tight memory constraints
@@ -604,18 +586,8 @@ public class DefaultConfigFactory implements ConfigFactoryInternal, BootstrapCon
         }
 
 
-    // Planned: explicit creation improvements (derive scope/format from scheme, return writable layer).
+    // Planned: explicit creation improvements (derive scope/format from schema, return writable layer).
 
-    /**
-     * <p>createConfig.</p>
-     *
-     * @param configName   a {@link java.lang.String} object
-     * @param scope        a {@link org.metabit.platform.support.config.ConfigScope} object
-     * @param configSchema a {@link ConfigSchema} object
-     * @return a {@link org.metabit.platform.support.config.Configuration} object
-     *
-     * @throws org.metabit.platform.support.config.ConfigCheckedException if any.
-     */
     @Deprecated
     public Configuration createConfig(final String configName, final ConfigScope scope, final ConfigSchema configSchema)
             throws ConfigCheckedException
@@ -626,7 +598,6 @@ public class DefaultConfigFactory implements ConfigFactoryInternal, BootstrapCon
 
     // --- BootstrapConfigContext implementation ---
 
-    /** {@inheritDoc} */
     @Override
     public Configuration getRestrictedConfig(final String configName, final EnumSet<ConfigScope> scopes)
         {
@@ -650,11 +621,23 @@ public class DefaultConfigFactory implements ConfigFactoryInternal, BootstrapCon
         return layeredCfg;
         }
 
-    /** {@inheritDoc} */
     @Override
     public ConfigLoggingInterface getLogger()
         {
         return this.logger;
+        }
+
+    @Override
+    public ConfigFactsPublisher getFactsPublisher(final String moduleID)
+        {
+        return ctx.getFactsPublisher(moduleID);
+        }
+
+    @Override
+    public ConfigFacts getFacts()
+        {
+        ConfigFactoryInstanceContext c = ctx;
+        return (c == null) ? ConfigFacts.empty() : c.getFacts();
         }
 
     // Planned extensions here.

@@ -53,8 +53,9 @@ class WriteTest
         // add temp subdirectory to search path in builder?
         configFactoryBuilder = ConfigFactoryBuilder.create(COMPANY_NAME, APPLICATION_NAME);
         // prepend this temp directory to our config directory search list
-        configFactoryBuilder.setFeature(ConfigFeature.ADDITIONAL_USER_DIRECTORIES, Collections.singletonList(tempDir.toAbsolutePath().toString()));
-        configFactoryBuilder.setFeature(ConfigFeature.ADDITIONAL_RUNTIME_DIRECTORIES, Collections.singletonList(tmpDirRuntimeScope.toAbsolutePath().toString()));
+        // by name: mConfigUtil does not read the filesystem module (JPMS), whose settings these are
+        configFactoryBuilder.setFeature("FILES_ADDITIONAL_USER_DIRECTORIES", Collections.singletonList(tempDir.toAbsolutePath().toString()));
+        configFactoryBuilder.setFeature("FILES_ADDITIONAL_RUNTIME_DIRECTORIES",Collections.singletonList(tmpDirRuntimeScope.toAbsolutePath().toString()));
         configFactoryBuilder.setFeature(ConfigFeature.WRITE_SYNC, false);
         }
 

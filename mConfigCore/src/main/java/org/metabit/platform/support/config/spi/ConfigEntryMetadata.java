@@ -7,7 +7,6 @@ import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
 
 
 /**
- * <p>ConfigEntryMetadata class.</p>
  * Where an entry comes from, its schema specification and comment.
  * <p>
  * An entry read from a layer holds that layer; its location is the layer's location, and writing the entry back
@@ -15,7 +14,6 @@ import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
  * only, or nothing.
  *
  * @author jwilkes
- * @version $Id: $Id
  */
 public class ConfigEntryMetadata
 {
@@ -53,8 +51,6 @@ private ConfigEntryMetadata(ConfigLayerInterface layer, ConfigStorageLocation lo
     }
 
 /**
- * <p>getLocation.</p>
- *
  * @return the layer's location if the entry has a layer, otherwise the location given; may be null.
  */
 public ConfigStorageLocation getLocation()
@@ -63,15 +59,11 @@ public ConfigStorageLocation getLocation()
     }
 
 /**
- * <p>getLayer.</p>
- *
  * @return the layer the entry belongs to, or null.
  */
 public ConfigLayerInterface getLayer() { return layer; }
 
 /**
- * <p>getScope.</p>
- *
  * @return the scope of the location; null for an entry that was not read from a location
  *         (e.g. an override given in code).
  */
@@ -83,8 +75,6 @@ public ConfigScope getScope()
 
 /**
  * <p>Getter for the field <code>specification</code>.</p>
- *
- * @return a {@link org.metabit.platform.support.config.interfaces.ConfigEntrySpecification} object
  */
 public ConfigEntrySpecification getSpecification()
     {
@@ -93,8 +83,6 @@ public ConfigEntrySpecification getSpecification()
 
 /**
  * <p>Setter for the field <code>specification</code>.</p>
- *
- * @param specification a {@link org.metabit.platform.support.config.interfaces.ConfigEntrySpecification} object
  */
     public void setSpecification(ConfigEntrySpecification specification)
         {
@@ -103,8 +91,6 @@ public ConfigEntrySpecification getSpecification()
 
     /**
      * <p>Getter for the field <code>comment</code>.</p>
-     *
-     * @return a {@link java.lang.String} object
      */
     public String getComment()
         {
@@ -113,8 +99,6 @@ public ConfigEntrySpecification getSpecification()
 
     /**
      * <p>Setter for the field <code>comment</code>.</p>
-     *
-     * @param comment a {@link java.lang.String} object
      */
     public void setComment(String comment)
         {

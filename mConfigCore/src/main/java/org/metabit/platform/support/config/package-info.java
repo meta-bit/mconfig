@@ -6,7 +6,8 @@
  * <p/>
  * ConfigFactoryBuilder -> ConfigFactory -> Configuration
  * <p>
- * API stability: <b>stable</b>. Kept compatible within 0.9.x; frozen at 1.0. Exceptions are marked on the type
+ * API stability: <b>stable</b>. Changes least often; planned to be frozen at 1.0. Before 1.0, every incompatible
+ * change is listed in the CHANGELOG and the migration guide. Exceptions are marked on the type
  * ({@link org.metabit.platform.support.config.ConfigCursor}: experimental;
  * {@link org.metabit.platform.support.config.ConfigEvent}, {@link org.metabit.platform.support.config.ConfigEventList}:
  * evolving).

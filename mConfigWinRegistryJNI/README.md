@@ -96,7 +96,7 @@ The Windows Registry is **not** a secure store by design; its security is primar
 - **Best Practice**: Use the Registry for general settings, and prefer dedicated secret managers for highly sensitive credentials.
 
 When accessing entries you know to be secrets,
-especially LSA Secrets (unter Registry path HKEY_LOCAL_MACHINE\Security\Policy\Secrets ),
+especially LSA Secrets (under the registry path `HKEY_LOCAL_MACHINE\Security\Policy\Secrets`),
 declare those keys as `SECRET` in the mConfig Schema, and use provided erase methods to clear sensitive data from memory
 right after use.
 

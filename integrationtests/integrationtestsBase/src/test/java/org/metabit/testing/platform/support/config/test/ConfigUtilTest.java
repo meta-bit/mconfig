@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.metabit.platform.support.config.*;
+import org.metabit.platform.support.config.source.filesystem.FilesystemFeatures;
 import org.metabit.platform.support.config.util.ConfigUtil;
 import org.metabit.platform.support.config.util.TestDetector;
 
@@ -54,7 +55,7 @@ class ConfigUtilTest
         {
         ConfigFactoryBuilder builder = ConfigFactoryBuilder.create(COMPANY_NAME, APPLICATION_NAME);
 
-        builder.setFeature(ConfigFeature.ADDITIONAL_USER_DIRECTORIES, List.of(String.valueOf(tempDirUser.toAbsolutePath())));
+        builder.setFeature(FilesystemFeatures.ADDITIONAL_USER_DIRECTORIES, List.of(String.valueOf(tempDirUser.toAbsolutePath())));
 
 
         // add test path and test mode builder.

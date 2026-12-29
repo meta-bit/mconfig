@@ -71,6 +71,16 @@ abstract class DelegatingConfigurationView extends ReadOnlyConfigurationView
         return source.getConfigEntryFromFullKey(sourceKey(fullKey), scopes);
         }
 
+    /**
+     * The trace of the configuration shown, for the key it is looked up with there; its entries report the key,
+     * scope and location they have there. Throws if that configuration cannot trace.
+     */
+    @Override
+    public List<ConfigEntry> getEntryTrace(String fullKey, EnumSet<ConfigScope> scopes)
+        {
+        return source.getEntryTrace(sourceKey(fullKey), scopes);
+        }
+
     @Override
     public synchronized ConfigEventList getEvents()
         {

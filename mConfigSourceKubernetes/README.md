@@ -50,7 +50,7 @@ This module is ideal for:
   `/etc/secrets` as secret directories, `/etc/secrets/<config>/<key>`, one file per key, every entry secret (storage
   `kubernetes-secret-mounts`, from `mConfigSourceMountedSecrets`; layout, edge cases and size limit in its README).
   Within `SESSION`: Secret volume > environment variable > ConfigMap volume. To let local files win over the mounts,
-  add them at `RUNTIME` with `ADDITIONAL_RUNTIME_DIRECTORIES`.
+  add them at `RUNTIME` with `FILES_ADDITIONAL_RUNTIME_DIRECTORIES`.
 - **In-Cluster Authentication**: Automatically uses ServiceAccount tokens and cluster CA certificates.
 - **Live Updates**: Supports asynchronous change detection using Kubernetes Watches via HTTP streaming.
 - **Binary Data Support**: Handles both `data` and `binaryData` fields in Kubernetes resources.
@@ -62,7 +62,7 @@ This module is ideal for:
 ## Configuration
 
 > Where these files go, with examples, and how they differ from `mconfig.properties`:
-> [1.6 Configuring mConfig and its modules](../documentation/src/site/markdown/16_configuring_mconfig.md).
+> [1.6 Configuring mConfig and its modules](../documentation/src/site/markdown/configuring-mconfig.md).
 
 ### Bootstrap configuration `kubernetes`
 
@@ -81,6 +81,16 @@ it, also when renamed. Read once, when the factory is built.
 | `serviceAccount/namespacePath` | STRING  | `/var/run/secrets/kubernetes.io/serviceaccount/namespace` | ServiceAccount namespace file.                                              |
 | `serviceAccount/caCertPath`    | STRING  | `/var/run/secrets/kubernetes.io/serviceaccount/ca.crt`    | CA certificate of the API server.                                           |
 | `allowInsecureTransport`       | BOOLEAN | `false`                                                   | Also send the token to an `http` endpoint (mock server, sidecar). Certificates of `https` endpoints are still checked. Development and tests only. |
+| `readOwnPod`                   | BOOLEAN | `false`                                                   | Read the own pod once at start for facts (role, node, host stability); see below. Needs RBAC `get` on pods. Since 0.9.2. |
+| `podName`                      | STRING  | the host name                                             | The own pod's name for `readOwnPod`, e.g. from the downward API (`metadata.name`). Since 0.9.2. |
+
+**Facts** (since 0.9.2, see documentation 2.7): the module publishes the namespace as the fact `tenant` (when it is
+configured or read from the ServiceAccount). With `readOwnPod=true` it reads its own pod once at start and publishes
+`role` (label `app.kubernetes.io/name`, else `app`), `node` (`spec.nodeName`) and `host` (the pod name): `STABLE` if a
+StatefulSet owns the pod, `EPHEMERAL` otherwise, so shared storages such as ZooKeeper keep per-host nodes for
+StatefulSet pods only. The ServiceAccount then needs a Role with `get` on `pods` in its namespace; without it, the
+module logs a WARNING naming that and publishes no pod facts. Without `readOwnPod`, the host stays what mConfig
+detects (in a pod the pod name, stability `UNKNOWN`). The pod's content is never logged.
 
 For this configuration the module reads the scopes PRODUCT, HOST, USER, APPLICATION, **SESSION and RUNTIME**. This
 differs deliberately from the Vault, AWS and ZooKeeper modules, which read only the first four: in a pod, the
@@ -139,6 +149,14 @@ Kubernetes ConfigMaps and Secrets can contain multiple keys. `mConfigSourceKuber
    **Secrets** are not parsed: each key stays one secret entry, whatever its extension, since a parsed value would
    lose the secret handling below.
 3. For Secrets, it automatically decodes Base64 data directly into `byte[]` buffers and handles binary data, wrapping the result in a `SecretValue` object. This avoids creating intermediate `String` objects in memory for sensitive data.
+
+**Mounted ConfigMap volumes work differently.** The kubelet writes each key as a file, and mConfig reads the mount
+directory as a configuration directory: only keys named like a configuration file, with an extension of an installed
+format module (`network.properties`, `network.yaml`), are read, as configuration `network`. A plain key such as
+`log_level` is not read. Since 0.9.2 mConfig reports it when it adds the mount: a WARNING naming the key, and an
+`IGNORED` event with detail code `MOUNTED_KEY_IGNORED` (attribute `resource`: the key's file), once per key. Keys added by a later
+ConfigMap update are reported at the next start. Put such values into a file key (`network.properties` holding
+`log_level=debug`), or read the ConfigMap through the API (resource handle above), where plain keys become entries.
 
 ### Example
 

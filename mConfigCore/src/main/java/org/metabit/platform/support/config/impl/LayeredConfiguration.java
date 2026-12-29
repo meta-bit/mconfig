@@ -32,8 +32,6 @@ import java.util.stream.Collectors;
 /**
  * facade combining hierarchical configuration layers into a combined configuration view.
  * It is the primary Configuration implementation type for mConfig.
- * 
- * @version $Id: $Id
  */
 public class LayeredConfiguration extends AbstractConfiguration implements LayeredConfigurationInterface
 {
@@ -66,11 +64,6 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
     private static final int MAX_REPORTED_VALUE_LENGTH = 200;
 
     /**
-     * <p>Constructor for LayeredConfiguration.</p>
-     *
-     * @param sanitizedConfigName a {@link java.lang.String} object
-     * @param configSchema a {@link ConfigSchema} object
-     * @param ctx a {@link org.metabit.platform.support.config.impl.ConfigFactoryInstanceContext} object
      * @param configFactory the factory producing this configuration; null for detached use
      */
     public LayeredConfiguration(String sanitizedConfigName, final ConfigSchema configSchema,
@@ -80,11 +73,6 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
         }
 
     /**
-     * <p>Constructor for LayeredConfiguration.</p>
-     *
-     * @param sanitizedConfigName a {@link java.lang.String} object
-     * @param configSchema a {@link ConfigSchema} object
-     * @param ctx a {@link org.metabit.platform.support.config.impl.ConfigFactoryInstanceContext} object
      * @param configFactory the factory producing this configuration; null for detached use
      * @param trackChanges false for snapshot configurations nobody closes, such as bootstrap lookups:
      *                     no change checker thread, no subscription to factory-wide location updates.
@@ -272,7 +260,6 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
         return this.events;
         }
 
-    /** {@inheritDoc} */
     @Override
     public void add(ConfigLayerInterface singleConfig, ConfigStorageLocation location)
         {
@@ -351,7 +338,6 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
         }
 
     /**
-     * {@inheritDoc}
      * <p>
      * Returns the active {@link ConfigLocation} for each loaded configuration layer in this stack,
      * in layer order (from lowest priority default/product layers to highest priority override layers).
@@ -390,8 +376,6 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
         }
 
     /**
-     * {@inheritDoc}
-     *
      * Closes this resource, relinquishing any underlying resources.
      * This method is invoked automatically on objects managed by the
      * {@code try}-with-resources statement.
@@ -472,7 +456,6 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
             }
         }
 
-    /** {@inheritDoc} */
     @Override
     public boolean isClosed()
         {
@@ -487,7 +470,6 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
             }
         }
 
-    /** {@inheritDoc} */
     @Override
     public int flush()
             throws ConfigCheckedException
@@ -510,7 +492,6 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
         return collectedNumberOfChangesFlushed;
         }
 
-    /** {@inheritDoc} */
     @Override
     public boolean reload()
             throws ConfigCheckedException
@@ -593,8 +574,6 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
         { return this.configName; }
 
     /**
-     * {@inheritDoc}
-     *
      * iterate through the list from most specific to most generic layer.
      * try to find a config which provides us with an entry matching the requested key.
      */
@@ -605,7 +584,6 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
         }
 
     /**
-     * {@inheritDoc}
      * A rejected value, with nothing valid in its place, gives {@code INVALID_VALUE} instead of {@code NO_MATCHING_ENTRY}.
      */
     @Override
@@ -738,7 +716,6 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
         }
 
     /**
-     * {@inheritDoc}
      * The steps mirror {@link #putGeneric(String, Object, ConfigEntryType, ConfigScope)}; step 3 mirrors
      * {@code tryToCreateConfigLayer()} without calling the storage.
      */
@@ -799,7 +776,6 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
         return preferred;
         }
 
-    /** {@inheritDoc} */
     @Override
     public List<ConfigEntry> getEntryTrace(final String fullKey, final EnumSet<ConfigScope> scopes)
         {
@@ -825,7 +801,6 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
         }
 
     /**
-     * {@inheritDoc}
      * Checks every key the schema defines and every key a layer holds, in all layers.
      */
     @Override
@@ -1011,7 +986,6 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
         }
 
     /**
-     * {@inheritDoc}
      * With {@link ConfigFeature#LENIENT_BOOLEAN_CONVERSION}, as {@link Boolean#parseBoolean(String)} does.
      */
     @Override
@@ -1023,7 +997,6 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
         return (value == null) ? null : Boolean.parseBoolean(value);
         }
 
-    /** {@inheritDoc} */
     @Override
     public void setConfigSchema(final ConfigSchema schema)
         {
@@ -1039,7 +1012,6 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
         return;
         }
 
-    /** {@inheritDoc} */
     @Override
     public boolean isEmpty()
         {
@@ -1054,8 +1026,6 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
 
 
     /**
-     * {@inheritDoc}
-     *
      * is this writeable
      */
     @Override
@@ -1149,11 +1119,9 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
         }
 
     /**
-     * <p>tryToCreateConfigLayer.</p>
-     *
      * @param configName           the name of the configuration
      * @param scopeToCreateLayerAt the scope to create the layer at
-     * @param configSchema         the config scheme to apply, if any.
+     * @param configSchema         the config schema to apply, if any.
      * @return the instance of the created layer
      * @throws org.metabit.platform.support.config.ConfigCheckedException on failure to create any such layer
      */
@@ -1210,6 +1178,26 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
         }
 
 
+    /**
+     * the locations of a scope that were not written to for a stated reason (keyed by a fact that is not STABLE, in
+     * shared storage; MLIB-158), for the refusal message.
+     *
+     * @return "; not written to: location (reason), ..." or an empty string
+     */
+    private String skippedWriteLocations(final ConfigScope scope)
+        {
+        StringBuilder sb = new StringBuilder();
+        for (ConfigStorageLocation location : ctx.getSearchList().getEntries())
+            {
+            if ((location.getScope() != scope) || !(location instanceof ConfigLocationImpl))
+                { continue; }
+            String reason = ((ConfigLocationImpl) location).readOnlyReason();
+            if (reason != null)
+                { sb.append(sb.length() == 0 ? "; not written to: " : ", ").append(LogSafe.text(location.toLocationString())).append(" (").append(reason).append(')'); }
+            }
+        return sb.toString();
+        }
+
     @Override
     public ConfigWriteResult putGeneric(String fullKey, Object value, ConfigEntryType type, ConfigScope scope) throws ConfigCheckedException
         {
@@ -1220,12 +1208,25 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
         // a key the schema does not declare is not written in strict mode: no read would return it
         if (isUndeclaredInStrictMode(fullKey))
             { throw new ConfigCheckedException(ConfigCheckedException.ConfigExceptionReason.INPUT_INVALID); }
-        // Validate against scheme before any write attempt (only when a real spec exists).
+        // Validate against schema before any write attempt (only when a real spec exists).
         ConfigEntrySpecification spec = (configSchema != null) ? configSchema.getSpecification(fullKey) : null;
         if (spec != null && !(spec instanceof org.metabit.platform.support.config.schema.NullConfigEntrySpecification))
             {
             ConfigEntry entryToValidate = ConfigEntryFactory.createEntry(fullKey, value, type, this.configSchema, null);
-            if (!spec.validateEntry(entryToValidate))
+            boolean valid;
+            try
+                { valid = spec.validateEntry(entryToValidate); }
+            finally
+                {
+                // a secret entry holds its own copy of the value: wipe it, the entry is thrown away
+                if (entryToValidate instanceof org.metabit.platform.support.config.spi.SecretConfigEntryLeaf)
+                    {
+                    org.metabit.platform.support.config.interfaces.SecretValue copy = ((org.metabit.platform.support.config.spi.SecretConfigEntryLeaf) entryToValidate).getSecretValue();
+                    if (copy != null && copy != value)
+                        { copy.erase(); }
+                    }
+                }
+            if (!valid)
                 {
                 throw new ConfigCheckedException(ConfigCheckedException.ConfigExceptionReason.INPUT_INVALID);
                 }
@@ -1306,17 +1307,20 @@ public class LayeredConfiguration extends AbstractConfiguration implements Layer
             {
             if (e.getReason() == ConfigCheckedException.ConfigExceptionReason.NOT_WRITEABLE)
                 {
+                String skipped = skippedWriteLocations(scope);
                 ConfigEvent event = ConfigEventBuilder.create()
                         .severity(ConfigEvent.Severity.WARNING)
                         .domain(ConfigEvent.Domain.WRITE)
                         .kind(ConfigEvent.Kind.REFUSED_NOT_WRITEABLE)
                         .detailCode("WRITE_REFUSED_NOT_WRITEABLE")
-                        .message("write refused: no writeable layer found for scope " + scope)
+                        .message("write refused: no writeable layer found for scope " + scope + skipped)
                         .configName(this.configName)
                         .keyPath(fullKey)
                         .scope(scope)
                         .remediation(ConfigEvent.Remediation.ADJUST_SCOPE)
-                        .remediationMessage("Try writing to a different scope or check if the configuration storage is writeable.")
+                        .remediationMessage(skipped.isEmpty()
+                                ? "Try writing to a different scope or check if the configuration storage is writeable."
+                                : "Assert the fact in code (ConfigFactoryBuilder.setFact) if this instance's identity is stable, or write to a different scope.")
                         .build();
                 EventRecorder.record(event, this, ctx);
                 }

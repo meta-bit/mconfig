@@ -21,13 +21,13 @@ public class RuntimeConfigurator
 
     /** core's own runtime-setting names, without {@code MCONFIG_RUNTIME_}; reserved, no module may use them. */
     static final Set<String> CORE_RUNTIME_SETTINGS = Collections.unmodifiableSet(new LinkedHashSet<>(Arrays.asList(
-            "DEBUG_LEVEL", "DEBUG_OUTPUT", "DISABLE_MODULES", "TEST_MODE", "FILE_MAX_SIZE")));
+            "DEBUG_LEVEL", "DEBUG_OUTPUT", "DISABLE_MODULES", "TEST_MODE")));
 
     /**
      * applies runtime settings from environment variables and JVM system properties.
      * <p>
-     * System properties are accepted in two forms: {@code -Dmconfig.runtime.file.max.size=...}
-     * (mapped to {@code MCONFIG_RUNTIME_FILE_MAX_SIZE}), or verbatim as {@code -DMCONFIG_RUNTIME_...}.
+     * System properties are accepted in two forms: {@code -Dmconfig.runtime.files.max.size=...}
+     * (mapped to {@code MCONFIG_RUNTIME_FILES_MAX_SIZE}), or verbatim as {@code -DMCONFIG_RUNTIME_...}.
      * On a name clash, the system property takes precedence over the environment variable.
      * Both are only evaluated if {@link ConfigFeature#ALLOW_MCONFIG_RUNTIME_SETTINGS} is set.
      * Features that only code may set ({@link ConfigFeature.SettingLevel#CODE_ONLY}) are refused. A limit that only
@@ -141,13 +141,15 @@ public class RuntimeConfigurator
             default:
                 break;
             }
-        // a core feature under its own name, or a module's runtime setting, declared in its descriptor
-        ConfigFeatureInterface feature = "FILE_MAX_SIZE".equals(name) ? ConfigFeature.FILE_MAX_SIZE : moduleSettings.get(name);
+        // a module's runtime setting, declared in its descriptor; or a deprecated alias of one (ModuleCatalogue)
+        ConfigFeatureInterface feature = moduleSettings.get(name);
         if (feature == null)
             {
             unknown.add(PREFIX+key);
             return true;
             }
+        if (!name.equals(feature.name()))
+            { settings.noteDeprecatedName(name, feature); } // warned once the logger exists, if it is an alias
         if (!feature.getSettingLevel().allowsDelegated())
             {
             return false;

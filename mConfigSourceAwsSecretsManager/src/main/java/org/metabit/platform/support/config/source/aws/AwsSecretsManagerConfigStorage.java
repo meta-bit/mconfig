@@ -136,6 +136,30 @@ public final class AwsSecretsManagerConfigStorage implements ConfigStorageInstan
             EventRecorder.recordSourceUnavailable(ctx, null, "AWS_SECRETS_INIT_FAILED",
                     "AWS Secrets Manager client failed to start: "+LogSafe.text(e.getMessage()));
             }
+        publishFacts(bootstrapCtx, cfg);
+        }
+
+    /**
+     * facts from the EC2 instance metadata service, if the bootstrap configuration switches it on ({@code publishFacts},
+     * default off: a network call at start, which off EC2 waits for the timeout). The default instance only, so the
+     * service is asked once per factory.
+     */
+    private void publishFacts(BootstrapConfigContext bootstrapCtx, Configuration cfg)
+        {
+        if (!STORAGE_ID.equals(instanceID))
+            { return; }
+        try
+            {
+            if (!Boolean.TRUE.equals(cfg.getBoolean("publishFacts")))
+                { return; }
+            long timeoutMs = cfg.getLong("metadataTimeoutMs");
+            AwsInstanceFacts.publish(bootstrapCtx.getFactsPublisher(AwsSecretsManagerModule.MODULE_ID), timeoutMs, logger);
+            }
+        catch (RuntimeException e) // a context without facts, an invalid setting
+            {
+            if (logger != null)
+                { logger.warn("AWS: facts not published: "+LogSafe.text(String.valueOf(e.getMessage()))); }
+            }
         }
 
     @Override
@@ -300,7 +324,13 @@ public final class AwsSecretsManagerConfigStorage implements ConfigStorageInstan
     @Override
     public URI getURIforConfigLocation(ConfigStorageLocation loc, String k, String f)
         {
-        return URI.create("aws-secrets://" + loc.toLocationString() + "/" + k);
+        // interim form until MLIB-214: aws-secrets:///<secret ID>/<key>, characters quoted by the URI constructor.
+        // (Up to 0.9.1 the location string went in, and its "[SCOPE]" made every entry URI invalid.)
+        String path = "/"+loc.getHandle()+(((k == null) || k.isEmpty()) ? "" : "/"+k);
+        try
+            { return new URI("aws-secrets", "", path, null, ((f == null) || f.isEmpty()) ? null : f); }
+        catch (java.net.URISyntaxException e)
+            { return null; } // no URI rather than an exception from a diagnostics call
         }
 
     @Override

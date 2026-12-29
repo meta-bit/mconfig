@@ -8,7 +8,9 @@ import org.metabit.platform.support.config.spi.ParseProblemReporter;
 import org.metabit.platform.support.config.spi.LogSafe;
 import org.metabit.platform.support.config.interfaces.*;
 import org.metabit.platform.support.config.schema.ConfigSchema;
-import org.metabit.platform.support.osdetection.OperatingSystem;
+import org.metabit.platform.support.config.source.filesystem.FilesystemFeatures;
+import org.metabit.platform.support.config.facts.OperatingSystem;
+import org.metabit.platform.support.config.facts.PlatformDetection;
 
 import org.metabit.platform.support.config.spi.PolicyLocationGuard;
 import java.io.File;
@@ -44,8 +46,24 @@ public class FileConfigStorage implements ConfigStorageInstance
 
     static
         {
-        SEARCH_PATH_INITIALIZERS.put(OperatingSystem.LINUX, new LinuxSearchPaths());
-        SEARCH_PATH_INITIALIZERS.put(OperatingSystem.ANDROID, new AndroidSearchPaths());
+        LinuxSearchPaths unix = new LinuxSearchPaths();
+        SEARCH_PATH_INITIALIZERS.put(OperatingSystem.LINUX, unix);
+        // the BSDs and Solaris: the Unix layout (XDG, /etc, /etc/opt, /usr/local/etc); detected since 0.9.2, before
+        // they got the fallback paths
+        SEARCH_PATH_INITIALIZERS.put(OperatingSystem.FREEBSD, unix);
+        SEARCH_PATH_INITIALIZERS.put(OperatingSystem.OPENBSD, unix);
+        SEARCH_PATH_INITIALIZERS.put(OperatingSystem.NETBSD, unix);
+        SEARCH_PATH_INITIALIZERS.put(OperatingSystem.SOLARIS, unix);
+        // detected since 0.9.2: AIX (before reported as Linux, so the same paths as before), and HP-UX, DragonFly BSD
+        // and QNX (before the fallback paths). z/OS, IBM i, Haiku and iOS are detected too, but keep the fallback paths
+        // until their own layouts have been reviewed.
+        SEARCH_PATH_INITIALIZERS.put(OperatingSystem.AIX, unix);
+        SEARCH_PATH_INITIALIZERS.put(OperatingSystem.HP_UX, unix);
+        SEARCH_PATH_INITIALIZERS.put(OperatingSystem.DRAGONFLY, unix);
+        SEARCH_PATH_INITIALIZERS.put(OperatingSystem.QNX, unix);
+        // Android is detected since 0.9.2 (before, it came out as Linux); it keeps the Linux paths until
+        // AndroidSearchPaths has been reviewed on a device
+        SEARCH_PATH_INITIALIZERS.put(OperatingSystem.ANDROID, unix);
         SEARCH_PATH_INITIALIZERS.put(OperatingSystem.WINDOWS, new WindowsSearchPaths());
         SEARCH_PATH_INITIALIZERS.put(OperatingSystem.MACOS, new MacOsSearchPaths());
         }
@@ -59,10 +77,12 @@ public class FileConfigStorage implements ConfigStorageInstance
     private FileChangeWatcher                    fileChangeWatcher;
     private boolean                              createMissingPaths;
     private boolean                              testMode;
-    private long                                 maxFileSize = 16L*1024*1024; // FILE_MAX_SIZE, from init()
+    private long                                 maxFileSize = 16L*1024*1024; // FILES_MAX_SIZE, from init()
     private Set<Path>                           additionalTestDirsList = new HashSet<>();
     private final Set<Path>                     preferredCreationDirs = new HashSet<>(); // per scope, by the OS's conventions
     private final Set<Path>                     reportedUnreadablePaths = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    // announced directories (systemd ConfigurationDirectory=) and their trust check, run again at every read (0.9.2)
+    private final Map<Path, java.util.function.Supplier<String>> announcedChecks = new java.util.concurrent.ConcurrentHashMap<>();
     /** {@inheritDoc} A subclass serving other directories (MountedDirectoryStorage) has its own ID. */
     @Override
     public String getProviderID() { return STORAGE_ID; }
@@ -105,8 +125,8 @@ public class FileConfigStorage implements ConfigStorageInstance
         FactorySettings settings = ctx.getSettings();
         this.createMissingPaths = Boolean.TRUE.equals(settings.getBoolean(ConfigFeature.CREATE_MISSING_PATHS));
         this.testMode = Boolean.TRUE.equals(settings.getBoolean(ConfigFeature.TEST_MODE));
-        Integer maxSize = settings.getInteger(ConfigFeature.FILE_MAX_SIZE);
-        this.maxFileSize = (maxSize != null) ? maxSize : ((Number) ConfigFeature.FILE_MAX_SIZE.getDefaultValue()).longValue();
+        Integer maxSize = settings.getInteger(FilesystemFeatures.MAX_SIZE);
+        this.maxFileSize = (maxSize != null) ? maxSize : ((Number) FilesystemFeatures.MAX_SIZE.getDefaultValue()).longValue();
 
         Map<String, ConfigFileFormatInterface> formatMap = new HashMap<>(); //@CHECK permanent field?
         // attach fileformats
@@ -141,21 +161,21 @@ public class FileConfigStorage implements ConfigStorageInstance
                 logger.error("none of the configuration file directories is accessible");
                 // we continue nevertheless; other config sources may take over.
                 }
-            // SECURITY: in TEST_MODE, we intentionally DO NOT use ADDITIONAL_USER_DIRECTORIES
-            // or ADDITIONAL_RUNTIME_DIRECTORIES to avoid accidental modification of real
+            // SECURITY: in TEST_MODE, we intentionally DO NOT use FILES_ADDITIONAL_USER_DIRECTORIES
+            // or FILES_ADDITIONAL_RUNTIME_DIRECTORIES to avoid accidental modification of real
             // production configuration data. Only directories specifically designated for tests
             // (via TESTMODE_DIRECTORIES or derived from src/test) are used.
             }
         else // normal operation.
             {
-            OperatingSystem os = settings.getObject(ConfigFeature.CURRENT_PLATFORM_OS, OperatingSystem.class);
+            OperatingSystem os = operatingSystemOf(ctx.getFacts());
             String companyName = settings.getString(ConfigFeature.COMPANY_NAME);
             String applicationName = settings.getString(ConfigFeature.APPLICATION_NAME);
             String subDir = settings.getString(ConfigFeature.SUB_PATH);
-            if (Boolean.TRUE.equals(settings.getBoolean(ConfigFeature.NO_DEFAULT_DIRECTORIES)))
+            if (Boolean.TRUE.equals(settings.getBoolean(FilesystemFeatures.NO_DEFAULT_DIRECTORIES)))
                 {
-                // only the directories given in ADDITIONAL_*_DIRECTORIES (since 0.9.1; e.g. mconfig --exclusive)
-                logger.debug("NO_DEFAULT_DIRECTORIES: the standard directories are not searched");
+                // only the directories given in FILES_ADDITIONAL_*_DIRECTORIES (since 0.9.1; e.g. mconfig --exclusive)
+                logger.debug("FILES_NO_DEFAULT_DIRECTORIES: the standard directories are not searched");
                 }
             else try
                 {
@@ -170,9 +190,9 @@ public class FileConfigStorage implements ConfigStorageInstance
                 logger.error("critical error during search location initialization - some default paths might be missing", e);
                 }
             // use RUNTIME settings.
-            prependToSearchlistScope(settings, ConfigFeature.ADDITIONAL_RUNTIME_DIRECTORIES, searchList, ConfigScope.RUNTIME);
+            prependToSearchlistScope(settings, FilesystemFeatures.ADDITIONAL_RUNTIME_DIRECTORIES, searchList, ConfigScope.RUNTIME);
             // now the same for the USER
-            prependToSearchlistScope(settings, ConfigFeature.ADDITIONAL_USER_DIRECTORIES, searchList, ConfigScope.USER);
+            prependToSearchlistScope(settings, FilesystemFeatures.ADDITIONAL_USER_DIRECTORIES, searchList, ConfigScope.USER);
             }
 
         // map format preferences for reading and writing from settings to ordered lists
@@ -190,6 +210,19 @@ public class FileConfigStorage implements ConfigStorageInstance
 
         this.defaultLocations = Collections.unmodifiableList(new ArrayList<>(searchList.getEntries()));
         return true;
+        }
+
+    /**
+     * the operating system whose directories are searched: the fact {@code os} (detected, or asserted by code or the
+     * component file, e.g. to look at another system's layout); without it, the running platform.
+     *
+     * @param facts the factory's facts; may be empty
+     * @return the operating system; {@link OperatingSystem#INVALID} if not known (fallback paths)
+     */
+    static OperatingSystem operatingSystemOf(ConfigFacts facts)
+        {
+        Optional<ConfigFact> fact = (facts == null) ? Optional.empty() : facts.get(ConfigFactKey.OS);
+        return fact.isPresent() ? OperatingSystem.fromName(fact.get().getDisplayValue()) : PlatformDetection.operatingSystem();
         }
 
     /** {@inheritDoc} The operating system's configuration directories (or the test directories), with their scopes. */
@@ -271,7 +304,7 @@ public class FileConfigStorage implements ConfigStorageInstance
 
     /**
      * try to read config.
-     * also, take notes whether it complies with the Scheme, and whether it is writeable
+     * also, take notes whether it complies with the schema, and whether it is writeable
      *
      * @param sanitizedConfigName
      * @param location
@@ -296,6 +329,12 @@ public class FileConfigStorage implements ConfigStorageInstance
 
         // Watch the parent directory for ANY new files appearing
         fileChangeWatcher.addDirectory(locationPath, location);
+
+        // a directory the platform announced (systemd ConfigurationDirectory=) is checked again at every read, so a
+        // directory that became writable for others delivers nothing; the old layers are then dropped (since 0.9.2).
+        // Still watched: once fixed, the next change reads it again.
+        if (!announcedDirectoryStillTrusted(locationPath, location, layeredCfg))
+            { return; }
 
         // First: the Main File (lowest priority)
         for (ConfigFileFormatInterface fileFormat : readFormatList)
@@ -345,9 +384,7 @@ public class FileConfigStorage implements ConfigStorageInstance
                         .remediation(ConfigEvent.Remediation.CHECK_PERMISSIONS)
                         .remediationMessage("Check read permissions for " + LogSafe.text(dotDPath.toAbsolutePath()))
                         .build();
-                // How to get context here?
-                // Actually FileConfigStorage.init(ctx) was called.
-                // I should store ctx in a field.
+                // the context comes from init(); without it, the warning above is all there is
                 if (this.ctx != null)
                     {
                     EventRecorder.record(event, this.ctx);
@@ -605,28 +642,17 @@ public class FileConfigStorage implements ConfigStorageInstance
                             {
                             continue;
                             }
-                        java.util.List<ConfigFileFormatInterface> formatListToUse = this.readFormatList;
-                        if (formatListToUse.isEmpty())
-                            {
-                            formatListToUse = this.fileFormats;
-                            }
-
                         if (file.isFile())
                             {
-                            // we need to strip the extension to get the config name.
-                            // but which extensions? Ideally those we have formats for.
-                            for (ConfigFileFormatInterface format : formatListToUse)
+                            // the config name is the file name without the extension of a format we have
+                            for (ConfigFileFormatInterface format : listingFormats())
                                 {
-                                for (String ext : format.getFilenameExtensions())
+                                String dotExt = matchingExtension(format, fileName);
+                                if (dotExt != null)
                                     {
-                                    String dotExt = ext.startsWith(".") ? ext : "."+ext;
-                                    if (fileName.endsWith(dotExt))
-                                        {
-                                        String configName = fileName.substring(0, fileName.length()-dotExt.length());
-                                        URI uri = getURIforConfigLocation(location, configName, null);
-                                        foundConfigs.add(new ConfigDiscoveryInfo(configName, location.getScope(), uri, format.getFormatID(), locationWriteable && file.canWrite()));
-                                        break;
-                                        }
+                                    String configName = fileName.substring(0, fileName.length()-dotExt.length());
+                                    URI uri = getURIforConfigLocation(location, configName, null);
+                                    foundConfigs.add(new ConfigDiscoveryInfo(configName, location.getScope(), uri, format.getFormatID(), locationWriteable && file.canWrite()));
                                     }
                                 }
                             }
@@ -677,6 +703,43 @@ public class FileConfigStorage implements ConfigStorageInstance
      * @param location  the location of the directory
      * @param directory the directory
      */
+    /**
+     * @return true unless the location is an announced directory whose trust check fails now (reported: WARNING and a
+     * SOURCE_UNAVAILABLE event, {@code FS_DISCOVERY_DIRECTORY_UNTRUSTED})
+     */
+    private boolean announcedDirectoryStillTrusted(Path directory, ConfigStorageLocation location, LayeredConfigurationInterface layeredCfg)
+        {
+        java.util.function.Supplier<String> recheck = announcedChecks.get(directory);
+        if (recheck == null)
+            { return true; }
+        String reason = recheck.get();
+        if (reason == null)
+            { return true; }
+        String message = "directory "+LogSafe.text(directory)+" ("+LogSafe.text(location.getOrigin())+") not read: "+LogSafe.text(reason);
+        if (logger != null)
+            { logger.warn(message); }
+        if (this.ctx != null)
+            {
+            ConfigEvent event = ConfigEventBuilder.create()
+                    .severity(ConfigEvent.Severity.WARNING)
+                    .domain(ConfigEvent.Domain.DISCOVERY)
+                    .kind(ConfigEvent.Kind.SOURCE_UNAVAILABLE)
+                    .detailCode("FS_DISCOVERY_DIRECTORY_UNTRUSTED")
+                    .message(message)
+                    .configName((layeredCfg == null) ? null : layeredCfg.getConfigName())
+                    .location(location)
+                    .scope(location.getScope())
+                    .remediation(ConfigEvent.Remediation.CHECK_PERMISSIONS)
+                    .remediationMessage("Only root (HOST) or the user (USER) may own and write "+LogSafe.text(directory)+" and its parent directories")
+                    .build();
+            if (layeredCfg != null)
+                { EventRecorder.record(event, layeredCfg, this.ctx); }
+            else
+                { EventRecorder.record(event, this.ctx); }
+            }
+        return false;
+        }
+
     private void reportUnreadableSearchPath(ConfigStorageLocation location, Path directory)
         {
         if (!reportedUnreadablePaths.add(directory.toAbsolutePath()))
@@ -774,7 +837,44 @@ public class FileConfigStorage implements ConfigStorageInstance
             }
         }
 
-    private void prependToSearchlistScope(FactorySettings settings, ConfigFeature additionalUserDirectories, SearchLocationList searchList, ConfigScope defaultScope)
+    /**
+     * a warning for an entry of {@code FILES_ADDITIONAL_*_DIRECTORIES} that is relative or contains {@code ..}
+     * (since 0.9.2, MLIB-210). Such entries are used, not refused: these settings come from code or the component
+     * file on the class path only, i.e. from the developers, never from a runtime setting (the filesystem module does
+     * not offer them as runtime settings; {@code AdditionalDirectoryWarningTest} keeps it so). Offering them as
+     * runtime settings would need the checks of {@code addPathToSearchList()}.
+     *
+     * @param setting the setting's name
+     * @param entry   the entry as given (with a scope prefix, if any)
+     * @param path    its path
+     * @param userDir the working directory relative paths resolve against; may be null
+     * @return the warning, or null if the entry is absolute and has no {@code ..}
+     */
+    static String doubtfulDirectoryEntry(String setting, String entry, Path path, String userDir)
+        {
+        boolean parentStep = false;
+        for (Path name : path)
+            {
+            if ("..".equals(name.toString()))
+                { parentStep = true; break; }
+            }
+        boolean relative = !path.isAbsolute();
+        if (!parentStep && !relative)
+            { return null; }
+        StringBuilder text = new StringBuilder(setting).append(" entry \"").append(LogSafe.text(entry)).append("\" is used, but");
+        if (relative)
+            {
+            text.append(" it is a relative path: it resolves against the working directory");
+            if (userDir != null)
+                { text.append(" (now ").append(LogSafe.text(userDir)).append(')'); }
+            text.append(", which depends on how the program is started");
+            }
+        if (parentStep)
+            { text.append(relative ? "; and" : "").append(" it contains \"..\", which leaves the directory it names"); }
+        return text.append(parentStep ? ". Use an absolute path without \"..\"." : ". Use an absolute path.").toString();
+        }
+
+    private void prependToSearchlistScope(FactorySettings settings, ConfigFeatureInterface additionalUserDirectories, SearchLocationList searchList, ConfigScope defaultScope)
         {
         String subpath = settings.getString(ConfigFeature.SUB_PATH);
         if (subpath == null) subpath = ""; // avoid nullPtr errors
@@ -813,6 +913,9 @@ public class FileConfigStorage implements ConfigStorageInstance
                     PolicyLocationGuard.checkApplicationLocation(settings, scope, additionalUserDirectories.name()+" entry \""+LogSafe.text(current)+"\"");
 
                     Path path = Paths.get(pathname);
+                    String doubtful = doubtfulDirectoryEntry(additionalUserDirectories.name(), current, path, System.getProperty("user.dir"));
+                    if (doubtful != null)
+                        { logger.warn(doubtful); }
                     if (!subpath.isEmpty())
                         { path = path.resolve(subpath); }
                     addDirectoryToSearchListIfAccessible(searchList, path, scope, false);
@@ -902,8 +1005,8 @@ public class FileConfigStorage implements ConfigStorageInstance
                     }
                 // the whole file is refused, never a partial layer
                 reportRefusedFile(location, fileformat, filePath, layeredCfg, "FS_DISCOVERY_FILE_TOO_LARGE",
-                        "larger than "+ConfigFeature.FILE_MAX_SIZE.name()+" ("+in.getMax()+" bytes); refused as a whole",
-                        "Make the file smaller, or raise "+ConfigFeature.FILE_MAX_SIZE.name()+" in code.");
+                        "larger than "+FilesystemFeatures.MAX_SIZE.name()+" ("+in.getMax()+" bytes); refused as a whole",
+                        "Make the file smaller, or raise "+FilesystemFeatures.MAX_SIZE.name()+" in code.");
                 return null;
                 }
             }
@@ -1075,6 +1178,7 @@ public class FileConfigStorage implements ConfigStorageInstance
             initializer = new DefaultSearchPaths();
             }
         initializer.initSearchPaths(searchList, companyName, applicationName, subDir, this);
+        addApplicationDirectories(searchList, os, applicationName, subDir);
 
         if (searchList.isEmpty())
             {
@@ -1085,6 +1189,102 @@ public class FileConfigStorage implements ConfigStorageInstance
         }
 
 
+
+    /** what the launch-folder detection reads; tests replace it */
+    ApplicationDirectory.Environment launchEnvironment = ApplicationDirectory.Environment.SYSTEM;
+
+    /**
+     * APPLICATION scope (since 0.9.2): the installation's folder, with {@code .config/<app>/<subPath>} and
+     * {@code <app>/<subPath>}. {@link FilesystemFeatures#APPLICATION_DIRECTORY} if set (every OS); otherwise, on
+     * Windows and macOS, the launch folder ({@link ApplicationDirectory}); on macOS not inside an {@code .app} bundle,
+     * whose resources are the shipped defaults. Other OSes have no launch-folder entry (yet).
+     */
+    void addApplicationDirectories(SearchLocationList searchList, OperatingSystem os, String applicationName, String subDir)
+        {
+        Path appDir = configuredApplicationDirectory();
+        if (appDir == null && (os == OperatingSystem.WINDOWS || os == OperatingSystem.MACOS))
+            {
+            ApplicationDirectory.Detected detected = ApplicationDirectory.detect(launchEnvironment);
+            appDir = detected.directory;
+            if (appDir != null && os == OperatingSystem.MACOS && MacOsSearchPaths.isInsideAppBundle(appDir))
+                {
+                logDebug("launch folder inside an application bundle, no APPLICATION directory: "+LogSafe.text(appDir.toString()));
+                appDir = null;
+                }
+            else if (appDir != null)
+                { logDebug("APPLICATION directory ("+detected.how+"): "+LogSafe.text(appDir.toString())); }
+            else
+                { logDebug("no APPLICATION directory: "+detected.how); }
+            }
+        if (os == OperatingSystem.WINDOWS)
+            { warnAboutFormerApplicationDirectory(appDir, applicationName, subDir); }
+        if (appDir != null)
+            {
+            addPathToSearchList(searchList, appDir.toString(), ConfigScope.APPLICATION, ".config", applicationName, subDir);
+            addPathToSearchList(searchList, appDir.toString(), ConfigScope.APPLICATION, applicationName, subDir);
+            }
+        }
+
+    /** {@link FilesystemFeatures#APPLICATION_DIRECTORY}: absolute, without {@code ..}; null if unset or not usable */
+    private Path configuredApplicationDirectory()
+        {
+        String value = (ctx == null) ? null : ctx.getSettings().getString(FilesystemFeatures.APPLICATION_DIRECTORY);
+        if (value == null || value.trim().isEmpty())
+            { return null; }
+        try
+            {
+            Path p = Paths.get(value.trim());
+            for (Path segment : p)
+                {
+                if ("..".equals(segment.toString()))
+                    {
+                    logWarn(FilesystemFeatures.APPLICATION_DIRECTORY.name()+" contains '..', ignored: "+LogSafe.text(value));
+                    return null;
+                    }
+                }
+            if (!p.isAbsolute())
+                {
+                logWarn(FilesystemFeatures.APPLICATION_DIRECTORY.name()+" is not an absolute path, ignored: "+LogSafe.text(value));
+                return null;
+                }
+            return p.normalize();
+            }
+        catch (InvalidPathException e)
+            {
+            logWarn(FilesystemFeatures.APPLICATION_DIRECTORY.name()+" is not a valid path, ignored: "+LogSafe.text(value));
+            return null;
+            }
+        }
+
+    /**
+     * Windows: until 0.9.1 the APPLICATION folder was the filesystem module's own folder. If configuration is still
+     * there and that folder is no longer searched, say so once. Remove in 0.9.10 (with the other 0.8/0.9.1 leftovers).
+     * macOS is not affected: before 0.9.2 macOS was not recognised and had no APPLICATION directory.
+     */
+    private void warnAboutFormerApplicationDirectory(Path appDir, String applicationName, String subDir)
+        {
+        Path former = ApplicationDirectory.libraryFolder(launchEnvironment);
+        if (former == null || former.equals(appDir) || applicationName == null || applicationName.isEmpty())
+            { return; }
+        Path[] candidates = { former.resolve(".config").resolve(applicationName), former.resolve(applicationName) };
+        for (Path candidate : candidates)
+            {
+            Path withSub = (subDir == null || subDir.isEmpty()) ? candidate : candidate.resolve(subDir);
+            if (Files.isDirectory(withSub))
+                {
+                logWarn("configuration in "+LogSafe.text(withSub.toString())+" is no longer read (the APPLICATION folder "
+                        +"until 0.9.1); the APPLICATION folder is now "
+                        +((appDir == null) ? "none (set FILES_APPLICATION_DIRECTORY)" : LogSafe.text(appDir.toString())));
+                return; // once
+                }
+            }
+        }
+
+    private void logDebug(String message)
+        {
+        if (logger != null)
+            { logger.debug(message); }
+        }
 
     /* "C:\path": a Windows drive letter, not a scope name. No scope name has a single letter. */
     static boolean isDriveLetter(String prefix)
@@ -1180,10 +1380,28 @@ public class FileConfigStorage implements ConfigStorageInstance
      */
     public boolean addDirectoryToSearchListIfAccessible(SearchLocationList searchList, final Path path, final ConfigScope scope, boolean atEnd)
         {
-        return addDirectoryToSearchList(searchList, path, scope, atEnd, false);
+        return addDirectoryToSearchList(searchList, path, scope, atEnd, false, null);
         }
 
-    private boolean addDirectoryToSearchList(SearchLocationList searchList, final Path path, final ConfigScope scope, boolean atEnd, boolean readOnly)
+    /**
+     * a directory the platform announced, at the end of its scope (highest), carrying why it was registered
+     * ({@link ConfigStorageLocation#getOrigin()}), e.g. systemd's {@code ConfigurationDirectory=} (since 0.9.2).
+     *
+     * @param searchList the search list to add to
+     * @param path       the directory, absolute and resolved
+     * @param scope      the scope for the new location
+     * @param origin     why it is registered, for diagnostics
+     * @param recheck    run before each read: null if the directory may still be trusted, else the reason; null for
+     *                   none
+     */
+    void addAnnouncedDirectoryToSearchList(SearchLocationList searchList, Path path, ConfigScope scope, String origin,
+                                           java.util.function.Supplier<String> recheck)
+        {
+        if (addDirectoryToSearchList(searchList, path, scope, true, false, origin) && (recheck != null))
+            { announcedChecks.put(path, recheck); }
+        }
+
+    private boolean addDirectoryToSearchList(SearchLocationList searchList, final Path path, final ConfigScope scope, boolean atEnd, boolean readOnly, String origin)
         {
         if (LogSafe.containsUnsafeCharacters(String.valueOf(path)))
             {
@@ -1198,6 +1416,8 @@ public class FileConfigStorage implements ConfigStorageInstance
             ConfigStorageLocation location = readOnly
                     ? ConfigStorageLocations.readOnly(scope, this, null, path)
                     : ConfigStorageLocations.of(scope, this, null, path);
+            if (origin != null)
+                { location = ConfigStorageLocations.withOrigin(location, origin); }
             // We add the location even if it doesn't exist (it might turn up later), and even if we may not
             // enter it (its permissions may change; the file watcher picks it up then). We perform basic sanity
             // checks if it DOES exist, and report what we cannot read: the caller would otherwise see a plausible,
@@ -1232,6 +1452,49 @@ public class FileConfigStorage implements ConfigStorageInstance
             logger.warn("Exception during directory access check for "+LogSafe.text(path), ex);
             return false;
             }
+        }
+
+    /** the formats whose extensions name configuration files when listing: the read formats, else all file formats */
+    private List<ConfigFileFormatInterface> listingFormats()
+        {
+        return ((readFormatList == null) || readFormatList.isEmpty()) ? fileFormats : readFormatList;
+        }
+
+    /**
+     * @param format   a file format
+     * @param fileName a file name
+     * @return the first of the format's extensions the name ends with, with its dot; null if none
+     */
+    private static String matchingExtension(ConfigFileFormatInterface format, String fileName)
+        {
+        for (String ext : format.getFilenameExtensions())
+            {
+            String dotExt = ext.startsWith(".") ? ext : "."+ext;
+            if (fileName.endsWith(dotExt))
+                { return dotExt; }
+            }
+        return null;
+        }
+
+    /**
+     * whether a file of this name in a search location is a configuration file to this storage: its name ends with
+     * an extension of an available format, as {@link #listAvailableConfigurations(ConfigStorageLocation)} counts it.
+     * Valid after {@link #init(ConfigFactoryContext)}.
+     *
+     * @param fileName the file name, without directories
+     * @return true if a format claims the name
+     */
+    protected boolean isConfigurationFileName(String fileName)
+        {
+        List<ConfigFileFormatInterface> formats = listingFormats();
+        if (formats == null)
+            { return false; }
+        for (ConfigFileFormatInterface format : formats)
+            {
+            if (matchingExtension(format, fileName) != null)
+                { return true; }
+            }
+        return false;
         }
 
     public static boolean isGhostFile(String fileName)
@@ -1317,17 +1580,17 @@ public class FileConfigStorage implements ConfigStorageInstance
 
     /**
      * Linux HOST scope: create new files in /etc/&lt;app&gt; instead of /etc/opt/&lt;company&gt;/&lt;app&gt;
-     * ({@link ConfigFeature#FILE_HOST_CREATE_LOCATION})
+     * ({@link FilesystemFeatures#HOST_CREATE_LOCATION})
      */
     boolean hostCreatesInEtc()
         {
-        String value = (ctx == null) ? null : ctx.getSettings().getString(ConfigFeature.FILE_HOST_CREATE_LOCATION);
+        String value = (ctx == null) ? null : ctx.getSettings().getString(FilesystemFeatures.HOST_CREATE_LOCATION);
         if (value == null || "OPT".equalsIgnoreCase(value.trim()))
             { return false; }
         if ("ETC".equalsIgnoreCase(value.trim()))
             { return true; }
         if (logger != null)
-            { logger.warn("FILE_HOST_CREATE_LOCATION \""+LogSafe.text(value)+"\" unknown (OPT or ETC); using OPT"); }
+            { logger.warn(FilesystemFeatures.HOST_CREATE_LOCATION.name()+" \""+LogSafe.text(value)+"\" unknown (OPT or ETC); using OPT"); }
         return false;
         }
 
@@ -1389,7 +1652,7 @@ public class FileConfigStorage implements ConfigStorageInstance
                         }
                     }
                 }
-            addDirectoryToSearchList(searchList, path, scope, true, readOnly);
+            addDirectoryToSearchList(searchList, path, scope, true, readOnly, null);
             return path;
             }
         catch (InvalidPathException|NullPointerException e)
@@ -1433,6 +1696,19 @@ public class FileConfigStorage implements ConfigStorageInstance
         {
         if (logger != null)
             { logger.info(message); }
+        }
+
+    void logWarn(String message)
+        {
+        if (logger != null)
+            { logger.warn(message); }
+        }
+
+    /** Linux: read systemd's {@code $CONFIGURATION_DIRECTORY} ({@link FilesystemFeatures#SYSTEMD_CONFIGURATION_DIRECTORY}) */
+    boolean readsSystemdConfigurationDirectory()
+        {
+        Boolean value = (ctx == null) ? null : ctx.getSettings().getBoolean(FilesystemFeatures.SYSTEMD_CONFIGURATION_DIRECTORY);
+        return !Boolean.FALSE.equals(value);
         }
 
 }

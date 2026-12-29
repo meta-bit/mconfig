@@ -34,66 +34,38 @@ package org.metabit.platform.support.config;
  *  Even I/O errors will be kept quiet and in the warning/error log, if we can
  *  provide the code with its configuration in the end.
  *  <br/>
- *  This will be thrown on code errors, e.g. imvalid config Schemes, invalid
+ *  This will be thrown on code errors, e.g. invalid config schemas, invalid
  *  call parameters,
- * 
- * @version $Id: $Id
  */
 public class ConfigException extends RuntimeException
 {
     private final ConfigExceptionReason reason;
 
     //used e.g. for invalid feature set calls
-    /**
-     * <p>Constructor for ConfigException.</p>
-     *
-     * @param s a {@link java.lang.String} object
-     */
     public ConfigException(String s)
         {
         super(s);
         reason = ConfigExceptionReason.REASON_IN_STRING;
         }
 
-    /**
-     * <p>Constructor for ConfigException.</p>
-     *
-     * @param e a {@link java.lang.Exception} object
-     */
     public ConfigException(Exception e)
         {
         super(e);
         reason = ConfigExceptionReason.REASON_IN_THROWABLE;
         }
 
-    /**
-     * <p>Constructor for ConfigException.</p>
-     *
-     * @param reason a {@link org.metabit.platform.support.config.ConfigException.ConfigExceptionReason} object
-     * @param e a {@link java.lang.Error} object
-     */
     public ConfigException(ConfigExceptionReason reason, Error e)
         {
         super(e);
         this.reason = reason;
         }
 
-    /**
-     * <p>Constructor for ConfigException.</p>
-     *
-     * @param err a {@link java.lang.Error} object
-     */
     public ConfigException(Error err)
         {
         super(err);
         reason = ConfigExceptionReason.REASON_IN_THROWABLE;
         }
 
-    /**
-     * <p>Constructor for ConfigException.</p>
-     *
-     * @param reason a {@link org.metabit.platform.support.config.ConfigException.ConfigExceptionReason} object
-     */
     public ConfigException(ConfigExceptionReason reason)
         {
         super(reason.name());
@@ -101,9 +73,6 @@ public class ConfigException extends RuntimeException
         }
 
     /**
-     * <p>Constructor for ConfigException.</p>
-     *
-     * @param reason a {@link org.metabit.platform.support.config.ConfigException.ConfigExceptionReason} object
      * @param detail detail message
      */
     public ConfigException(ConfigExceptionReason reason, String detail)
@@ -114,8 +83,6 @@ public class ConfigException extends RuntimeException
 
     /**
      * <p>Getter for the field <code>reason</code>.</p>
-     *
-     * @return a {@link org.metabit.platform.support.config.ConfigException.ConfigExceptionReason} object
      */
     public ConfigExceptionReason getReason() { return reason; }
 
@@ -137,7 +104,7 @@ public class ConfigException extends RuntimeException
         JAVA_SERVICE_CONFIGURATION_ERROR,
         KEY_FORMAT_INVALID,
         /**
-         * when in a config Scheme the default value does not match the validator.
+         * when in a config schema the default value does not match the validator.
          */
         DEFAULT_VALIDATOR_MISMATCH,
         /**
@@ -176,7 +143,7 @@ public class ConfigException extends RuntimeException
          */
         CONVERSION_FAILURE,
         /**
-         * when a configuration scheme contains features that are marked as mandatory
+         * when a configuration schema contains features that are marked as mandatory
          * but are not known to this version of the library.
          */
         UNKNOWN_MANDATORY_FEATURE

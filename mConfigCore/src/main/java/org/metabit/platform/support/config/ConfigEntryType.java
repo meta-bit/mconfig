@@ -1,11 +1,5 @@
 package org.metabit.platform.support.config;
 
-/**
- * <p>ConfigEntryType class.</p>
- *
- * 
- * @version $Id: $Id
- */
 public enum ConfigEntryType
 {
     /**

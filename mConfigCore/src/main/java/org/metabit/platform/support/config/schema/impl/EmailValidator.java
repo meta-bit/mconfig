@@ -11,7 +11,7 @@ import java.util.regex.Pattern;
  * Validator for email addresses (STRING or MULTIPLE_STRINGS).
  * Simple validation matching most common formats.
  * Not full RFC 5322 compliant (no quoted local-parts, IP literals, comments).
- * Use in scheme JSON: "validationPattern": "email"
+ * Use in schema JSON: "validationPattern": "email"
  */
 public class EmailValidator {
     private final Pattern pattern;
@@ -27,7 +27,7 @@ public class EmailValidator {
 
     public boolean validate(ConfigEntry entry) {
         try {
-            if (entry.getStorageType() == ConfigEntryType.MULTIPLE_STRINGS) {
+            if (entry.getStoredType() == ConfigEntryType.MULTIPLE_STRINGS) {
                 List<String> emails = entry.getValueAsStringList();
                 if (emails == null) return false;
                 for (String email : emails) {

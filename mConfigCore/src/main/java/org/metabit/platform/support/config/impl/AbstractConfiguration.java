@@ -234,6 +234,36 @@ public abstract class AbstractConfiguration implements Configuration
     public ConfigWriteResult put(String fullKey, List<String> value, EnumSet<ConfigScope> scopes) throws ConfigException
         { return putWithScopes(fullKey, value, ConfigEntryType.MULTIPLE_STRINGS, scopes); }
 
+    /** secret by source: copied where the entry is created ({@code ConfigEntryFactory}), since 0.9.2 */
+    @Override
+    public ConfigWriteResult put(String fullKey, SecretValue value, ConfigScope scope) throws ConfigException
+        { return putTyped(fullKey, value, entryTypeOf(value), scope); }
+
+    @Override
+    public ConfigWriteResult put(String fullKey, SecretValue value, EnumSet<ConfigScope> scopes) throws ConfigException
+        { return putWithScopes(fullKey, value, entryTypeOf(value), scopes); }
+
+    /**
+     * the entry type a secret value is held as: {@code STRING} for text secrets ({@code PLAIN_TEXT},
+     * {@code HASHED_TEXT}), {@code BYTES} for the binary ones, as {@code SecretConfigEntryLeaf.getType()} reports it.
+     *
+     * @param value the secret value; null gives {@code STRING}
+     * @return the entry type
+     */
+    static ConfigEntryType entryTypeOf(SecretValue value)
+        {
+        if (value == null || value.getType() == null)
+            { return ConfigEntryType.STRING; }
+        switch (value.getType())
+            {
+            case PLAIN_TEXT:
+            case HASHED_TEXT:
+                return ConfigEntryType.STRING;
+            default:
+                return ConfigEntryType.BYTES;
+            }
+        }
+
     private ConfigWriteResult putWithScopes(String fullKey, Object value, ConfigEntryType type, EnumSet<ConfigScope> scopes)
             throws ConfigException
         {

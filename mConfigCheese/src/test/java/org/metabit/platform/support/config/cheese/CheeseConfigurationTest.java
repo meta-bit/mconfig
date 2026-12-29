@@ -48,4 +48,22 @@ public class CheeseConfigurationTest
         // but really, use a default file in the resources directory, subdir .config - it's not that hard.
         }
 
+    /** the trace is the wrapped configuration's; it threw UnsupportedOperationException before 0.9.2 (MLIB-189) */
+    @Test
+    public void traceIsTheWrappedConfigurationsTrace() throws Exception
+        {
+        try (ConfigFactory factory = ConfigFactoryBuilder.create("metabit", "testApp").setTestMode(true).build())
+            {
+            Configuration baseConfig = factory.getConfig("testConfig");
+            baseConfig.put("traced.key", "inSession", org.metabit.platform.support.config.ConfigScope.SESSION);
+            baseConfig.put("traced.key", "inRuntime", org.metabit.platform.support.config.ConfigScope.RUNTIME);
+            CheeseConfiguration cheeseConfig = new CheeseConfiguration(baseConfig);
+            java.util.List<org.metabit.platform.support.config.ConfigEntry> trace = cheeseConfig.getEntryTrace("traced.key");
+            assertEquals(baseConfig.getEntryTrace("traced.key").size(), trace.size());
+            assertEquals(2, trace.size());
+            assertEquals("inRuntime", trace.get(0).getValueAsString());
+            assertEquals("inSession", trace.get(1).getValueAsString());
+            }
+        }
+
 }

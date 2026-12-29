@@ -4,8 +4,6 @@ package org.metabit.platform.support.config;
 ///
 /// This is a reduced and updated version of the original metabit MAUS concept from 1998.
 ///
-/// @version $Id: $Id
-///
 /// enums have a built-in compareTo() method, which is supposed to sort by their ordinals.
 /// Java enum ordinals are the enum's entries in order of declaration, starting with 0 for the first entry.
 ///

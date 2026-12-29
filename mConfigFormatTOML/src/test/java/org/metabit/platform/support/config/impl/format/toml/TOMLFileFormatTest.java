@@ -440,7 +440,7 @@ class TOMLFileFormatTest
         assertEquals(type, layer.getEntry(key).getType());
         }
 
-    private static final class TestConfigLocation implements ConfigStorageLocation
+    static final class TestConfigLocation implements ConfigStorageLocation
         {
         @Override
         public String toLocationString()

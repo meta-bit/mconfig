@@ -26,25 +26,25 @@ public final class NullConfigSchema implements ConfigSchema
     @Override
     public void addSchemaEntry(String format1)
     {
-        // No-op for permissive scheme
+        // No-op for permissive schema
     }
 
     @Override
     public void addSchemaEntry(String fullKey, org.metabit.platform.support.config.ConfigEntryType type, String validitySchema, Object defaultValue, String description, java.util.EnumSet<org.metabit.platform.support.config.ConfigEntry.ConfigEntryFlags> flags, java.util.EnumSet<org.metabit.platform.support.config.ConfigScope> scopes)
     {
-        // No-op for permissive scheme
+        // No-op for permissive schema
     }
 
     @Override
     public void addSchemaEntry(ConfigSchemaEntry entry)
     {
-        // No-op for permissive scheme
+        // No-op for permissive schema
     }
 
     @Override
     public void transferDefaults(DefaultsSink defaultLayer)
     {
-        // No-op for permissive scheme
+        // No-op for permissive schema
     }
 
     @Override

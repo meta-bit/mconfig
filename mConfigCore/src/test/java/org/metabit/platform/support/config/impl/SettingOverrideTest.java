@@ -3,6 +3,8 @@ package org.metabit.platform.support.config.impl;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.metabit.platform.support.config.*;
+import org.metabit.platform.support.config.interfaces.ConfigModuleDescriptor;
+import org.metabit.platform.support.config.interfaces.ConfigModuleInterface;
 
 import java.lang.reflect.Field;
 import java.net.URL;
@@ -17,44 +19,56 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * MLIB-181: {@link ConfigFeature.SettingOverride}. A value from outside code (runtime settings, component file) may
  * move a feature only the way its override allows, compared with the code value or the default.
+ * <p>
+ * Core has no lower-only setting of its own since 0.9.2 (the file size limit moved to the filesystem module, as
+ * {@code FILES_MAX_SIZE}); a test module declares one here, as modules do.
  */
 class SettingOverrideTest
 {
     private static final int DEFAULT_MAX = 16*1024*1024;
 
+    /** a size limit like the filesystem module's FILES_MAX_SIZE */
+    private static final ConfigFeatureInterface LIMIT = new ConfigFeatureBase("OVRTEST_LIMIT", ConfigFeature.ValueType.NUMBER, DEFAULT_MAX)
+            .withSettingOverride(ConfigFeature.SettingOverride.USE_MINIMUM);
     private static final ConfigFeatureInterface LOOSENS = new ConfigFeatureBase("OVRTEST_LOOSENS", ConfigFeature.ValueType.BOOLEAN, false)
             .withSettingOverride(ConfigFeature.SettingOverride.USE_MINIMUM);
     private static final ConfigFeatureInterface TIGHTENS = new ConfigFeatureBase("OVRTEST_TIGHTENS", ConfigFeature.ValueType.BOOLEAN, false)
             .withSettingOverride(ConfigFeature.SettingOverride.USE_MAXIMUM);
 
+    private static final ConfigModuleInterface MODULE = ()->ConfigModuleDescriptor.builder("ovrtest")
+            .capability("ovrtest", "OVRTEST_")
+            .feature(LIMIT)
+            .runtimeSetting(LIMIT.name(), LIMIT)
+            .build();
+
     // ---- the rule itself --------------------------------------------------------------------------------------
 
     @Test
-    void fileMaxSizeIsUseMinimumWithA16MiBDefault()
+    void coreFeaturesReplace()
         {
-        assertEquals(ConfigFeature.SettingOverride.USE_MINIMUM, ConfigFeature.FILE_MAX_SIZE.getSettingOverride());
-        assertEquals(DEFAULT_MAX, new ConfigFactorySettings().getInteger(ConfigFeature.FILE_MAX_SIZE));
-        assertEquals(ConfigFeature.SettingOverride.REPLACE, ConfigFeature.EVENTS_MAX_FACTORY.getSettingOverride(), "other features unchanged");
+        for (ConfigFeature f : ConfigFeature.values())
+            { assertEquals(ConfigFeature.SettingOverride.REPLACE, f.getSettingOverride(), f.name()); }
+        assertEquals(DEFAULT_MAX, new ConfigFactorySettings().getInteger(LIMIT), "a module feature's default");
         }
 
     @Test
     void useMinimumTakesLowerAndEqualValuesOnly()
         {
         ConfigFactorySettings s = new ConfigFactorySettings();
-        assertFalse(SelfConfigurator.violatesOverride(s, ConfigFeature.FILE_MAX_SIZE, "1024"));
-        assertFalse(SelfConfigurator.violatesOverride(s, ConfigFeature.FILE_MAX_SIZE, String.valueOf(DEFAULT_MAX)));
-        assertTrue(SelfConfigurator.violatesOverride(s, ConfigFeature.FILE_MAX_SIZE, String.valueOf(DEFAULT_MAX+1)));
-        assertTrue(SelfConfigurator.violatesOverride(s, ConfigFeature.FILE_MAX_SIZE, " 99999999999 "), "beyond int range, still a raise");
-        assertFalse(SelfConfigurator.violatesOverride(s, ConfigFeature.FILE_MAX_SIZE, "many"), "not a number: left to applying it, which reports it");
+        assertFalse(SelfConfigurator.violatesOverride(s, LIMIT, "1024"));
+        assertFalse(SelfConfigurator.violatesOverride(s, LIMIT, String.valueOf(DEFAULT_MAX)));
+        assertTrue(SelfConfigurator.violatesOverride(s, LIMIT, String.valueOf(DEFAULT_MAX+1)));
+        assertTrue(SelfConfigurator.violatesOverride(s, LIMIT, " 99999999999 "), "beyond int range, still a raise");
+        assertFalse(SelfConfigurator.violatesOverride(s, LIMIT, "many"), "not a number: left to applying it, which reports it");
         }
 
     @Test
     void comparedWithTheValueSetInCode()
         {
         ConfigFactorySettings s = new ConfigFactorySettings();
-        s.setInteger(ConfigFeature.FILE_MAX_SIZE, 64*1024*1024); // code raised it
-        assertFalse(SelfConfigurator.violatesOverride(s, ConfigFeature.FILE_MAX_SIZE, String.valueOf(32*1024*1024)), "above the default, below code");
-        assertTrue(SelfConfigurator.violatesOverride(s, ConfigFeature.FILE_MAX_SIZE, String.valueOf(64*1024*1024+1)));
+        s.setInteger(LIMIT, 64*1024*1024); // code raised it
+        assertFalse(SelfConfigurator.violatesOverride(s, LIMIT, String.valueOf(32*1024*1024)), "above the default, below code");
+        assertTrue(SelfConfigurator.violatesOverride(s, LIMIT, String.valueOf(64*1024*1024+1)));
         }
 
     @Test
@@ -101,17 +115,26 @@ class SettingOverrideTest
         {
         ConfigFactorySettings s = runtimeDelegated();
         List<String> overridden = new ArrayList<>();
-        RuntimeConfigurator.applyRuntimeSettingsFromEnvVars(s, Collections.singletonMap("MCONFIG_RUNTIME_FILE_MAX_SIZE", "4096"),
-                Collections.<String, ConfigFeatureInterface>emptyMap(), new ArrayList<>(), overridden);
-        assertEquals(4096, s.getInteger(ConfigFeature.FILE_MAX_SIZE));
+        RuntimeConfigurator.applyRuntimeSettingsFromEnvVars(s, Collections.singletonMap("MCONFIG_RUNTIME_OVRTEST_LIMIT", "4096"),
+                Collections.singletonMap("OVRTEST_LIMIT", LIMIT), new ArrayList<>(), overridden);
+        assertEquals(4096, s.getInteger(LIMIT));
         assertTrue(overridden.isEmpty());
 
         s = runtimeDelegated();
-        RuntimeConfigurator.applyRuntimeSettingsFromEnvVars(s, Collections.singletonMap("MCONFIG_RUNTIME_FILE_MAX_SIZE", "1000000000"),
-                Collections.<String, ConfigFeatureInterface>emptyMap(), new ArrayList<>(), overridden);
-        assertEquals(DEFAULT_MAX, s.getInteger(ConfigFeature.FILE_MAX_SIZE));
+        RuntimeConfigurator.applyRuntimeSettingsFromEnvVars(s, Collections.singletonMap("MCONFIG_RUNTIME_OVRTEST_LIMIT", "1000000000"),
+                Collections.singletonMap("OVRTEST_LIMIT", LIMIT), new ArrayList<>(), overridden);
+        assertEquals(DEFAULT_MAX, s.getInteger(LIMIT));
         assertEquals(1, overridden.size());
-        assertTrue(overridden.get(0).contains("may only lower FILE_MAX_SIZE"), overridden.get(0));
+        assertTrue(overridden.get(0).contains("may only lower OVRTEST_LIMIT"), overridden.get(0));
+        }
+
+    @Test
+    void theFormerCoreRuntimeSettingFileMaxSizeIsNoLongerCores()
+        {
+        List<String> unknown = new ArrayList<>();
+        RuntimeConfigurator.applyRuntimeSettingsFromEnvVars(runtimeDelegated(), Collections.singletonMap("MCONFIG_RUNTIME_FILE_MAX_SIZE", "4096"),
+                Collections.<String, ConfigFeatureInterface>emptyMap(), unknown, new ArrayList<>());
+        assertEquals(Collections.singletonList("MCONFIG_RUNTIME_FILE_MAX_SIZE"), unknown, "without the filesystem module nobody offers it");
         }
 
     @Test
@@ -131,16 +154,16 @@ class SettingOverrideTest
     @Test
     void componentFileMayLowerTheLimit(@TempDir Path tmp) throws Exception
         {
-        assertEquals(1024, buildWithComponentFile(tmp, "FILE_MAX_SIZE=1024\n", null, tmp.resolve("log.txt")));
+        assertEquals(1024, buildWithComponentFile(tmp, "OVRTEST_LIMIT=1024\n", null, tmp.resolve("log.txt")));
         }
 
     @Test
     void componentFileMayNotRaiseTheLimit(@TempDir Path tmp) throws Exception
         {
         Path log = tmp.resolve("log.txt");
-        assertEquals(DEFAULT_MAX, buildWithComponentFile(tmp, "FILE_MAX_SIZE=999999999\n", null, log));
+        assertEquals(DEFAULT_MAX, buildWithComponentFile(tmp, "OVRTEST_LIMIT=999999999\n", null, log));
         String text = new String(Files.readAllBytes(log), StandardCharsets.UTF_8);
-        assertTrue(text.contains("ignoring FILE_MAX_SIZE = 999999999"), text);
+        assertTrue(text.contains("ignoring OVRTEST_LIMIT = 999999999"), text);
         assertTrue(text.contains("only code may raise it"), text);
         }
 
@@ -148,38 +171,39 @@ class SettingOverrideTest
     void codeMayRaiseTheLimitAndTheComponentFileMayLowerBelowIt(@TempDir Path tmp) throws Exception
         {
         assertEquals(64*1024*1024, buildWithComponentFile(tmp, "", 64*1024*1024, tmp.resolve("log.txt")));
-        assertEquals(32*1024*1024, buildWithComponentFile(tmp, "FILE_MAX_SIZE=33554432\n", 64*1024*1024, tmp.resolve("log2.txt")),
+        assertEquals(32*1024*1024, buildWithComponentFile(tmp, "OVRTEST_LIMIT=33554432\n", 64*1024*1024, tmp.resolve("log2.txt")),
                 "the minimum over all levels: the file lowers below the code value");
         }
 
     @Test
     void componentFileMayNotRaiseAboveTheCodeValue(@TempDir Path tmp) throws Exception
         {
-        assertEquals(64*1024*1024, buildWithComponentFile(tmp, "FILE_MAX_SIZE=99999999999\n", 64*1024*1024, tmp.resolve("log.txt")));
+        assertEquals(64*1024*1024, buildWithComponentFile(tmp, "OVRTEST_LIMIT=99999999999\n", 64*1024*1024, tmp.resolve("log.txt")));
         }
 
     @Test
     void runtimeSettingThatRaisesIsReportedAtBuild(@TempDir Path tmp) throws Exception
         {
         Path log = tmp.resolve("log.txt");
-        String saved = System.getProperty("mconfig.runtime.file.max.size");
-        System.setProperty("mconfig.runtime.file.max.size", "999999999");
+        String saved = System.getProperty("mconfig.runtime.ovrtest.limit");
+        System.setProperty("mconfig.runtime.ovrtest.limit", "999999999");
         try
             {
             DefaultConfigFactoryBuilder b = new DefaultConfigFactoryBuilder("ACME", "overrideRuntimeApp");
             b.setTestMode(true);
             b.setFeature(ConfigFeature.ALLOW_MCONFIG_RUNTIME_SETTINGS, true);
             b.setFeature(ConfigFeature.LOGGING_REDIRECT_TARGET, "file:"+log);
+            b.additionalModulesForTest.add(MODULE);
             try (ConfigFactory factory = b.build())
                 {
-                assertEquals(DEFAULT_MAX, settingsOf(factory).getInteger(ConfigFeature.FILE_MAX_SIZE));
+                assertEquals(DEFAULT_MAX, settingsOf(factory).getInteger(LIMIT));
                 }
             String text = new String(Files.readAllBytes(log), StandardCharsets.UTF_8);
-            assertTrue(text.contains("runtime setting MCONFIG_RUNTIME_FILE_MAX_SIZE=999999999 ignored: it may only lower FILE_MAX_SIZE"), text);
+            assertTrue(text.contains("runtime setting MCONFIG_RUNTIME_OVRTEST_LIMIT=999999999 ignored: it may only lower OVRTEST_LIMIT"), text);
             }
         finally
             {
-            if (saved == null) System.clearProperty("mconfig.runtime.file.max.size"); else System.setProperty("mconfig.runtime.file.max.size", saved);
+            if (saved == null) System.clearProperty("mconfig.runtime.ovrtest.limit"); else System.setProperty("mconfig.runtime.ovrtest.limit", saved);
             }
         }
 
@@ -192,7 +216,7 @@ class SettingOverrideTest
         return s;
         }
 
-    /** builds a factory whose class path has a component file with the given content; returns FILE_MAX_SIZE. */
+    /** builds a factory whose class path has a component file with the given content; returns OVRTEST_LIMIT. */
     private static int buildWithComponentFile(Path tmp, String componentFile, Integer codeValue, Path log) throws Exception
         {
         Path dir = tmp.resolve("cp/.config/ACME/overrideApp");
@@ -207,11 +231,12 @@ class SettingOverrideTest
             b.setTestMode(true);
             b.setFeature(ConfigFeature.USE_CONTEXT_CLASS_LOADER, true);
             b.setFeature(ConfigFeature.LOGGING_REDIRECT_TARGET, "file:"+log);
+            b.additionalModulesForTest.add(MODULE);
             if (codeValue != null)
-                { b.setFeature(ConfigFeature.FILE_MAX_SIZE, codeValue); }
+                { b.setFeature(LIMIT, codeValue); }
             try (ConfigFactory factory = b.build())
                 {
-                return settingsOf(factory).getInteger(ConfigFeature.FILE_MAX_SIZE);
+                return settingsOf(factory).getInteger(LIMIT);
                 }
             }
         finally

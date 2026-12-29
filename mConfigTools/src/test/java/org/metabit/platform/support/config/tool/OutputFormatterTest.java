@@ -26,6 +26,47 @@ class OutputFormatterTest
         assertTrue(yaml.contains("value"));
         }
 
+    /* YAML output reads back with the types written: numbers as numbers without tags, strings that look like
+       other types stay strings, long values on one line, enums as their names */
+    @Test
+    void yamlOutputReadsBackWithItsTypes()
+        {
+        String longValue = "/very/long/path/"+"segment/".repeat(20)+"end";
+        Map<String, Object> nested = OutputFormatter.newLinkedMap();
+        nested.put("port", new java.math.BigDecimal("8080"));
+        nested.put("pi", new java.math.BigDecimal("3.14"));
+        nested.put("huge", new java.math.BigDecimal("123456789012345678901234567890"));
+        nested.put("tiny", new java.math.BigDecimal("1E-7"));
+        nested.put("enabled", Boolean.TRUE);
+        Map<String, Object> data = OutputFormatter.newLinkedMap();
+        data.put("server", nested);
+        data.put("secret", org.metabit.platform.support.config.spi.SecretRedaction.REDACTED);
+        data.put("portText", "8080");
+        data.put("yesText", "yes");
+        data.put("scope", org.metabit.platform.support.config.ConfigScope.USER);
+        data.put("list", java.util.Arrays.asList("a", "b: c", null));
+        data.put("long", longValue);
+
+        String yaml = OutputFormatter.toYaml(data);
+        assertTrue(yaml.startsWith("---"), yaml);
+        assertTrue(!yaml.contains("!!"), "no type tags in the output: "+yaml);
+        assertTrue(yaml.contains(longValue), "long values stay on one line: "+yaml);
+
+        Map<?, ?> read = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.SafeConstructor(new org.yaml.snakeyaml.LoaderOptions())).load(yaml);
+        Map<?, ?> server = (Map<?, ?>) read.get("server");
+        assertEquals(8080, server.get("port"));
+        assertEquals(3.14, server.get("pi"));
+        assertEquals(new java.math.BigInteger("123456789012345678901234567890"), server.get("huge"));
+        assertEquals(1.0E-7, server.get("tiny"));
+        assertEquals(Boolean.TRUE, server.get("enabled"));
+        assertEquals(org.metabit.platform.support.config.spi.SecretRedaction.REDACTED, read.get("secret"));
+        assertEquals("8080", read.get("portText"));
+        assertEquals("yes", read.get("yesText"));
+        assertEquals("USER", read.get("scope"));
+        assertEquals(java.util.Arrays.asList("a", "b: c", null), read.get("list"));
+        assertEquals(longValue, read.get("long"));
+        }
+
     @Test
     void testTomlOutputContainsKey()
         {

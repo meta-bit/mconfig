@@ -33,8 +33,62 @@ markdown_extensions:
           format: !!python/name:pymdownx.superfences.fence_div_format
 #  - pymdownx.highlight
 
+# Placeholders at the old file names: released JARs (0.8.17 to 0.9.1) link to them on GitHub. Remove at 1.0.
+exclude_docs: |
+  /13_getting_started.md
+  /15_test_mode.md
+  /48_migrating_to_0_9.md
+
 plugins:
   - search
+# The pages had numbered file names until 0.9.1 (renamed 2026-12-27). Each old address gets a page that forwards
+# to the new one and names it as canonical. Needs mkdocs-redirects (requirements.txt).
+  - redirects:
+      redirect_maps:
+        11_what_is_mconfig.md: what-is-mconfig.md
+        12_features_and_use_cases.md: features-and-use-cases.md
+        13_getting_started.md: getting-started.md
+        14_regular_use.md: regular-use.md
+        15_test_mode.md: test-mode.md
+        16_configuring_mconfig.md: configuring-mconfig.md
+        20_scopes.md: scopes.md
+        21_how_it_works.md: how-it-works.md
+        22_priorities_and_hierarchies.md: priorities-and-hierarchies.md
+        23_configuration_schemas.md: configuration-schemas.md
+        24_comment_handling.md: comment-handling.md
+        25_config_features.md: config-features.md
+        26_secrets_concept.md: secrets-concept.md
+        27_context_facts.md: context-facts.md
+        28_security_model.md: security-model.md
+        31_writing_configurations.md: writing-configurations.md
+        32_updates.md: updates.md
+        33_getting_information.md: getting-information.md
+        34_definitions_and_valid_values.md: definitions-and-valid-values.md
+        35_handling_secrets.md: handling-secrets.md
+        36_windows_registry.md: windows-registry.md
+        37_extensions_and_advanced_use.md: extensions-and-advanced-use.md
+        38_code_improvements.md: code-improvements.md
+        39_utilities_and_adapters.md: utilities-and-adapters.md
+        41_mconfig_tool.md: mconfig-tool.md
+        42_logging.md: logging.md
+        43_faq.md: faq.md
+        44_design_consolidated.md: design.md
+        45_events.md: config-events.md
+        46_versions.md: versions.md
+        47_glossary.md: glossary.md
+        48_migrating_to_0_9.md: migrating-to-0-9.md
+        50_contributing.md: contributing.md
+        51_legal.md: legal.md
+        52_ai_guidance.md: ai-guidance.md
+        53_links.md: links.md
+        snippets.md: api-quick-reference.md
+        examples/advanced_configuration_handling.md: examples/advanced-configuration-handling.md
+        examples/configuration_views.md: examples/configuration-views.md
+        examples/extension_features.md: examples/extension-features.md
+        examples/handling_crypto_keys_and_certificates.md: examples/handling-crypto-keys-and-certificates.md
+        examples/integration_with_cicd.md: examples/integration-with-cicd.md
+        examples/simple_configuration_loading.md: examples/simple-configuration-loading.md
+        examples/testing_configurations.md: examples/testing-configurations.md
 
 # the readthedocs theme does not load Mermaid by itself (material would)
 extra_javascript:
@@ -44,56 +98,59 @@ extra_javascript:
 nav:
   - Home: index.md
   - Part 1 Introduction & Basics:
-      - 1.1 What is mConfig?: 11_what_is_mconfig.md
-      - 1.2 Features and Use Cases: 12_features_and_use_cases.md
-      - 1.3 Getting Started: 13_getting_started.md
-      - 1.4 Regular Use: 14_regular_use.md
-      - 1.5 Test Mode: 15_test_mode.md
-      - 1.6 Configuring mConfig and its Modules: 16_configuring_mconfig.md
+      - 1.1 What is mConfig?: what-is-mconfig.md
+      - 1.2 Features and Use Cases: features-and-use-cases.md
+      - 1.3 Getting Started: getting-started.md
+      - 1.4 Regular Use: regular-use.md
+      - 1.5 Test Mode: test-mode.md
+      - 1.6 Configuring mConfig and its Modules: configuring-mconfig.md
   - Part 2 Core Concepts:
-      - 2.0 Scopes: 20_scopes.md
-      - 2.1 How it Works: 21_how_it_works.md
-      - 2.2 Priorities and Hierarchies: 22_priorities_and_hierarchies.md
-      - 2.3 Configuration Schemas: 23_configuration_schemas.md
-      - 2.4 Comment Handling: 24_comment_handling.md
-      - 2.5 Config Features: 25_config_features.md
-      - 2.6 Secrets Concept: 26_secrets_concept.md
-  - Part 3 Advanced Topics:
-      - 3.1 Writing Configurations: 31_writing_configurations.md
-      - 3.2 Updates: 32_updates.md
-      - 3.3 Getting Information: 33_getting_information.md
-      - 3.4 Definitions and Valid Values: 34_definitions_and_valid_values.md
-      - 3.5 Config Events: 45_events.md
-      - 3.6 Handling Secrets: 35_handling_secrets.md
-      - 3.7 Windows Registry Access: 36_windows_registry.md
-      - 3.8 Extensions and Advanced Use: 37_extensions_and_advanced_use.md
-      - 3.9 Utilities and Adapters: 39_utilities_and_adapters.md
-      - "3.10 Better Practice: Replace This With That": 38_code_improvements.md
-      - 3.11 Experimental POJO Mapping: https://github.com/meta-bit/mconfig/blob/master/mConfigMapper/README.md
-  - Part 4 Reference:
-      - 4.1 mConfig Tool: 41_mconfig_tool.md
-      - 4.2 Logging: 42_logging.md
-      - 4.3 FAQ: 43_faq.md
-      - 4.4 Design Consolidated: 44_design_consolidated.md
-      - 4.5 Versions: 46_versions.md
-      - 4.6 Glossary: 47_glossary.md
-      - 4.7 Snippets Reference: snippets.md
-      - 4.8 Migrating to 0.9: 48_migrating_to_0_9.md
+      - 2.1 Scopes: scopes.md
+      - 2.2 How it Works: how-it-works.md
+      - 2.3 Priorities and Hierarchies: priorities-and-hierarchies.md
+      - 2.4 Configuration Schemas: configuration-schemas.md
+      - 2.5 Secrets Concept: secrets-concept.md
+      - 2.6 Security Model: security-model.md
+      - 2.7 Context Facts: context-facts.md
+      - 2.8 Design Consolidated: design.md
+  - Part 3 Using mConfig:
+      - 3.1 Writing Configurations: writing-configurations.md
+      - 3.2 Comment Handling: comment-handling.md
+      - 3.3 Updates: updates.md
+      - 3.4 Config Events: config-events.md
+      - 3.5 Getting Information: getting-information.md
+      - 3.6 Logging: logging.md
+      - 3.7 Handling Secrets: handling-secrets.md
+      - 3.8 Windows Registry Access: windows-registry.md
+      - 3.9 Utilities and Adapters: utilities-and-adapters.md
+      - 3.10 Extensions and Advanced Use: extensions-and-advanced-use.md
+      - "3.11 Better Practice: Replace This With That": code-improvements.md
+      - 3.12 Experimental POJO Mapping: https://github.com/meta-bit/mconfig/blob/master/mConfigMapper/README.md
   - Examples:
       - Overview: examples/index.md
-      - Simple Configuration Loading: examples/simple_configuration_loading.md
-      - Advanced Configuration Handling: examples/advanced_configuration_handling.md
-      - Integration with CI/CD: examples/integration_with_cicd.md
-      - Testing Configurations: examples/testing_configurations.md
+      - Simple Configuration Loading: examples/simple-configuration-loading.md
+      - Advanced Configuration Handling: examples/advanced-configuration-handling.md
+      - Integration with CI/CD: examples/integration-with-cicd.md
+      - Testing Configurations: examples/testing-configurations.md
       - mConfig Modules: examples/mconfig-modules.md
       - JPMS (Java Modules): examples/java-modules.md
-      - Configuration Views: examples/configuration_views.md
+      - Configuration Views: examples/configuration-views.md
       - ZooKeeper: examples/zookeeper.md
-      - Handling Crypto Keys and Certificates: examples/handling_crypto_keys_and_certificates.md
+      - Handling Crypto Keys and Certificates: examples/handling-crypto-keys-and-certificates.md
       - Schemas: examples/schemas.md
-      - Extension Features: examples/extension_features.md
-  - Part 5 Project:
-      - 5.1 Contributing: 50_contributing.md
-      - 5.2 Legal: 51_legal.md
-      - 5.3 AI Guidance: 52_ai_guidance.md
-      - 5.4 Links: 53_links.md
+      - Extension Features: examples/extension-features.md
+  - Part 4 Reference:
+      - 4.1 mConfig Tool: mconfig-tool.md
+      - 4.2 Config Features: config-features.md
+      - 4.3 API Quick Reference: api-quick-reference.md
+      - 4.4 Definitions and Valid Values: definitions-and-valid-values.md
+      - 4.5 Glossary: glossary.md
+      - 4.6 FAQ: faq.md
+  - Part 5 Versions and Upgrades:
+      - 5.1 Versions: versions.md
+      - 5.2 Migrating to 0.9: migrating-to-0-9.md
+  - Part 6 Project:
+      - 6.1 Contributing: contributing.md
+      - 6.2 Legal: legal.md
+      - 6.3 AI Guidance: ai-guidance.md
+      - 6.4 Links: links.md

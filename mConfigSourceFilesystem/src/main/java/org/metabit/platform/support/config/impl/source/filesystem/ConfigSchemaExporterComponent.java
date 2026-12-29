@@ -7,8 +7,8 @@ import org.metabit.platform.support.config.spi.LogSafe;
 import org.metabit.platform.support.config.interfaces.ConfigLoggingInterface;
 import org.metabit.platform.support.config.schema.ConfigSchema;
 import org.metabit.platform.support.config.schema.repository.ConfigSchemaRepository;
-import org.metabit.platform.support.osdetection.OperatingSystem;
-import org.metabit.platform.support.osdetection.PlatformDetector;
+import org.metabit.platform.support.config.facts.OperatingSystem;
+import org.metabit.platform.support.config.facts.PlatformDetection;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -168,7 +168,7 @@ public final class ConfigSchemaExporterComponent implements ConfigFactoryHook
 
     private Path getDefaultLocalSchemaDirectory()
         {
-        OperatingSystem os = new PlatformDetector().getOs();
+        OperatingSystem os = PlatformDetection.operatingSystem();
         if (os == OperatingSystem.WINDOWS)
             {
             String appData = System.getenv("APPDATA");

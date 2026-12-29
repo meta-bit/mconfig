@@ -95,16 +95,14 @@ class MacOsSearchPathsTest
             }
         }
 
+    /** the APPLICATION entries come from FileConfigStorage.addApplicationDirectories() (since 0.9.2; ApplicationDirectorySearchPathsTest) */
     @Test
-    void applicationLocationsAsOnWindows()
+    void initializerAddsNoApplicationLocations()
         {
         FileConfigStorage storage = storage(new HashMap<>());
         SearchLocationList list = new SearchLocationList();
         new MacOsSearchPaths().initSearchPaths(list, "ACME", "roadrunner", "db", storage);
-        List<Path> app = locations(list, ConfigScope.APPLICATION);
-        assertEquals(2, app.size(), "test classes are not inside an .app bundle: "+app);
-        assertTrue(app.get(0).endsWith(Paths.get(".config", "roadrunner", "db")), app.toString());
-        assertTrue(app.get(1).endsWith(Paths.get("roadrunner", "db")) && !app.get(1).toString().contains(".config"), app.toString());
+        assertEquals(List.of(), locations(list, ConfigScope.APPLICATION));
         }
 
     @Test

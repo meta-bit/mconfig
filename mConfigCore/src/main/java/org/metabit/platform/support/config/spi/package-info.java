@@ -5,9 +5,8 @@
  * <p>
  * Not for applications; they use the {@code config} package.
  * <p>
- * API stability: <b>evolving</b>. May change within 0.9.x, with a deprecation first. Some signatures still name
- * internal types ({@code ConfigFactoryInstanceContext}, {@code LayeredConfiguration}); these are replaced by
- * interfaces before 0.9.0 (MLIB-93 phase B).
+ * API stability: <b>evolving</b>. May change in a 0.9.x release, with notice (CHANGELOG, migration guide); planned
+ * to be frozen at 1.0. Since 0.9.0 its signatures name public types only (MLIB-93 phase B).
  */
 package org.metabit.platform.support.config.spi;
 //___EOF___

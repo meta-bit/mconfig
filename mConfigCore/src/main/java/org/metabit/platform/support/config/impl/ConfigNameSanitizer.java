@@ -11,7 +11,7 @@ import java.util.regex.Pattern;
  * <p>
  * Rules (adjust as needed):
  * - Null is not allowed (callers decide semantics for null)
- * - Empty string "" is allowed and returned unchanged (used by scheme-aggregation paths)
+ * - Empty string "" is allowed and returned unchanged (used by schema-aggregation paths)
  * - Trim leading/trailing whitespace
  * - Collapse inner whitespace to a single space
  * : converting spaces to dashes or underscores has been disabled

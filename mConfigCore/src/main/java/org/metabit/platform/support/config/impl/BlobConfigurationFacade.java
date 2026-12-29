@@ -13,20 +13,12 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.function.Consumer;
 
-/**
- * <p>BlobConfigurationFacade class.</p>
- */
 public class BlobConfigurationFacade extends AbstractConfiguration implements Configuration
 {
     private final BlobConfiguration      inner;
     private final ConfigLoggingInterface logger;
     private final ConfigEventList        events = new ConfigEventList(1000);
 
-    /**
-     * <p>Constructor for BlobConfigurationFacade.</p>
-     *
-     * @param blobConfiguration a {@link org.metabit.platform.support.config.impl.BlobConfiguration} object
-     */
     public BlobConfigurationFacade(BlobConfiguration blobConfiguration)
         {
         inner = blobConfiguration;
@@ -34,9 +26,6 @@ public class BlobConfigurationFacade extends AbstractConfiguration implements Co
         }
 
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public String getString(String fullKey)
             throws ConfigException
@@ -58,9 +47,6 @@ public class BlobConfigurationFacade extends AbstractConfiguration implements Co
         }
 
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public byte[] getBytes(String fullKey)
             throws ConfigException
@@ -180,6 +166,10 @@ public class BlobConfigurationFacade extends AbstractConfiguration implements Co
                 {
                 bytes = (byte[]) value;
                 }
+            else if (value instanceof org.metabit.platform.support.config.interfaces.SecretValue)
+                {
+                bytes = ((org.metabit.platform.support.config.interfaces.SecretValue) value).getValue(); // not its identity text
+                }
             else
                 {
                 bytes = String.valueOf(value).getBytes(StandardCharsets.UTF_8);
@@ -191,7 +181,6 @@ public class BlobConfigurationFacade extends AbstractConfiguration implements Co
         throw new UnsupportedOperationException("invalid with BLOB configurations: nested keys not supported");
         }
 
-    /** {@inheritDoc} */
     @Override
     public ConfigWriteResult put(final String fullKey, final byte[] value, final EnumSet<ConfigScope> scopes)
             throws ConfigException
@@ -329,10 +318,9 @@ public class BlobConfigurationFacade extends AbstractConfiguration implements Co
 
     // -------------------------------------------------------------------------
 
-    /** {@inheritDoc} */
     @Override
     public ConfigSchema getConfigSchema()
-        { return null; } // no config schemes for BLOBs.
+        { return null; } // no config schemas for BLOBs.
 
     @Override
     public void subscribeToUpdates(Consumer<ConfigLocation> listener)
@@ -355,7 +343,6 @@ public class BlobConfigurationFacade extends AbstractConfiguration implements Co
         throw new UnsupportedOperationException("Unsubscriptions unsupported for BLOB configurations");
         }
 
-    /** {@inheritDoc} */
     @Override
     public ConfigCursor getConfigCursor()
         {

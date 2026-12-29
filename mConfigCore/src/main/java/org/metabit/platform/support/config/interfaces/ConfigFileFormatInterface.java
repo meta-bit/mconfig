@@ -27,16 +27,9 @@ import java.util.List;
  *     decides whether the parser's own text, which may quote content, can be shown, and writes the log line and the
  *     PARSE event. The storage then continues without that layer.</li>
  * </ul>
- *
- * @version $Id: $Id
  */
 public interface ConfigFileFormatInterface extends ConfigFormatInterface
 {
-    /**
-     * <p>getFilenameExtensions.</p>
-     *
-     * @return a {@link java.util.List} object
-     */
     List<String> getFilenameExtensions(); // must not be null, return empty List if none.
 
     /**
@@ -49,11 +42,7 @@ public interface ConfigFileFormatInterface extends ConfigFormatInterface
      */
     ConfigLayerInterface readStream(InputStream inputStream, final ConfigStorageLocation location) throws ConfigParseException;
     /**
-     * <p>createFile.</p>
-     *
-     * @param fileWithFullPath a {@link java.nio.file.Path} object
      * @param location the location the file is created at
-     * @return a {@link org.metabit.platform.support.config.interfaces.ConfigLayerInterface} object
      */
     ConfigLayerInterface createFile(Path fileWithFullPath, final ConfigStorageLocation location);
 

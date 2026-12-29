@@ -31,8 +31,6 @@ import org.metabit.platform.support.config.spi.GenericConfigEntryLeaf;
  * NB: This is not a big great feature of mConfig. This is a sideline, to allow
  * for some useful functionality without breaking the overall thing. Use only
  * where necessary.
- *
- * @version $Id: $Id
  */
 public class BlobConfiguration implements LayeredConfigurationInterface, org.metabit.platform.support.config.interfaces.BlobSink
 {
@@ -54,13 +52,6 @@ public class BlobConfiguration implements LayeredConfigurationInterface, org.met
         }
 
 
-    /**
-     * <p>Constructor for BlobConfiguration.</p>
-     *
-     * @param sanitizedConfigName a {@link String} object
-     * @param ctx                 a {@link ConfigFactoryInstanceContext} object
-     * @param configFactory       a {@link ConfigFactory} object
-     */
     public BlobConfiguration(String sanitizedConfigName, ConfigFactoryInstanceContext ctx, ConfigFactory configFactory, EnumSet<ConfigScope> scopes)
         {
         this.name = sanitizedConfigName;
@@ -121,7 +112,6 @@ public class BlobConfiguration implements LayeredConfigurationInterface, org.met
         }
 
     /**
-     * {@inheritDoc}
      * <p>
      * get a config entry.
      */
@@ -146,16 +136,14 @@ public class BlobConfiguration implements LayeredConfigurationInterface, org.met
         }
         }
 
-    /** {@inheritDoc} */
     @Override
-    public void setConfigSchema(ConfigSchema scheme)
+    public void setConfigSchema(ConfigSchema schema)
         {
-        logger.warn("no config schemes for BLOBs");
+        logger.warn("no config schemas for BLOBs");
         // ignore the attempt.
         }
 
     /**
-     * {@inheritDoc}
      * <p>
      * check whether this configuration is writable
      */
@@ -178,7 +166,6 @@ public class BlobConfiguration implements LayeredConfigurationInterface, org.met
         }
 
     /**
-     * {@inheritDoc}
      * <p>
      * flush all write caches, if write-buffering is activated
      */
@@ -191,7 +178,6 @@ public class BlobConfiguration implements LayeredConfigurationInterface, org.met
         }
 
     /**
-     * {@inheritDoc}
      * <p>
      * flush all read caches, so subsequent reads get the most recent state of
      * configuration source contents
@@ -205,7 +191,6 @@ public class BlobConfiguration implements LayeredConfigurationInterface, org.met
         }
 
     /**
-     * {@inheritDoc}
      * <p>
      * check for empty configurations
      */
@@ -228,7 +213,6 @@ so, for blobs, we need a corresponding getConfig() thing which calls correspondi
 
  */
 
-    /** {@inheritDoc} */
     @Override
     public void add(ConfigLayerInterface singleConfig, ConfigStorageLocation location)
         {
@@ -237,7 +221,6 @@ so, for blobs, we need a corresponding getConfig() thing which calls correspondi
         }
 
     /**
-     * {@inheritDoc}
      * <p>
      * Returns the list of active {@link ConfigLocation}s from which BLOB configurations were loaded.
      *
@@ -265,7 +248,6 @@ so, for blobs, we need a corresponding getConfig() thing which calls correspondi
         return ctx;
     }
 
-    /** {@inheritDoc} */
     @Override
     public ConfigEventList getEvents()
     {
@@ -286,8 +268,6 @@ so, for blobs, we need a corresponding getConfig() thing which calls correspondi
 
     /**
      * <p>Getter for the field <code>logger</code>.</p>
-     *
-     * @return a {@link ConfigLoggingInterface} object
      */
     public ConfigLoggingInterface getLogger() { return logger; }
 
@@ -375,10 +355,7 @@ so, for blobs, we need a corresponding getConfig() thing which calls correspondi
         }
 
     /**
-     * <p>putBlob.</p>
-     *
      * @param bytes the blob content as a {@code byte[]}
-     * @param scope a {@link ConfigScope} object
      * @return where the blob was written
      * @throws ConfigException {@code NOT_WRITEABLE} if it could not be written in that scope
      */
@@ -391,7 +368,6 @@ so, for blobs, we need a corresponding getConfig() thing which calls correspondi
      * writes the blob into the first writable existing blob of the most specific scope given, or creates one there.
      *
      * @param bytes  the blob content as a {@code byte[]}
-     * @param scopes a {@link EnumSet} object
      * @return where the blob was written (since 0.9.1; before, true/false)
      * @throws ConfigException {@code NOT_WRITEABLE} if it could not be written in any of the scopes (since 0.9.1;
      *                         before, false was returned and ignored)
@@ -485,7 +461,6 @@ so, for blobs, we need a corresponding getConfig() thing which calls correspondi
 
 
     /**
-     * {@inheritDoc}
      * <p>
      * iterator to get all valid keys. Will do a tree walk over all
      * config sources which permit iteration; all content from sources
@@ -520,7 +495,6 @@ so, for blobs, we need a corresponding getConfig() thing which calls correspondi
         this.paths.put(location, locationPath);
         }
 
-    /** {@inheritDoc} */
     @Override
     public void addBytes(ConfigLocation location, byte[] bytes)
         {

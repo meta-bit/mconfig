@@ -34,7 +34,7 @@ This module provides an AWS Secrets Manager storage for mConfig (a storage, `Con
 ## Configuration
 
 > Where these files go, with examples, and how they differ from `mconfig.properties`:
-> [1.6 Configuring mConfig and its modules](../documentation/src/site/markdown/16_configuring_mconfig.md).
+> [1.6 Configuring mConfig and its modules](../documentation/src/site/markdown/configuring-mconfig.md).
 
 The module reads its settings from the application's configuration named `aws` (changeable with `AWS_SECRETS_BOOTSTRAP_CONFIG_NAME`). It is an ordinary mConfig configuration of the application, resolved through the usual layers and storages within the scopes the module reads (PRODUCT, HOST, USER, APPLICATION): bundled defaults (`src/main/resources/.config/<company>/<application>/aws.properties`), host- or user-wide files, other storages, and values the application stores there itself for later starts. It is *not* read from mConfig's internal `.config/metabit/mConfig/` namespace. Settings are read once, when the factory is built.
 These keys are read from this configuration only, never from `mconfig.properties`, which holds mConfig settings.
@@ -58,13 +58,22 @@ The AWS storage can be configured directly via the configuration handle (defined
 |------------------|---------|----------|------------------------------------------------------------------------------------------------------------|
 | `region`         | STRING  | -        | The AWS region to use (e.g., `us-east-1`). If not provided, the default AWS region provider chain is used. |
 | `pollIntervalMs` | INTEGER | `300000` | Polling interval in ms to check for updates (0 to disable).                                                |
+| `publishFacts`   | BOOLEAN | `false`  | Read the EC2 instance metadata service once at start and publish facts (since 0.9.2; see below).           |
+| `metadataTimeoutMs` | INTEGER | `1000` | Connect and read timeout for the instance metadata service.                                               |
+
+**Facts** (since 0.9.2, documentation 2.7): with `publishFacts=true` the module asks the EC2 instance metadata service
+(IMDSv2, through the SDK's IMDS client) once at start and publishes `instance` (the instance ID, `EPHEMERAL`), `zone`
+(the availability zone) and `region` (both `STABLE`), for example for ZooKeeper's `zones/<zone>` nodes. It is off by
+default, since off EC2 the start then waits up to `metadataTimeoutMs`; a failure (not on EC2, IMDS disabled, a hop
+limit of 1 in a container) gives a WARNING and no facts. The endpoint is the SDK's, so
+`AWS_EC2_METADATA_SERVICE_ENDPOINT` changes it. Values asserted in code (`setFact`) win.
 
 ## Precedence and Scope
 
 mConfig uses a **10-tier hierarchy** to resolve configuration values. Sources of this module default to the `CLOUD` scope; `AwsSource....scope(...)` places one in another scope. A source the application registers at `POLICY` scope fails in productive mode unless `ALLOW_APPLICATION_POLICY_LOCATIONS` is set in code (see Config Features, "POLICY locations registered by the application").
 
 1. **Scope Priority**: A value in a higher scope (e.g., `POLICY`) will always override a value in a lower scope (e.g., `CLOUD` or `USER`).
-2. **Storage Priority**: within one scope, the [storage categories](../documentation/src/site/markdown/21_how_it_works.md#default-scope-and-source-hierarchy)
+2. **Storage Priority**: within one scope, the [storage categories](../documentation/src/site/markdown/how-it-works.md#default-scope-and-source-hierarchy)
    decide (since 0.9.0). AWS Secrets Manager is a `SECRET_STORE_SHARED` storage: it ranks above deployment
    configuration (environment variables, Kubernetes), local files and bundled defaults in the same scope, below
    in-memory values and local secret stores. `STORAGE_TYPE_PRIORITIES`, if set, ranks before the categories.
@@ -107,7 +116,7 @@ region=us-east-1
 # global default. europe e.g. would be eu-central-1
 ```
 
-For detailed information on how mConfig resolves values across different storages and scopes, refer to the [mConfig Core documentation](documentation/src/site/markdown/22_priorities_and_hierarchies.md).
+For detailed information on how mConfig resolves values across different storages and scopes, refer to the [mConfig Core documentation](../documentation/src/site/markdown/priorities-and-hierarchies.md).
 
 ## Security and Memory Safety
 

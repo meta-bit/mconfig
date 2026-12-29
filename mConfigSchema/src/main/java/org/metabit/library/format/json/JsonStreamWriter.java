@@ -3,10 +3,7 @@ package org.metabit.library.format.json;
 import java.util.PrimitiveIterator;
 
 /**
- * <p>JsonStreamWriter class.</p>
- *
  * @author jwilkes
- * @version $Id: $Id
  */
 public class JsonStreamWriter
 {

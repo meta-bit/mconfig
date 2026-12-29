@@ -45,5 +45,16 @@
     "TYPE": "BOOLEAN",
     "DESCRIPTION": "Allow sending the ServiceAccount token over plain http, e.g. to a mock API server. Certificate checks of https endpoints stay on. Development and tests only.",
     "DEFAULT": "false"
+  },
+  {
+    "KEY": "readOwnPod",
+    "TYPE": "BOOLEAN",
+    "DESCRIPTION": "Read the own pod once at start and publish facts from it: role (label app.kubernetes.io/name, else app), node (spec.nodeName), host (the pod name; STABLE if a StatefulSet owns the pod, else EPHEMERAL). Needs RBAC get on pods in the namespace.",
+    "DEFAULT": "false"
+  },
+  {
+    "KEY": "podName",
+    "TYPE": "STRING",
+    "DESCRIPTION": "Name of the own pod for readOwnPod, e.g. from the downward API (metadata.name). If not set: the host name, which in a pod is the pod name unless the pod spec sets hostname."
   }
 ]

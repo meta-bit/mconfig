@@ -30,7 +30,7 @@ This module provides an Apache ZooKeeper configuration storage for mConfig. It a
 ## Configuration
 
 > Where these files go, with examples, and how they differ from `mconfig.properties`:
-> [1.6 Configuring mConfig and its modules](../documentation/src/site/markdown/16_configuring_mconfig.md).
+> [1.6 Configuring mConfig and its modules](../documentation/src/site/markdown/configuring-mconfig.md).
 
 The module reads its connection settings from the application's configuration named `zookeeper` (changeable with `ZOOKEEPER_BOOTSTRAP_CONFIG_NAME`). It is an ordinary mConfig configuration of the application, resolved through the usual layers and storages within the scopes the module reads (PRODUCT, HOST, USER, APPLICATION): bundled defaults (`src/main/resources/.config/<company>/<application>/zookeeper.properties`), host- or user-wide files, other storages, and values the application stores there itself for later starts. It is *not* read from mConfig's internal `.config/metabit/mConfig/` namespace. Settings are read once, when the factory is built.
 
@@ -42,6 +42,7 @@ The module bundles the schema of this configuration (since 0.9.0): defaults and 
 |--------------------|--------|------------|-------------------------------------------------------------------------------------|
 | `connectString`    | STRING | -          | ZooKeeper connect string, e.g. `zk1:2181,zk2:2181`. Without it the storage stays inactive. |
 | `rootPath`         | STRING | `/mconfig` | Root znode; CLUSTER reads `<rootPath>/cluster`, ORGANIZATION `<rootPath>/organization`. |
+| `keyedLocations`   | BOOLEAN | `true`    | Read the nodes keyed by facts: `<rootPath>/hosts/<host>`, `/roles/<role>`, `/zones/<zone>` (since 0.9.2). |
 | `sessionTimeoutMs` | NUMBER | `60000`    | Session timeout in milliseconds.                                                    |
 | `retryBaseSleepMs` | NUMBER | `1000`     | Base sleep time of the exponential back-off retry policy, in milliseconds.          |
 | `retryMaxRetries`  | NUMBER | `3`        | Maximum number of retries.                                                          |
@@ -64,6 +65,24 @@ The storage serves two scopes: `CLUSTER` (`<rootPath>/cluster/<config>`) and `OR
 (`<rootPath>/organization/<config>`). Each znode holds one configuration; content starting with `{` or `[` is read as
 JSON, anything else as Java properties.
 
+Since 0.9.2 it also reads nodes keyed by facts (`factory.getFacts()`), so one ensemble holds the configuration of many
+hosts, roles and zones, each reading its own:
+
+| Scope     | Node                                  | Fact                                                    |
+|-----------|---------------------------------------|---------------------------------------------------------|
+| `HOST`    | `<rootPath>/hosts/<host>/<config>`    | `host`: the full name and the short name, the full one ranking higher |
+| `CLUSTER` | `<rootPath>/roles/<role>/<config>`    | `role`; ranks above `<rootPath>/cluster`                |
+| `CLOUD`   | `<rootPath>/zones/<zone>/<config>`    | `zone`                                                  |
+
+Node names are the facts' key forms: lower case, host-name characters only (`web01.example.com`, `web01`). A fact
+nobody set or detected, or one in conflict, reads no node. The host is detected; role and zone come from code
+(`ConfigFactoryBuilder.setFact(ConfigFactKey.ROLE, "billing")`), the component file (`facts/role=billing`), the
+environment (`MCONFIG_ROLE`, if the application allows runtime settings) or other modules.
+
+ZooKeeper is shared storage: a keyed node is written only if its fact is `STABLE`, i.e. asserted (code, `MCONFIG_*`).
+A detected host name is `UNKNOWN`, so `put(..., HOST)` does not create `/hosts/<name>` for it; this keeps instances
+that come and go from leaving nodes behind. Switch the keyed nodes off with `keyedLocations=false`.
+
 1. **Scope Priority**: A value in a higher scope (e.g., `USER`) always overrides a value in a lower scope (e.g., `CLUSTER`).
 2. **Storage Priority**: If two sources share a scope, mConfig ranks them by storage category and `STORAGE_TYPE_PRIORITIES`.
 
@@ -77,7 +96,7 @@ connectString=zk1.internal:2181,zk2.internal:2181,zk3.internal:2181
 rootPath=/apps/myApp
 ```
 
-For detailed information on how mConfig resolves values across different storages and scopes, refer to the [mConfig Core documentation](documentation/src/site/markdown/22_priorities_and_hierarchies.md).
+For detailed information on how mConfig resolves values across different storages and scopes, refer to the [mConfig Core documentation](../documentation/src/site/markdown/priorities-and-hierarchies.md).
 
 ## Security and Memory Safety
 

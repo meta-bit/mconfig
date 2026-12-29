@@ -177,7 +177,7 @@ public class SourceChangeChecker implements Runnable
                 }
             if (hasChanged)
                 {
-                ConfigStorageLocation target = (location.getParent() != null) ? location.getParent() : location;
+                ConfigStorageLocation target = ConfigSearchList.searchLocationOf(location);
                 logger.debug("change detected at "+LogSafe.text(location.toLocationString()));
                 if (!changed.contains(target))
                     { changed.add(target); }

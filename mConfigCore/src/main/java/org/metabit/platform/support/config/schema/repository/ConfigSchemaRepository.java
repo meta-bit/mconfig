@@ -5,7 +5,7 @@ import java.util.Set;
 
 /**
  * A central, thread-safe registry for all ConfigSchema objects.
- * Separates scheme management from the ConfigFactory and allows for better reuse.
+ * Separates schema management from the ConfigFactory and allows for better reuse.
  */
 public interface ConfigSchemaRepository
 {

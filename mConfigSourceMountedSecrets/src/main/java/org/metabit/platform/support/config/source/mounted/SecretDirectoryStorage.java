@@ -20,12 +20,17 @@ import java.util.*;
 import java.util.stream.Stream;
 
 /**
- * a storage for secret directories a platform mounts into the container (Kubernetes Secret volumes, MLIB-180).
+ * a storage for secret directories a platform mounts into the container (Kubernetes Secret volumes, MLIB-180), or
+ * the application declares (Docker/Compose and Podman secrets, systemd credentials; MLIB-204).
  * <p>
  * Layout: {@code <mount>/<config>/<key>}, one file per key. The path below the configuration's directory is the key,
  * unchanged: directory levels become {@code /} levels, dots stay literal ({@code db.password} and {@code db/password}
  * are different keys). Each file is one secret entry, its bytes unchanged; the text view drops one trailing line end.
- * No format parsing.
+ * No format parsing. A flat mount point ({@link MountPoint#isFlat()}) is bound to one configuration and read as
+ * {@code <mount>/<key>}; with a file-name prefix only the files starting with it, the prefix removed from the key.
+ * <p>
+ * A declared mount point that is missing or unreadable at start gives a WARNING and a {@code SOURCE_UNAVAILABLE}
+ * event ({@code MOUNTED_SECRETS_DIRECTORY_MISSING}) and is not used; a missing platform default is skipped silently.
  * <p>
  * Reading rules (content and layout are outside data): entries are traversed sorted by name; names starting with
  * {@code ..} (kubelet internals such as {@code ..data}) are skipped, other dot names are read
@@ -51,12 +56,15 @@ public class SecretDirectoryStorage implements ConfigStorageInstance
     private ConfigLoggingInterface      logger;
     private FactorySettings             settings;
     private long                        maxValueSize = MountedSecretsFeatures.MAX_VALUE_SIZE_CEILING;
-    private final Set<Path>             used              = new HashSet<>();
+    private final Set<MountPoint>       used              = new HashSet<>();
     private List<ConfigStorageLocation> mountLocations    = Collections.emptyList();
     private List<ConfigStorageLocation> postInitLocations = Collections.emptyList();
     private final List<SecretDirectoryLayer> layers = Collections.synchronizedList(new ArrayList<>());
-    // per configuration directory: what it looked like when read, for the change check (since 0.9.1)
-    private final Map<Path, String>     fingerprints = new java.util.concurrent.ConcurrentHashMap<>();
+    // per layer handle (configuration directory, or the handle of a flat mount point): what it looked like when
+    // read, for the change check (since 0.9.1)
+    private final Map<Object, String>   fingerprints = new java.util.concurrent.ConcurrentHashMap<>();
+    // flat mount points by the String handle of their location (since 0.9.2); the string is what location strings show
+    private final Map<String, MountPoint> flatMounts = new java.util.concurrent.ConcurrentHashMap<>();
 
     /**
      * @param storageID   the storage ID, e.g. {@code kubernetes-secret-mounts}
@@ -81,7 +89,7 @@ public class SecretDirectoryStorage implements ConfigStorageInstance
         this.logger = ctx.getLogger();
         this.settings = ctx.getSettings();
         this.maxValueSize = effectiveMaxValueSize(settings.getInteger(MountedSecretsFeatures.MAX_VALUE_SIZE), logger);
-        this.mountLocations = locationsFor(mountPoints.fromSettings(settings));
+        this.mountLocations = locationsFor(mountPoints.mountPointsFromSettings(settings, logger));
         return true;
         }
 
@@ -109,26 +117,55 @@ public class SecretDirectoryStorage implements ConfigStorageInstance
     public void postInit(BootstrapConfigContext bootstrapCtx)
         {
         if (bootstrapCtx != null)
-            { this.postInitLocations = locationsFor(mountPoints.afterBootstrap(bootstrapCtx, settings)); }
+            { this.postInitLocations = locationsFor(mountPoints.mountPointsAfterBootstrap(bootstrapCtx, settings)); }
         }
 
     @Override
     public List<ConfigStorageLocation> getPostInitLocations() { return postInitLocations; }
 
-    private List<ConfigStorageLocation> locationsFor(List<Path> paths)
+    private List<ConfigStorageLocation> locationsFor(List<MountPoint> mounts)
         {
-        if (paths == null)
+        if (mounts == null)
             { return Collections.emptyList(); }
         List<ConfigStorageLocation> result = new ArrayList<>();
-        for (Path path : paths)
+        for (MountPoint mp : mounts)
             {
-            if ((path == null) || !Files.isDirectory(path) || !used.add(path))
+            if (mp == null)
                 { continue; }
+            ConfigScope locationScope = (mp.getScope() != null) ? mp.getScope() : scope;
+            Path dir = mp.getDirectory();
+            // a flat mount point's handle is a String: location strings show it, and the URI comes from this storage
+            Object handle = mp.isFlat() ? mp.toString() : dir;
+            if (!Files.isDirectory(dir) || (mp.isDeclared() && !Files.isReadable(dir)))
+                {
+                // platforms create these directories before the process starts: no hot-reload for missing ones
+                if (mp.isDeclared())
+                    {
+                    refuse(ConfigStorageLocations.of(locationScope, this, null, handle), null, handle, MountedSecretsFeatures.DIRECTORY_MISSING,
+                            "is declared in "+MountedSecretsFeatures.DIRECTORIES.name()+" but missing or not a readable directory; not used");
+                    }
+                continue;
+                }
+            if (!used.add(mp))
+                {
+                // same directory, configuration and prefix: one location only, whatever scope the other entry names
+                if (mp.isDeclared() && (logger != null))
+                    { logger.warn(storageID+": "+LogSafe.text(handle)+" is declared more than once; only the first entry is used"); }
+                continue;
+                }
             if (logger != null)
-                { logger.info(storageID+": adding mounted secret directory "+LogSafe.text(path)+" to the search list"); }
-            result.add(ConfigStorageLocations.of(scope, this, null, path));
+                { logger.info(storageID+": adding mounted secret directory "+LogSafe.text(handle)+" to the search list"); }
+            if (mp.isFlat())
+                { flatMounts.put(mp.toString(), mp); } // the handle
+            result.add(ConfigStorageLocations.of(locationScope, this, null, handle));
             }
         return Collections.unmodifiableList(result);
+        }
+
+    /** @return the flat mount point of a location handle, or null */
+    private MountPoint flatMount(Object handle)
+        {
+        return (handle instanceof String) ? flatMounts.get(handle) : null;
         }
 
     // ---- reading ---------------------------------------------------------------------------------------------------
@@ -136,10 +173,29 @@ public class SecretDirectoryStorage implements ConfigStorageInstance
     @Override
     public void updateConfigurationLayers(String sanitizedConfigName, ConfigStorageLocation location, LayeredConfigurationInterface layeredCfg)
         {
-        if (!(location.getHandle() instanceof Path))
+        Object handle = location.getHandle();
+        MountPoint flat = flatMount(handle);
+        Path mount;
+        Path configDir;
+        Object layerHandle;
+        String namePrefix = null;
+        if (flat != null)
+            {
+            if (!flat.getBoundConfig().equals(sanitizedConfigName))
+                { return; }
+            mount = flat.getDirectory();
+            configDir = mount; // flat: the files are the keys
+            layerHandle = handle;
+            namePrefix = flat.getNamePrefix();
+            }
+        else if (handle instanceof Path)
+            {
+            mount = (Path) handle;
+            configDir = mount.resolve(sanitizedConfigName);
+            layerHandle = configDir;
+            }
+        else
             { return; }
-        Path mount = (Path) location.getHandle();
-        Path configDir = mount.resolve(sanitizedConfigName);
         if (!Files.isDirectory(configDir))
             { return; }
         Path realMount;
@@ -150,10 +206,10 @@ public class SecretDirectoryStorage implements ConfigStorageInstance
             refuse(location, layeredCfg, mount, "MOUNTED_SECRETS_UNREADABLE", "cannot be resolved; skipped");
             return;
             }
-        ConfigStorageLocation layerLocation = location.child(null, configDir);
-        fingerprints.put(configDir, fingerprint(configDir)); // before reading: a change meanwhile is seen at the next check
+        ConfigStorageLocation layerLocation = location.child(null, layerHandle);
+        fingerprints.put(layerHandle, fingerprint(configDir, namePrefix)); // before reading: a change meanwhile is seen at the next check
         SortedMap<String, byte[]> data = new TreeMap<>();
-        readDirectory(realMount, configDir, "", 0, new HashSet<>(), data, layerLocation, layeredCfg);
+        readDirectory(realMount, configDir, "", 0, new HashSet<>(), data, layerLocation, layeredCfg, namePrefix);
         if (data.isEmpty())
             { return; }
         SecretDirectoryLayer layer = new SecretDirectoryLayer(layerLocation, data);
@@ -161,8 +217,13 @@ public class SecretDirectoryStorage implements ConfigStorageInstance
         layeredCfg.add(layer, location);
         }
 
+    /**
+     * @param prefix     the key prefix of this directory level ("" at the top)
+     * @param namePrefix at the top level only: read just the files starting with it, removed from the key; null for all
+     */
     private void readDirectory(Path realMount, Path dir, String prefix, int depth, Set<Path> visited,
-                               SortedMap<String, byte[]> data, ConfigStorageLocation location, LayeredConfigurationInterface cfg)
+                               SortedMap<String, byte[]> data, ConfigStorageLocation location, LayeredConfigurationInterface cfg,
+                               String namePrefix)
         {
         Path realDir;
         try
@@ -195,12 +256,15 @@ public class SecretDirectoryStorage implements ConfigStorageInstance
             String name = entry.getFileName().toString();
             if (name.startsWith(".."))
                 { continue; } // kubelet internals: ..data, ..<timestamp>, ..data_tmp
+            if ((namePrefix != null) && !matchesNamePrefix(name, namePrefix))
+                { continue; } // belongs to another configuration in the same flat directory: not ours to report
             if (LogSafe.containsUnsafeCharacters(name))
                 {
                 refuse(location, cfg, entry, "MOUNTED_SECRETS_UNSAFE_NAME", "has control characters in its name; skipped");
                 continue;
                 }
-            String key = prefix.isEmpty() ? name : prefix+"/"+name;
+            String keyName = (namePrefix != null) ? name.substring(namePrefix.length()) : name;
+            String key = prefix.isEmpty() ? keyName : prefix+"/"+keyName;
             Path real;
             try
                 { real = entry.toRealPath(); }
@@ -216,7 +280,7 @@ public class SecretDirectoryStorage implements ConfigStorageInstance
                 }
             if (Files.isDirectory(real))
                 {
-                readDirectory(realMount, entry, key, depth+1, visited, data, location, cfg);
+                readDirectory(realMount, entry, key, depth+1, visited, data, location, cfg, null);
                 continue;
                 }
             if (!Files.isRegularFile(real))
@@ -254,8 +318,14 @@ public class SecretDirectoryStorage implements ConfigStorageInstance
         return bytes;
         }
 
+    /** a name of the flat directory that belongs to the prefix: starts with it, and is longer (the key is not empty) */
+    static boolean matchesNamePrefix(String name, String namePrefix)
+        {
+        return name.startsWith(namePrefix) && (name.length() > namePrefix.length());
+        }
+
     /** WARNING and event naming the file, never its content. */
-    private void refuse(ConfigStorageLocation location, LayeredConfigurationInterface cfg, Path path, String detailCode, String reason)
+    private void refuse(ConfigStorageLocation location, LayeredConfigurationInterface cfg, Object path, String detailCode, String reason)
         {
         String message = storageID+": \""+LogSafe.text(path)+"\" "+reason;
         if (logger != null)
@@ -291,6 +361,9 @@ public class SecretDirectoryStorage implements ConfigStorageInstance
     @Override
     public Set<ConfigDiscoveryInfo> listAvailableConfigurations(ConfigStorageLocation location)
         {
+        MountPoint flat = flatMount(location.getHandle());
+        if (flat != null)
+            { return listFlat(flat, location); }
         if (!(location.getHandle() instanceof Path))
             { return Collections.emptySet(); }
         Path mount = (Path) location.getHandle();
@@ -310,11 +383,42 @@ public class SecretDirectoryStorage implements ConfigStorageInstance
         return result;
         }
 
+    /** the bound configuration, if the flat directory has at least one file for it */
+    private static Set<ConfigDiscoveryInfo> listFlat(MountPoint flat, ConfigStorageLocation location)
+        {
+        Path dir = flat.getDirectory();
+        String namePrefix = flat.getNamePrefix();
+        try (Stream<Path> listing = Files.list(dir))
+            {
+            boolean any = listing.map(p->p.getFileName().toString())
+                                 .anyMatch(n->!n.startsWith("..") && ((namePrefix == null) || matchesNamePrefix(n, namePrefix)));
+            if (any)
+                { return Collections.singleton(new ConfigDiscoveryInfo(flat.getBoundConfig(), location.getScope(), dir.toUri(), null, false)); }
+            }
+        catch (IOException | SecurityException e)
+            {
+            // an unreadable mount lists nothing; reading it reports the problem
+            }
+        return Collections.emptySet();
+        }
+
     @Override public boolean isGenerallyWriteable() { return false; }
 
     @Override
     public URI getURIforConfigLocation(ConfigStorageLocation location, String key, String optionalFragment)
         {
+        MountPoint flat = flatMount(location.getHandle());
+        if (flat != null)
+            {
+            Path dir = flat.getDirectory();
+            if ((key == null) || key.isEmpty())
+                { return dir.toUri(); }
+            String file = (flat.getNamePrefix() == null) ? key : flat.getNamePrefix()+key;
+            try
+                { return dir.resolve(file).toUri(); }
+            catch (java.nio.file.InvalidPathException e)
+                { return dir.toUri(); }
+            }
         if (!(location.getHandle() instanceof Path))
             { return null; }
         Path base = (Path) location.getHandle();
@@ -324,33 +428,48 @@ public class SecretDirectoryStorage implements ConfigStorageInstance
     /**
      * a configuration's directory changed since it was read (since 0.9.1). The kubelet rotates a Secret volume by
      * pointing {@code ..data} at a new timestamped directory, in one step; that link's target tells. Without it, the
-     * names, sizes and modification times of the files. Contents are not read for this.
+     * names, sizes and modification times of the files. Contents are not read for this. In a flat directory with a
+     * file-name prefix only the files starting with it count, so another configuration's files cause no reload.
      */
     @Override
     public boolean hasChangedSincePreviousCheck(Object handle)
         {
-        if (!(handle instanceof Path))
+        Path configDir;
+        String namePrefix = null;
+        MountPoint flat = flatMount(handle);
+        if (flat != null)
+            {
+            configDir = flat.getDirectory();
+            namePrefix = flat.getNamePrefix();
+            }
+        else if (handle instanceof Path)
+            { configDir = (Path) handle; }
+        else
             { return false; }
-        Path configDir = (Path) handle;
-        String then = fingerprints.get(configDir);
+        String then = fingerprints.get(handle);
         if (then == null)
             { return false; } // not read through this instance
-        String now = fingerprint(configDir);
+        String now = fingerprint(configDir, namePrefix);
         if (then.equals(now))
             { return false; }
-        fingerprints.put(configDir, now);
+        fingerprints.put(handle, now);
         return true;
         }
 
     @Override
     public void triggerChangeCheck(Object handle)
         {
-        if (handle instanceof Path)
-            { fingerprints.computeIfPresent((Path) handle, (k, v)->""); } // differs from any fingerprint: read at the next check
+        if (handle != null)
+            { fingerprints.computeIfPresent(handle, (k, v)->""); } // differs from any fingerprint: read at the next check
         }
 
-    /** what the directory looks like, without reading contents; "-" if it is gone */
-    static String fingerprint(Path configDir)
+    /**
+     * what the directory looks like, without reading contents; "-" if it is gone.
+     *
+     * @param namePrefix only the top-level names starting with it count (and not the directory itself, whose time
+     *                   changes with any file); null for all
+     */
+    static String fingerprint(Path configDir, String namePrefix)
         {
         try
             {
@@ -367,8 +486,12 @@ public class SecretDirectoryStorage implements ConfigStorageInstance
                 files.sort(Comparator.comparing(Path::toString));
                 for (Path p : files)
                     {
+                    Path relative = configDir.relativize(p);
+                    if ((namePrefix != null) && ((relative.getNameCount() == 0) || relative.toString().isEmpty()
+                                                 || !matchesNamePrefix(relative.getName(0).toString(), namePrefix)))
+                        { continue; }
                     java.nio.file.attribute.BasicFileAttributes a = Files.readAttributes(p, java.nio.file.attribute.BasicFileAttributes.class);
-                    sb.append(configDir.relativize(p)).append(':').append(a.size()).append(':').append(a.lastModifiedTime().toMillis()).append('\n');
+                    sb.append(relative).append(':').append(a.size()).append(':').append(a.lastModifiedTime().toMillis()).append('\n');
                     }
                 }
             return sb.toString();

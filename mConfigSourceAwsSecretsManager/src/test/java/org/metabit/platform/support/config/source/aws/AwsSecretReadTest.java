@@ -83,6 +83,10 @@ class AwsSecretReadTest
             ConfigEntry entry = cfg.getConfigEntryFromFullKey("password", null);
             assertTrue(entry.isSecret(), "secret by source");
             assertFalse(entry.toString().contains("päss;word"), entry.toString());
+            // a valid URI naming the secret and the key (up to 0.9.1: URI.create threw on the location string's "[CLOUD]")
+            java.net.URI uri = entry.getURI();
+            assertEquals("aws-secrets", uri.getScheme());
+            assertEquals("/app/db/password", uri.getPath(), uri.toString());
             }
         }
 
@@ -156,6 +160,32 @@ class AwsSecretReadTest
             assertThrows(ConfigException.class, () -> cfg.getSecret("user"), "no partial layer");
             assertEquals("{\"user\":\"app\",\"password\":", new String(cfg.getSecret("value").getChars()));
             }
+        }
+
+    /**
+     * a JSON secret nested deeper than the parser accepts (10 KB are enough) is taken whole, as for other secrets
+     * that are not flat JSON, instead of a StackOverflowError escaping to the application. Runs on a thread with the
+     * default stack size.
+     */
+    @Test
+    void deeplyNestedJsonIsTakenWhole() throws InterruptedException
+        {
+        StringBuilder deep = new StringBuilder();
+        for (int i = 0; i < 5000; i++) { deep.append('['); }
+        for (int i = 0; i < 5000; i++) { deep.append(']'); }
+        String value = deep.toString();
+        found("deep", "{\"Name\":\"deep\",\"SecretString\":\""+value+"\"}");
+        java.util.concurrent.atomic.AtomicReference<Object> result = new java.util.concurrent.atomic.AtomicReference<>();
+        Thread t = new Thread(null, () ->
+            {
+            try (ConfigFactory factory = factory("deep"))
+                { result.set(new String(factory.getConfig("d").getSecret("value").getChars())); }
+            catch (Throwable e)
+                { result.set(e); }
+            }, "aws-depth", 0);
+        t.start();
+        t.join();
+        assertEquals(value, result.get() instanceof Throwable ? String.valueOf(result.get()) : result.get());
         }
 
     @Test

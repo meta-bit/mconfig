@@ -2,7 +2,6 @@ package org.metabit.platform.support.config.impl.source.filesystem;
 
 import org.metabit.platform.support.config.ConfigScope;
 
-import java.net.URISyntaxException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 
@@ -80,23 +79,9 @@ class MacOsSearchPaths implements SearchPathInitializer
         storage.addPathToSearchList(searchList, "/usr/local/etc", ConfigScope.HOST, applicationName, subDir);
         storage.addPathToSearchList(searchList, "/opt/homebrew/etc", ConfigScope.HOST, applicationName, subDir);
 
-        // ---- APPLICATION scope: portable installations next to the JAR, laid out as on Windows
-        try
-            {
-            Path appPath = Paths.get(FileConfigStorage.class.getProtectionDomain().getCodeSource().getLocation().toURI());
-            Path appDir = appPath.toFile().isDirectory() ? appPath : appPath.getParent();
-            // inside an .app bundle the JAR's resources are the shipped defaults (PRODUCT); configuration goes to
-            // Application Support, not into the bundle
-            if (!isInsideAppBundle(appDir))
-                {
-                storage.addPathToSearchList(searchList, appDir.toString(), ConfigScope.APPLICATION, ".config", applicationName, subDir);
-                storage.addPathToSearchList(searchList, appDir.toString(), ConfigScope.APPLICATION, applicationName, subDir);
-                }
-            }
-        catch (URISyntaxException|SecurityException|NullPointerException ignored)
-            {
-            storage.logInfo("cannot determine application directory, skipping");
-            }
+        // ---- APPLICATION scope: portable installations next to the program, laid out as on Windows; added by
+        // FileConfigStorage.addApplicationDirectories() (since 0.9.2), which skips a launch folder inside an .app
+        // bundle (isInsideAppBundle)
 
         // ---- SESSION scope: working directory
         storage.addAbsolutePathToSearchList(searchList, System.getProperty("user.dir"), ConfigScope.SESSION, ".config", applicationName, subDir);

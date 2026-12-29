@@ -17,6 +17,11 @@ import org.metabit.platform.support.config.ConfigScope;
  * Note: Android-specific paths are constructed using environment variables and system properties,
  * which might not be available in all Android environments.
  * Fallback to standard Linux paths (XDG/FHS) is provided for broader compatibility.
+ * <p/>
+ * <b>Not used</b> (since 0.9.2, when Android began to be detected): Android gets the Linux search paths until this class
+ * has been reviewed on a device. Open points: the external-storage location (shared storage, writable by other apps on
+ * Android 10 and older), the package name guessed from the application name, direct {@code System.getenv} calls, and
+ * log lines quoting environment values without {@code LogSafe}.
  *
  * @TODO needs testing
  */

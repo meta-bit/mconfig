@@ -123,7 +123,7 @@ Additional modules that are not included in `mConfigBasic` or `mConfigStandard`:
 
 `mconfigbasicbinary` already has its service files merged. On the module path, use `mconfigbasic` instead. If you
 add further mConfig modules (or other libraries) and pack everything into one JAR, their service files must be merged
-again; see [Packaging as a single JAR](../13_getting_started.md#138-packaging-as-a-single-jar).
+again; see [Packaging as a single JAR](../getting-started.md#packaging-as-a-single-jar).
 
 ## planned Modules
 | Module            | Artifact ID                   | Description                                |

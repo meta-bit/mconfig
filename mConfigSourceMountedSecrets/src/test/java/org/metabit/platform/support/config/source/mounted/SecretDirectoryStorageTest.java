@@ -23,5 +23,24 @@ class SecretDirectoryStorageTest
         assertEquals(ConfigFeature.SettingOverride.USE_MINIMUM, MountedSecretsFeatures.MAX_VALUE_SIZE.getSettingOverride());
         assertEquals("MOUNTED_SECRETS_MAX_VALUE_SIZE", MountedSecretsFeatures.MAX_VALUE_SIZE.name());
         }
+
+    /** MLIB-204 D8: in a flat directory with a prefix, only the prefix's files count for the change check. */
+    @Test
+    void fingerprintWithPrefixIgnoresOtherConfigurationsFiles(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception
+        {
+        java.nio.file.Files.write(dir.resolve("admin_password"), new byte[]{1});
+        java.nio.file.Files.write(dir.resolve("db_password"), new byte[]{1});
+        String admin = SecretDirectoryStorage.fingerprint(dir, "admin_");
+        String all = SecretDirectoryStorage.fingerprint(dir, null);
+        assertTrue(admin.contains("admin_password") && !admin.contains("db_password"), admin);
+
+        java.nio.file.Files.write(dir.resolve("db_password"), new byte[]{1, 2, 3});
+        java.nio.file.Files.write(dir.resolve("db_token"), new byte[]{1});
+        assertEquals(admin, SecretDirectoryStorage.fingerprint(dir, "admin_"), "another configuration's files changed");
+        assertNotEquals(all, SecretDirectoryStorage.fingerprint(dir, null), "without a prefix every file counts");
+
+        java.nio.file.Files.write(dir.resolve("admin_password"), new byte[]{1, 2});
+        assertNotEquals(admin, SecretDirectoryStorage.fingerprint(dir, "admin_"), "an own file changed");
+        }
 }
 //___EOF___

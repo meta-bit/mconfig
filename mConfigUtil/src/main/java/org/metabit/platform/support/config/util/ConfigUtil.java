@@ -20,6 +20,53 @@ import org.metabit.platform.support.config.util.impl.PropertiesConfiguration;
 public class ConfigUtil
 {
     /**
+     * where the value of a key comes from, and what it overrides, as text for people: every entry of
+     * {@link Configuration#getEntryTrace(String)}, highest priority first, with scope, value and where it is stored.
+     * Marked: the entry in use (the first that passes the schema), rejected values with the reason, the schema
+     * default, and a key the schema does not know.
+     * <p>
+     * Secret values are shown as {@code [REDACTED]}; where they are stored is always shown. Works on the views of
+     * this class too ({@link #withOverrides(Configuration, Map)} puts the override first). For a configuration that
+     * cannot trace, the value in use is shown, with a note.
+     *
+     * @param cfg     the configuration
+     * @param fullKey the key
+     * @return the text, one line per entry, ending with a line separator
+     * @since 0.9.2
+     */
+    public static String traceKey(final Configuration cfg, final String fullKey)
+        {
+        return KeyTracePrinter.render(cfg, fullKey);
+        }
+
+    /**
+     * print {@link #traceKey(Configuration, String)} to {@code System.out}.
+     *
+     * @param cfg     the configuration
+     * @param fullKey the key
+     * @since 0.9.2
+     */
+    @SuppressWarnings("squid:S106") // Use of System.out is intentional here for console output.
+    public static void printKeyTrace(final Configuration cfg, final String fullKey)
+        {
+        printKeyTrace(cfg, fullKey, System.out);
+        }
+
+    /**
+     * print {@link #traceKey(Configuration, String)}.
+     *
+     * @param cfg     the configuration
+     * @param fullKey the key
+     * @param out     where to print
+     * @since 0.9.2
+     */
+    public static void printKeyTrace(final Configuration cfg, final String fullKey, final java.io.PrintStream out)
+        {
+        out.print(KeyTracePrinter.render(cfg, fullKey));
+        out.flush();
+        }
+
+    /**
      * legacy application support:
      * try to find a Path where files(!) can be placed.
      * If there are multiple matches, it returns the most specific.
@@ -304,11 +351,11 @@ public class ConfigUtil
                 {
                 // from the search list, filter scope
                 if (cse.getScope() != scope) continue;
-                // geht the URI/URL
+                // get the URI/URL
                 URI uri = cse.getURI("", null);
                 // filter for locations of type "file"; skip anything else
                 if (!uri.getScheme().equals("file")) continue;
-                // then check whether the potential match is a writeable Path.
+                // a candidate; whether it is writeable is checked below
                 Path path = Paths.get(uri);
                 potentialMatches.add(path);
                 }

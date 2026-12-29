@@ -22,14 +22,12 @@ import java.util.Set;
  * - flags, e.g. "mandatory/optional", "secret", "hidden"
  * - scopes for which this entry is valid
  * - ...
- * 
- * @version $Id: $Id
  */
 public interface ConfigSchema
 {
 
     /**
-     * check config entry for validity based on this Scheme.
+     * check config entry for validity based on this schema.
      *
      * @param fullKey the (full) key
      * @param entry the config entry, including value.
@@ -57,7 +55,7 @@ public interface ConfigSchema
         }
 
     /**
-     * add Scheme entries in a single-string format, described thus:
+     * add schema entries in a single-string format, described thus:
      * INVALID NEEDS REPHRASING KEY ";" DESCRIPTION ";" TYPE ("(" DEFAULT_VALUE ")"){0,1} (, VALIDITY_Scheme)* (";" (FLAG )+)*
      * in detail:
      * KEY is the mandatory string, full hierarchical key within the Configuration. For flat configs, that's the name.
@@ -80,20 +78,18 @@ public interface ConfigSchema
      * ** MANDATORY - if this value is not set, neither in DEFAULT_VALUE nor any other config,
      * then the simplified Configuration access will throw an exception on first reading.
      * <p/>
-     * DESCRIPTION is a text, reference or whatever to describe the Scheme entry. May contain whitespace and all.
+     * DESCRIPTION is a text, reference or whatever to describe the schema entry. May contain whitespace and all.
      * <p/>
      *
      * test; integer (0-99), default 1, optional; just a test value.
      *
-     * @param format1 string formatted Scheme entry; see above for format description.
+     * @param format1 string formatted schema entry; see above for format description.
      * @throws org.metabit.platform.support.config.ConfigCheckedException
      * -- INVALID_DEFAULT if the DEFAULT_VALUE provided does not match with the VALIDITY_Scheme
      */
     void addSchemaEntry(final String format1) throws ConfigCheckedException;
 
     /**
-     * <p>addSchemaEntry.</p>
-     *
      * @param fullKey the hierarchical key; for flat Configurations, the name.
      * @param type type of the entry.
      * @param validitySchema schema to check by. may be null or empty, meaning no checks are performed.
@@ -106,11 +102,6 @@ public interface ConfigSchema
     void addSchemaEntry(final String fullKey, ConfigEntryType type, final String validitySchema, final Object defaultValue /* or String?*/, final String description, EnumSet<ConfigEntry.ConfigEntryFlags> flags, EnumSet<ConfigScope> scopes) throws
             ConfigCheckedException;
 
-    /**
-     * <p>addSchemaEntry.</p>
-     *
-     * @param entry a {@link ConfigSchemaEntry} object
-     */
     void addSchemaEntry(ConfigSchemaEntry entry);
 
     /**
@@ -124,17 +115,12 @@ public interface ConfigSchema
     default void init(ConfigFactoryContext ctx) { }
 
     /**
-     * internal function: set the default layer with the defaults found in the scheme.
+     * internal function: set the default layer with the defaults found in the schema.
      *
      * @param defaultLayer where to put the defaults
      */
     void transferDefaults(DefaultsSink defaultLayer);
 
-    /**
-     * <p>getEntryKeys.</p>
-     *
-     * @return a {@link java.util.Set} object
-     */
     Set<String> getEntryKeys();
 
     /**

@@ -1,6 +1,7 @@
 package com.example.snippets;
 
 import org.metabit.platform.support.config.*;
+import org.metabit.platform.support.config.util.ConfigUtil;
 
 import java.net.URI;
 import java.nio.file.Files;
@@ -57,6 +58,9 @@ class DiagnosticsSnippets
             {
             System.out.printf("%-12s %s  %s%n", candidate.getScope(), candidate.getURI(), candidate.getValidationResult());
             }
+
+        // 8. the same as text for people: entry in use, rejected values and schema default marked, secrets redacted
+        System.out.print(ConfigUtil.traceKey(cfg, "server/port"));
         // snippet:end diagnostics
         }
 

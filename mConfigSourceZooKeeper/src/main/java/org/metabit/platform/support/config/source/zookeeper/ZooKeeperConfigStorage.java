@@ -147,9 +147,21 @@ public class ZooKeeperConfigStorage implements ConfigStorageInstance
 
             // locations for CLUSTER and ORGANIZATION scopes, known only now (root path from the bootstrap
             // configuration); the factory takes them through getPostInitLocations(). Handle: the znode path
-            this.postInitLocations = Arrays.asList(
+            List<ConfigStorageLocation> locations = new ArrayList<>(Arrays.asList(
                     ConfigStorageLocations.of(ConfigScope.CLUSTER, this, null, rootPath+"/cluster"),
-                    ConfigStorageLocations.of(ConfigScope.ORGANIZATION, this, null, rootPath+"/organization"));
+                    ConfigStorageLocations.of(ConfigScope.ORGANIZATION, this, null, rootPath+"/organization")));
+            // locations keyed by facts (MLIB-158): each host, role and zone reads its own node. Key forms follow the
+            // RFC 1123 host-name rules (no "/", "." or ".." as a whole), so they are safe as znode names. Registered
+            // after /cluster, so a role's node ranks above the cluster-wide one. ZooKeeper is a SHARED storage: a
+            // keyed node is written only if its fact is STABLE.
+            if (!Boolean.FALSE.equals(readBootstrapSetting(bootstrapConfig, "keyedLocations", bootstrapConfig::getBoolean)))
+                {
+                final String root = rootPath;
+                locations.add(ConfigStorageLocations.keyed(ConfigScope.HOST, this, null, ConfigFactKey.HOST, root+"/hosts/{host}", form->root+"/hosts/"+form));
+                locations.add(ConfigStorageLocations.keyed(ConfigScope.CLUSTER, this, null, ConfigFactKey.ROLE, root+"/roles/{role}", form->root+"/roles/"+form));
+                locations.add(ConfigStorageLocations.keyed(ConfigScope.CLOUD, this, null, ConfigFactKey.ZONE, root+"/zones/{zone}", form->root+"/zones/"+form));
+                }
+            this.postInitLocations = locations;
             }
         catch (Exception e)
             {
@@ -187,7 +199,14 @@ public class ZooKeeperConfigStorage implements ConfigStorageInstance
     @Override
     public URI getURIforConfigLocation(ConfigStorageLocation configLocation, String key, String optionalFragment)
         {
-        return URI.create("zookeeper://"+znodePath(configLocation)+"/"+key);
+        // characters quoted by the URI constructor: znode names may hold spaces and other characters URI.create refuses
+        // (interim form until MLIB-214)
+        String znode = znodePath(configLocation);
+        String path = (znode.startsWith("/") ? znode : "/"+znode)+(((key == null) || key.isEmpty()) ? "" : "/"+key);
+        try
+            { return new URI("zookeeper", "", path, null, ((optionalFragment == null) || optionalFragment.isEmpty()) ? null : optionalFragment); }
+        catch (java.net.URISyntaxException e)
+            { return null; } // no URI rather than an exception from a diagnostics call
         }
 
     /** the znode path of a location: its handle */

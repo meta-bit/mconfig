@@ -32,7 +32,7 @@ These classes allow existing configuration sources to be viewed through the `Con
 ### `PropertiesConfiguration`
 Used for adapting legacy code step-by-step. It allows programmatically generated `java.util.Properties` to be integrated into the unified `mConfig` structure.
 - **Note**: This adapter provides almost none of the advanced features `mConfig` supplies (like multi-tier resolution or automatic schema discovery).
-- **Recommendation**: Consider loading properties via `mConfig` itself by adding paths to `ConfigFeature.ADDITIONAL_USER_DIRECTORIES`.
+- **Recommendation**: Consider loading properties via `mConfig` itself by adding paths to `FilesystemFeatures.ADDITIONAL_USER_DIRECTORIES` (filesystem module).
 
 ### `OverridingConfiguration`
 Provides an immutable view that overlays a `Map<String, Object>` on top of an existing `Configuration`. Overrides take precedence.

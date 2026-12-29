@@ -1,12 +1,12 @@
 package org.metabit.platform.support.config.tool;
 
-import org.metabit.platform.support.config.ConfigFeature;
 import org.metabit.platform.support.config.impl.source.filesystem.FilesystemConfigSchemaProvider;
 import org.metabit.platform.support.config.interfaces.ConfigFactoryContext;
 import org.metabit.platform.support.config.interfaces.ConfigLoggingInterface;
 import org.metabit.platform.support.config.interfaces.FactorySettings;
 import org.metabit.platform.support.config.schema.ConfigSchema;
 import org.metabit.platform.support.config.schema.ConfigSchemaException;
+import org.metabit.platform.support.config.source.filesystem.FilesystemFeatures;
 import org.metabit.platform.support.config.spi.ConfigToolContexts;
 
 import java.io.IOException;
@@ -71,7 +71,7 @@ final class SchemaChecker
 
     SchemaChecker()
         {
-        this(((Number) ConfigFeature.FILE_MAX_SIZE.getDefaultValue()).longValue());
+        this(((Number) FilesystemFeatures.MAX_SIZE.getDefaultValue()).longValue());
         }
 
     SchemaChecker(long maxBytes)

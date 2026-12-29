@@ -56,7 +56,12 @@ class KubernetesModulesAgreementTest
             + "\"metadata\":{\"name\":\"app-secret\",\"namespace\":\"team-a\",\"resourceVersion\":\"48214\"},"
             + "\"data\":{"
             + "\"db.password\":\"" + b64("s3cr3t-π") + "\","
-            + "\"api-token\":\"" + b64("tok;en#with=chars") + "\""
+            + "\"api-token\":\"" + b64("tok;en#with=chars") + "\","
+            // kubectl create secret --from-file with a file written by echo or an editor: a trailing line end
+            + "\"from-file\":\"" + b64("pw-from-file\n") + "\","
+            + "\"crlf\":\"" + b64("pw-crlf\r\n") + "\","
+            // binary content that happens to end in 0x0A: the bytes must stay exactly as they are
+            + "\"store.p12\":\"" + Base64.getEncoder().encodeToString(new byte[]{0x30, (byte) 0x82, 0x01, 0x0a}) + "\""
             + "},"
             + "\"type\":\"Opaque\"}";
 
@@ -114,6 +119,16 @@ class KubernetesModulesAgreementTest
         assertEquals(new Seen(utf8("s3cr3t-π"), true), nativeView.get("db.password"), nativeView.toString());
         assertEquals(new Seen(utf8("tok;en#with=chars"), true), nativeView.get("api-token"), nativeView.toString());
         assertEquals(nativeView, fabric8View, "requests: " + requestLines);
+
+        // a Secret's content is not known to be text: not a bit of it is changed, in the bytes nor in the text view
+        // (author, 2026-12-28: unknown content is treated like binary; MLIB-213)
+        assertEquals(new Seen(utf8("pw-from-file\n"), true), nativeView.get("from-file"), "bytes unchanged");
+        assertEquals(new Seen(new byte[]{0x30, (byte) 0x82, 0x01, 0x0a}, true), nativeView.get("store.p12"), "binary unchanged");
+        assertEquals("pw-from-file\n", nativeView.get("from-file").text, "the line end stays: its meaning is not known");
+        assertEquals("pw-crlf\r\n", nativeView.get("crlf").text);
+        assertEquals("s3cr3t-π", nativeView.get("db.password").text);
+        for (String key : nativeView.keySet())
+            { assertEquals(nativeView.get(key).text, fabric8View.get(key).text, "text view of " + key); }
         }
 
     /**
@@ -151,7 +166,10 @@ class KubernetesModulesAgreementTest
                 {
                 ConfigEntry entry = cfg.getConfigEntryFromFullKey(key, EnumSet.of(ConfigScope.CLUSTER));
                 assertNotNull(entry, module + ": key " + key + " is listed but cannot be read");
-                seen.put(key, new Seen(entry.getValueAsBytes(), entry.isSecret()));
+                Seen s = new Seen(entry.getValueAsBytes(), entry.isSecret());
+                if (entry.isSecret())
+                    { s.text = new String(cfg.getSecret(key).getChars()); } // the text view, as applications read it
+                seen.put(key, s);
                 }
             return seen;
             }
@@ -171,6 +189,7 @@ class KubernetesModulesAgreementTest
     {
         final byte[]  value;
         final boolean secret;
+        String        text; // a secret's text view (getChars()); compared separately, not in equals()
 
         Seen(byte[] value, boolean secret)
             {

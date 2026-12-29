@@ -4,6 +4,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.metabit.platform.support.config.*;
+import org.metabit.platform.support.config.source.filesystem.FilesystemFeatures;
 
 import java.io.IOException;
 import java.net.URI;
@@ -97,7 +98,7 @@ public class TestBlobAccess
         // file system access is expected to be given; at least some entries must be available, and in the search list.
         try (ConfigFactory factory = ConfigFactoryBuilder.create(COMPANY_NAME, APPLICATION_NAME)
                 // prepend this temp directory to our config directory search list
-                .setFeature(ConfigFeature.ADDITIONAL_RUNTIME_DIRECTORIES, List.of(tempDir2.toAbsolutePath().toString()))
+                .setFeature(FilesystemFeatures.ADDITIONAL_RUNTIME_DIRECTORIES, List.of(tempDir2.toAbsolutePath().toString()))
                 .build())
             {
             Configuration wcfg = factory.getConfigSpecial(CONFIG_NAME+"-overwrite", EnumSet.allOf(ConfigScope.class), Map.of("type", "blob"));
@@ -128,7 +129,7 @@ public class TestBlobAccess
         // file system access is expected to be given; at least some entries must be available, and in the search list.
         try (ConfigFactory factory = ConfigFactoryBuilder.create(COMPANY_NAME, APPLICATION_NAME)
                 // prepend this temp directory to our config directory search list
-                .setFeature(ConfigFeature.ADDITIONAL_RUNTIME_DIRECTORIES, List.of(tempDir2.toAbsolutePath().toString()))
+                .setFeature(FilesystemFeatures.ADDITIONAL_RUNTIME_DIRECTORIES, List.of(tempDir2.toAbsolutePath().toString()))
                 .build())
             {
             Configuration wcfg = factory.getConfigSpecial(CONFIG_NAME+"-written", EnumSet.allOf(ConfigScope.class), Map.of("type", "blob"));
@@ -155,7 +156,7 @@ public class TestBlobAccess
         {
         try (ConfigFactory factory = ConfigFactoryBuilder.create(COMPANY_NAME, APPLICATION_NAME)
                 // prepend this temp directory to our config directory search list
-                .setFeature(ConfigFeature.ADDITIONAL_RUNTIME_DIRECTORIES, List.of(tempDir1.toAbsolutePath().toString()))
+                .setFeature(FilesystemFeatures.ADDITIONAL_RUNTIME_DIRECTORIES, List.of(tempDir1.toAbsolutePath().toString()))
                 .build())
             {
             String theActualConfigName = CONFIG_NAME+".bin";

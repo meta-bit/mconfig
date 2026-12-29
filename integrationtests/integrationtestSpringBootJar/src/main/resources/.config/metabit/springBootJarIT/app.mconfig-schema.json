@@ -1,0 +1,8 @@
+[
+  {
+    "KEY": "port",
+    "TYPE": "NUMBER",
+    "DEFAULT": "8080",
+    "DESCRIPTION": "a number; the bundled value abc is rejected"
+  }
+]

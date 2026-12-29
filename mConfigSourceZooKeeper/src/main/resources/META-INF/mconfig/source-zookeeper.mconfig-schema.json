@@ -11,6 +11,12 @@
     "DEFAULT": "/mconfig"
   },
   {
+    "KEY": "keyedLocations",
+    "TYPE": "BOOLEAN",
+    "DESCRIPTION": "Read nodes keyed by facts: <rootPath>/hosts/<host> (HOST), <rootPath>/roles/<role> (CLUSTER), <rootPath>/zones/<zone> (CLOUD). A host reads the node of its full name and of its short name. Written only if the fact is STABLE (e.g. set with setFact).",
+    "DEFAULT": "true"
+  },
+  {
     "KEY": "sessionTimeoutMs",
     "TYPE": "NUMBER",
     "DESCRIPTION": "ZooKeeper session timeout in milliseconds.",

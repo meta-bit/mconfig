@@ -79,38 +79,9 @@ class ToolEnhancementsIntegrationTest
 
     private int runMain(String... args)
         {
-        // We use Main.main indirectly by calling picocli directly but following the logic in Main.main
-        // Actually, to test the swapping logic in Main.main, we should call a method that has it.
-        // Since it's in a static main method, we can call it.
-        
-        // We need to capture exit code, but System.exit is called in Main.main.
-        // Let's refactor the swapping logic into a testable method or just replicate it here for verification.
-        // Better: let's use a custom SecurityManager or just call the logic.
-        
-        // Re-implementing the swapping logic from Main.main here to test it:
-        String[] finalArgs = args;
-        CommandLine cmd = new CommandLine(new Main());
-        cmd.setCaseInsensitiveEnumValuesAllowed(true);
-        cmd.setUnmatchedArgumentsAllowed(true);
-
-        if (finalArgs.length > 1)
-            {
-            String first = finalArgs[0];
-            String second = finalArgs[1];
-            if (!cmd.getSubcommands().containsKey(first) && !first.startsWith("-"))
-                {
-                if (cmd.getSubcommands().containsKey(second))
-                    {
-                    String[] swapped = new String[finalArgs.length];
-                    swapped[0] = second;
-                    swapped[1] = first;
-                    System.arraycopy(finalArgs, 2, swapped, 2, finalArgs.length - 2);
-                    finalArgs = swapped;
-                    }
-                }
-            }
-        
-        return cmd.execute(finalArgs);
+        // as Main.main does it (without System.exit): the tool's own command line and its "vector verb" swap
+        CommandLine cmd = Main.commandLine(new Main());
+        return cmd.execute(Main.normalizeArgs(cmd, args));
         }
 
     private String captureOutput(Runnable action)

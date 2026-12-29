@@ -21,6 +21,7 @@ import org.metabit.platform.support.config.spi.BasicSecretValue;
 import org.metabit.platform.support.config.spi.SecretConfigEntryLeaf;
 import org.metabit.platform.support.config.spi.TransportSecurity;
 import org.metabit.platform.support.config.interfaces.BootstrapConfigContext;
+import org.metabit.platform.support.config.interfaces.ConfigFactsPublisher;
 import org.metabit.platform.support.config.interfaces.ConfigLayerInterface;
 import org.metabit.platform.support.config.interfaces.ConfigLoggingInterface;
 import org.metabit.platform.support.config.interfaces.FactorySettings;
@@ -81,6 +82,9 @@ public class KubernetesFabric8ConfigStorage implements ConfigStorageInstance
     private String saCaCertPath;
     private String apiEndpoint;
     private String namespace      = null;
+    private String knownNamespace = null;  // configured or from the ServiceAccount, not the fallback (MLIB-158)
+    private boolean readOwnPod    = false; // bootstrap "readOwnPod" (MLIB-158)
+    private String podName        = null;  // bootstrap "podName"; null: the host name
     private boolean allowInsecureTransport = false;
     private boolean trustAllCertificates   = false; // code only; never from the bootstrap configuration
     private long   maxKeySize     = 1024L*1024L;
@@ -183,6 +187,9 @@ public class KubernetesFabric8ConfigStorage implements ConfigStorageInstance
         this.saCaCertPath = caCertPath;
         String ns = KubernetesFabric8Bootstrap.string(config, KubernetesFabric8Bootstrap.NAMESPACE, logger);
         this.namespace = ((ns != null) && !ns.isEmpty()) ? ns : null;
+        this.readOwnPod = Boolean.TRUE.equals(KubernetesFabric8Bootstrap.bool(config, KubernetesFabric8Bootstrap.READ_OWN_POD, logger));
+        String pod = KubernetesFabric8Bootstrap.string(config, KubernetesFabric8Bootstrap.POD_NAME, logger);
+        this.podName = ((pod != null) && !pod.trim().isEmpty()) ? pod.trim() : null;
         return true;
         }
 
@@ -209,7 +216,95 @@ public class KubernetesFabric8ConfigStorage implements ConfigStorageInstance
             {
             logger.warn("KubernetesFabric8ConfigStorage: Failed to initialize API client: "+LogSafe.text(e.getMessage()));
             }
+        publishFacts(bootstrapCtx);
         }
+
+    /**
+     * the facts this pod's environment tells (MLIB-158), as the native module does: the namespace as {@code tenant},
+     * always (if known, not the fallback); with {@code readOwnPod}, role, node and host from the own pod.
+     */
+    private void publishFacts(BootstrapConfigContext bootstrapCtx)
+        {
+        if (bootstrapCtx == null)
+            { return; } // unit tests without a factory
+        ConfigFactsPublisher publisher;
+        try
+            { publisher = bootstrapCtx.getFactsPublisher(KubernetesFabric8Module.MODULE_ID); }
+        catch (UnsupportedOperationException e)
+            { return; }
+        try
+            {
+            if (knownNamespace != null)
+                { publisher.publish(ConfigFactKey.TENANT, knownNamespace, ConfigFact.Level.CLOUD, ConfigFact.Stability.STABLE); }
+            if (readOwnPod)
+                { publishPodFacts(publisher); }
+            }
+        catch (RuntimeException e)
+            {
+            logger.warn("KubernetesFabric8ConfigStorage: facts not published: "+LogSafe.text(String.valueOf(e.getMessage())));
+            }
+        }
+
+    /** reads the own pod (one request at start, opt-in) and publishes role, node and host. The pod's content is never logged. */
+    private void publishPodFacts(ConfigFactsPublisher publisher)
+        {
+        KubernetesClient c = client;
+        if (c == null)
+            {
+            logger.warn("KubernetesFabric8ConfigStorage: "+KubernetesFabric8Bootstrap.READ_OWN_POD+" is set, but the API client is not available; no facts from the pod");
+            return;
+            }
+        // the host fact (detected or asserted; in a pod the pod name), read before this storage publishes its own
+        String name = (podName != null) ? podName : context.getFacts().get(ConfigFactKey.HOST).map(ConfigFact::getDisplayValue).orElse(null);
+        if ((name == null) || (name.length() > 253) || !DNS1123_SUBDOMAIN.matcher(name).matches())
+            {
+            logger.warn("KubernetesFabric8ConfigStorage: "+KubernetesFabric8Bootstrap.READ_OWN_POD+": \""+LogSafe.text(String.valueOf(name))
+                    +"\" is no pod name; set "+KubernetesFabric8Bootstrap.POD_NAME+" in the bootstrap configuration (e.g. from the downward API)");
+            return;
+            }
+        String where = c.getNamespace()+"/"+name;
+        try
+            {
+            io.fabric8.kubernetes.api.model.Pod pod = c.pods().inNamespace(c.getNamespace()).withName(name).get();
+            if (pod == null)
+                {
+                logger.warn("KubernetesFabric8ConfigStorage: "+KubernetesFabric8Bootstrap.READ_OWN_POD+": pod "+LogSafe.text(where)+" not found; no facts from the pod");
+                return;
+                }
+            Map<String, String> labels = (pod.getMetadata() != null) ? pod.getMetadata().getLabels() : null;
+            String role = (labels == null) ? null : nonEmpty(labels.get("app.kubernetes.io/name"));
+            if ((role == null) && (labels != null))
+                { role = nonEmpty(labels.get("app")); }
+            String node = (pod.getSpec() != null) ? nonEmpty(pod.getSpec().getNodeName()) : null;
+            boolean statefulSet = (pod.getMetadata() != null) && (pod.getMetadata().getOwnerReferences() != null)
+                    && pod.getMetadata().getOwnerReferences().stream().anyMatch(o->"StatefulSet".equals(o.getKind()));
+            publisher.publish(ConfigFactKey.HOST, name, ConfigFact.Level.CLOUD, statefulSet ? ConfigFact.Stability.STABLE : ConfigFact.Stability.EPHEMERAL);
+            if (node != null)
+                { publisher.publish(ConfigFactKey.NODE, node, ConfigFact.Level.CLOUD, ConfigFact.Stability.EPHEMERAL); }
+            if (role != null)
+                { publisher.publish(ConfigFactKey.ROLE, role, ConfigFact.Level.CLOUD, ConfigFact.Stability.STABLE); }
+            }
+        catch (KubernetesClientException e)
+            {
+            int code = e.getCode();
+            logger.warn("KubernetesFabric8ConfigStorage: "+KubernetesFabric8Bootstrap.READ_OWN_POD+": reading pod "+LogSafe.text(where)+" gave HTTP "+code
+                    +((code == 401 || code == 403) ? "; the ServiceAccount needs RBAC get on pods in namespace "+LogSafe.text(c.getNamespace()) : "")
+                    +"; no facts from the pod");
+            }
+        catch (RuntimeException e) // the pod's spec may hold environment values: name the type only
+            {
+            logger.warn("KubernetesFabric8ConfigStorage: "+KubernetesFabric8Bootstrap.READ_OWN_POD+": reading pod "+LogSafe.text(where)+" failed ("
+                    +e.getClass().getSimpleName()+"); no facts from the pod");
+            }
+        }
+
+    private static String nonEmpty(String s)
+        {
+        return ((s == null) || s.isEmpty()) ? null : s;
+        }
+
+    /** a pod name is an RFC 1123 subdomain */
+    private static final java.util.regex.Pattern DNS1123_SUBDOMAIN = java.util.regex.Pattern.compile("[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*");
 
     /**
      * the client configuration, from this module's settings only.
@@ -235,7 +330,8 @@ public class KubernetesFabric8ConfigStorage implements ConfigStorageInstance
                 ns = null;
                 }
             }
-        builder.withNamespace(((ns != null) && !ns.isEmpty()) ? ns : FALLBACK_NAMESPACE);
+        knownNamespace = ((ns != null) && !ns.isEmpty()) ? ns : null;
+        builder.withNamespace((knownNamespace != null) ? knownNamespace : FALLBACK_NAMESPACE);
         File caCert = (saCaCertPath != null) ? new File(saCaCertPath) : null;
         if ((caCert != null) && caCert.isFile())
             {

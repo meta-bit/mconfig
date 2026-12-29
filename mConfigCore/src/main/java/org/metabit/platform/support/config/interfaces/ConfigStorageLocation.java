@@ -18,6 +18,11 @@ import java.nio.file.Path;
  * </ul>
  * A layer holds its location ({@link ConfigLayerInterface#getLocation()}); a location does not know its layer.
  * <p>
+ * <b>Keyed locations</b> (since 0.9.2): a storage may register a search location keyed by a fact
+ * ({@code ConfigStorageLocations.keyed}), e.g. {@code /mconfig/hosts/{host}}. The factory binds it once the facts are
+ * final: one ordinary search location per key form of the fact, whose parent is the keyed location. Only the bound
+ * locations are in the search list; storages never get the keyed location itself.
+ * <p>
  * Implementations are immutable.
  * <p>
  * <b>Equality:</b> two storage locations are equal when they have the same storage and an equal handle. Scope,
@@ -71,5 +76,39 @@ public interface ConfigStorageLocation extends ConfigLocation
      * @return derived location, or null if not applicable/possible
      */
     ConfigStorageLocation derive(final Path file);
+
+    /**
+     * Whether others see this location too: content common to several hosts (a ZooKeeper tree, a Vault path, a
+     * shared directory). Set when the location is registered, from the storage's category (SHARED,
+     * SECRET_STORE_SHARED), or by the storage ({@code ConfigStorageLocations.shared}); it can be set, never taken
+     * back. A location found through a shared one is shared too.
+     * <p>
+     * It decides the write rule for locations keyed by a fact: a shared keyed location is writable only if the fact
+     * is STABLE, so instances that come and go leave nothing behind.
+     *
+     * @return true if shared
+     * @since 0.9.2
+     */
+    default boolean isShared()
+        {
+        ConfigStorageLocation parent = getParent();
+        return (parent != null) && parent.isShared();
+        }
+
+    /**
+     * Why the storage registered this location, when that is not obvious from the location itself, for diagnostics
+     * such as {@code mconfig search-paths}: e.g. {@code "systemd ConfigurationDirectory="} for a directory systemd
+     * announced. Set by the storage ({@code ConfigStorageLocations.withOrigin}); a location found through one carries
+     * its origin. Answers "where does this value come from?" one step further back: not only the place, but why mConfig
+     * looked there.
+     *
+     * @return the origin, or null for an ordinary location
+     * @since 0.9.2
+     */
+    default String getOrigin()
+        {
+        ConfigStorageLocation parent = getParent();
+        return (parent != null) ? parent.getOrigin() : null;
+        }
 }
 //___EOF___

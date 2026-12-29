@@ -29,12 +29,38 @@ import java.util.Map;
  * <p>
  * {@link #discoverSchemas} lists what it can find (it needs directory entries in JARs); {@link #findSchema} looks up
  * one configuration's schema by its exact name, which also works in a JAR without directory entries.
+ * <p>
+ * With {@code JAR_SHARED_LEVEL_APPLICATION_ONLY}, schemas at {@code .config/} itself come from the application's own
+ * class path entry only, as the configuration files there do.
  */
 public class ClasspathConfigSchemaProvider implements ConfigSchemaProvider
 {
     public static final String CONFIG_RESOURCE_PATH_PREFIX = ".config/";
     public static final String SCHEMA_FILE_SUFFIX = ".mconfig-schema.json";
     private static final int   STREAM_READING_BUFFER_SIZE  = 4096;
+
+    /** the application's own class path entry, determined on first use (null: none) */
+    private volatile String  applicationPrefix;
+    private volatile boolean applicationPrefixKnown;
+
+    /**
+     * the filter for one level: everything, or at the shared level with JAR_SHARED_LEVEL_APPLICATION_ONLY the
+     * application's own class path entry only (nothing if it cannot be identified).
+     */
+    private java.util.function.Predicate<URL> levelFilter(String level, ConfigFactoryContext ctx)
+        {
+        boolean ownOnly = CONFIG_RESOURCE_PATH_PREFIX.equals(level)
+                && Boolean.TRUE.equals(ctx.getSettings().getBoolean(org.metabit.platform.support.config.source.hardcoded.JarFeatures.SHARED_LEVEL_APPLICATION_ONLY));
+        if (!ownOnly)
+            { return url->true; }
+        if (!applicationPrefixKnown)
+            {
+            applicationPrefix = ApplicationEntry.detect(ctx.getClassLoader());
+            applicationPrefixKnown = true;
+            }
+        final String own = applicationPrefix;
+        return url->ApplicationEntry.belongsTo(url, own);
+        }
 
     /**
      * the resource directories a factory reads from the class path, most specific first. Shared with the JAR storage,
@@ -78,7 +104,7 @@ public class ClasspathConfigSchemaProvider implements ConfigSchemaProvider
         for (int i = levels.length-1; i >= 0; i--)
             {
             Map<String, ConfigSchema> level = new HashMap<>();
-            scanResources(classLoader, logger, levels[i], (name, is)->
+            scanResources(classLoader, logger, levels[i], levelFilter(levels[i], ctx), (name, is)->
                 {
                 if (!name.endsWith(SCHEMA_FILE_SUFFIX))
                     { return; }
@@ -115,7 +141,7 @@ public class ClasspathConfigSchemaProvider implements ConfigSchemaProvider
         for (String level : searchPaths(ctx.getSettings()))
             {
             String resource = level+configName+SCHEMA_FILE_SUFFIX;
-            URL url = classLoader.getResource(resource);
+            URL url = firstAccepted(classLoader, resource, levelFilter(level, ctx), logger);
             if (url == null)
                 { continue; }
             try (InputStream is = url.openStream())
@@ -135,7 +161,25 @@ public class ClasspathConfigSchemaProvider implements ConfigSchemaProvider
         return null;
         }
 
-    private void scanResources(ClassLoader classLoader, ConfigLoggingInterface logger, String resourcePath, ResourceProcessor processor)
+    /** the first resource of that name the filter accepts; null if none */
+    private static URL firstAccepted(ClassLoader classLoader, String resource, java.util.function.Predicate<URL> filter, ConfigLoggingInterface logger)
+        {
+        try
+            {
+            Enumeration<URL> hits = classLoader.getResources(resource);
+            while (hits.hasMoreElements())
+                {
+                URL url = hits.nextElement();
+                if (filter.test(url))
+                    { return url; }
+                }
+            }
+        catch (IOException e)
+            { logger.warn("could not list class path resources "+LogSafe.text(resource)+": "+LogSafe.text(e.getMessage())); }
+        return null;
+        }
+
+    private void scanResources(ClassLoader classLoader, ConfigLoggingInterface logger, String resourcePath, java.util.function.Predicate<URL> filter, ResourceProcessor processor)
         {
         if (!resourcePath.endsWith("/"))
             {
@@ -148,6 +192,8 @@ public class ClasspathConfigSchemaProvider implements ConfigSchemaProvider
             while (resources.hasMoreElements())
                 {
                 URL url = resources.nextElement();
+                if (!filter.test(url))
+                    { continue; }
                 String protocol = url.getProtocol();
                 if ("jar".equalsIgnoreCase(protocol))
                     {
@@ -168,19 +214,7 @@ public class ClasspathConfigSchemaProvider implements ConfigSchemaProvider
     private void scanJarResources(URL jarUrl, String resourcePath, ResourceProcessor processor)
             throws IOException
         {
-        String jarPath = jarUrl.getPath();
-        if (jarPath.startsWith("file:"))
-            {
-            jarPath = jarPath.substring(5);
-            }
-        int bang = jarPath.indexOf('!');
-        if (bang != -1)
-            {
-            jarPath = jarPath.substring(0, bang);
-            }
-        jarPath = java.net.URLDecoder.decode(jarPath, StandardCharsets.UTF_8);
-
-        try (java.util.jar.JarFile jarFile = new java.util.jar.JarFile(jarPath))
+        try (java.util.jar.JarFile jarFile = JarResources.open(jarUrl))
             {
             Enumeration<java.util.jar.JarEntry> entries = jarFile.entries();
             while (entries.hasMoreElements())

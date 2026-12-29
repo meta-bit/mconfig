@@ -10,7 +10,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Factory for creating configuration schemes and entries.
+ * Factory for creating configuration schemas and entries.
  * This provides a clean API for defining configuration contracts.
  */
 public interface ConfigSchemaFactory
@@ -28,7 +28,7 @@ public interface ConfigSchemaFactory
         }
 
     /**
-     * Create a new, empty configuration scheme.
+     * Create a new, empty configuration schema.
      * @return a new ConfigSchema instance.
      */
     ConfigSchema createSchema();
@@ -46,7 +46,7 @@ public interface ConfigSchemaFactory
         { throw new UnsupportedOperationException(); }
 
     /**
-     * Create a new configuration scheme entry.
+     * Create a new configuration schema entry.
      * @param key hierarchical key
      * @param type entry type
      * @return a new ConfigSchemaEntry instance.
@@ -54,7 +54,7 @@ public interface ConfigSchemaFactory
     ConfigSchemaEntry createEntry(String key, ConfigEntryType type);
 
     /**
-     * Create a new configuration scheme entry with full details.
+     * Create a new configuration schema entry with full details.
      * @param key hierarchical key
      * @param type entry type
      * @param description description or resource key

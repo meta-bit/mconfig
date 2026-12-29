@@ -10,76 +10,38 @@ package org.metabit.platform.support.config;
  * <p>
  * API stability: <b>experimental</b>. May change or be removed at any time (two-dimensional access is not
  * complete yet).
- *
- * @version $Id: $Id
  */
 public interface ConfigCursor // extends Iterable<ConfigEntry>
 {
-   /**
-    * <p>canWrite.</p>
-    *
-    * @return a boolean
-    */
    boolean canWrite();
 
    // attributes of the current position
 
-   /**
-    * <p>isEmpty.</p>
-    *
-    * @return a boolean
-    */
    boolean isEmpty();
 
    // int getLevel() or getDepth()
 
-   /**
-    * <p>isOnList.</p>
-    *
-    * @return a boolean
-    */
    boolean isOnList();
 
-   /**
-    * <p>isOnMap.</p>
-    *
-    * @return a boolean
-    */
    boolean isOnMap();
 
-   /**
-    * <p>isOnLeaf.</p>
-    *
-    * @return a boolean
-    */
    boolean isOnLeaf();
 
-   /**
-    * <p>hasNext.</p>
-    *
-    * @return a boolean
-    */
    boolean hasNext();
 
    // basic movement
 
    /**
-    * <p>moveNext.</p>
-    *
     * @return true if movement was successful, false if not.
     */
    boolean moveNext();    //
 
    /**
-    * <p>canEnter.</p>
-    *
     * @return true if possible, false if not (e.g. leaf).
     */
    boolean canEnter();    // canMoveDown();
 
    /**
-    * <p>canLeave.</p>
-    *
     * @return true if possible, false if not (top level of the structure).
     */
    boolean canLeave();    // canMoveUp();
@@ -109,20 +71,9 @@ public interface ConfigCursor // extends Iterable<ConfigEntry>
     */
    boolean leave();    // moveUp(); // or "out"
 
-   /**
-    * <p>moveTo.</p>
-    *
-    * @param keyWithPath a {@link java.lang.String} object
-    * @return a boolean
-    */
    boolean moveTo(final String keyWithPath);
 
    // --- access
-   /**
-    * <p>getCurrentElement.</p>
-    *
-    * @return a {@link org.metabit.platform.support.config.ConfigEntry} object
-    */
    ConfigEntry getCurrentElement();    // get element as Object
 
 

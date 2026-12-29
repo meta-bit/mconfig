@@ -54,8 +54,10 @@ as it does not contain custom C code.
 ## Runtime Behavior
 
 ### Platform Detection
-At runtime, the module utilizes `PlatformDetector` to check if the operating system is Windows. 
-- **On Windows**: The module initializes and registers itself as a `ConfigStorage` provider for `USER` (HKCU) and `MACHINE` (HKLM) scopes.
+At runtime, the module asks `PlatformDetection` (in `org.metabit.platform.support.config.facts`; before 0.9.2
+`PlatformDetector`) whether the program really runs on Windows. It checks the platform itself, not the `os` fact,
+since a registry only exists on a real Windows.
+- **On Windows**: The module initializes and registers itself as a `ConfigStorage` provider for `USER` (HKCU) and `HOST` (HKLM) scopes.
 - **On Non-Windows**: The module gracefully and silently disables itself during the `init()` phase. No native libraries are loaded, and no registry calls are attempted, ensuring stability on Linux, macOS, and other systems.
 
 ### Configuration Discovery
@@ -80,7 +82,7 @@ The Windows Registry is **not** a secure store by design; its security is primar
 - **Best Practice**: Use the Registry for general settings, and prefer dedicated secret managers for highly sensitive credentials.
 
 When accessing entries you know to be secrets, 
-especially LSA Secrets (unter Registry path HKEY_LOCAL_MACHINE\Security\Policy\Secrets ), 
+especially LSA Secrets (under the registry path `HKEY_LOCAL_MACHINE\Security\Policy\Secrets`),
 declare those keys as `SECRET` in the mConfig Schema, and use provided erase methods to clear sensitive data from memory
 right after use.
 

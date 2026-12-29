@@ -103,7 +103,7 @@ class SchemaCheckerTest
         Path file = write("network.mconfig-schema.json", "[ { \"KEY\": \"a\", \"TYPE\": \"STRING\" } ]");
         SchemaChecker.FileResult r = new SchemaChecker(10).check(file);
         assertEquals(SchemaChecker.Status.REFUSED, r.status());
-        assertTrue(r.problems.get(0).message.contains("FILE_MAX_SIZE"), r.problems.get(0).message);
+        assertTrue(r.problems.get(0).message.contains("FILES_MAX_SIZE"), r.problems.get(0).message);
         }
 
     @Test

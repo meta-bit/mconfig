@@ -33,7 +33,7 @@ This module provides a HashiCorp Vault storage for mConfig (a storage, `ConfigSt
 ## Configuration
 
 > Where these files go, with examples, and how they differ from `mconfig.properties`:
-> [1.6 Configuring mConfig and its modules](../documentation/src/site/markdown/16_configuring_mconfig.md).
+> [1.6 Configuring mConfig and its modules](../documentation/src/site/markdown/configuring-mconfig.md).
 
 The module reads its settings from the application's configuration named `vault` (changeable with
 `VAULT_BOOTSTRAP_CONFIG_NAME`). It is an ordinary mConfig configuration of the application, resolved through
@@ -150,10 +150,10 @@ Vault driver would read on its own, only these are passed through:
 
 ## Precedence and Scope
 
-mConfig uses a **10-tier hierarchy** to resolve configuration values. Vault sources default to the `CLOUD` scope; `VaultSource....scope(...)` places a source in another scope. For placing one at `POLICY` scope, see [Where secrets come from](../documentation/src/site/markdown/35_handling_secrets.md#356-where-secrets-come-from).
+mConfig uses a **10-tier hierarchy** to resolve configuration values. Vault sources default to the `CLOUD` scope; `VaultSource....scope(...)` places a source in another scope. For placing one at `POLICY` scope, see [Where secrets come from](../documentation/src/site/markdown/handling-secrets.md#where-secrets-come-from).
 
 1. **Scope Priority**: A value in a higher scope (e.g., `POLICY`) will always override a value in a lower scope (e.g., `CLOUD` or `USER`).
-2. **Storage Priority**: within one scope, the [storage categories](../documentation/src/site/markdown/21_how_it_works.md#default-scope-and-source-hierarchy)
+2. **Storage Priority**: within one scope, the [storage categories](../documentation/src/site/markdown/how-it-works.md#default-scope-and-source-hierarchy)
    decide (since 0.9.0). Vault is a `SECRET_STORE_SHARED` storage: it ranks above deployment configuration (environment
    variables, Kubernetes), local files and bundled defaults in the same scope, below in-memory values and local secret
    stores. `STORAGE_TYPE_PRIORITIES`, if set, ranks before the categories.
@@ -200,7 +200,7 @@ address=https://vault.internal:8200
 token=s.your-token
 ```
 
-For detailed information on how mConfig resolves values across different storages and scopes, refer to the [mConfig Core documentation](../documentation/src/site/markdown/22_priorities_and_hierarchies.md).
+For detailed information on how mConfig resolves values across different storages and scopes, refer to the [mConfig Core documentation](../documentation/src/site/markdown/priorities-and-hierarchies.md).
 
 ## Security and Memory Safety
 
@@ -211,7 +211,7 @@ This module is designed for handling high-sensitivity data and follows strict **
   layers' values, a token given in code, a token read from the bootstrap configuration.
 - **Limits**: the Vault driver receives the token and returns secret values as `String`; those copies cannot be
   wiped and stay in the heap until garbage-collected. mConfig protects against accidental disclosure, not against
-  reading process memory (see [Secrets Concept](../documentation/src/site/markdown/26_secrets_concept.md)).
+  reading process memory (see [Secrets Concept](../documentation/src/site/markdown/secrets-concept.md)).
 - **Secure Authentication**: When using Kubernetes authentication, the ServiceAccount token is handled as a `byte[]` and wiped immediately after use. It is sent only to a configured address, and only over `https` unless explicitly allowed.
 - **Redaction**: Vault-sourced entries are automatically flagged as secrets, ensuring they are redacted in logs and `toString()` outputs.
 

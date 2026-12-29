@@ -1,0 +1,8 @@
+[
+  {
+    "KEY": "name",
+    "TYPE": "STRING",
+    "PATTERN": "^[a-z]+$",
+    "DESCRIPTION": "lower-case letters only; a value with digits fails validation"
+  }
+]

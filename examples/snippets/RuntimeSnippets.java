@@ -8,6 +8,8 @@ import org.metabit.platform.support.config.ConfigLocation;
 import org.metabit.platform.support.config.ConfigScope;
 import org.metabit.platform.support.config.Configuration;
 import org.metabit.platform.support.config.interfaces.SecretValue;
+import org.metabit.platform.support.config.source.filesystem.FilesystemFeatures;
+import org.metabit.platform.support.config.source.mounted.MountedSecretsFeatures;
 import org.metabit.platform.support.config.util.ConfigUtil;
 
 import java.nio.file.Path;
@@ -42,12 +44,36 @@ class RuntimeSnippets
         {
         // snippet:start container-directories
         ConfigFactory factory = ConfigFactoryBuilder.create("ACME", "demoApp")
-                .setFeature(ConfigFeature.ADDITIONAL_RUNTIME_DIRECTORIES,
+                .setFeature(FilesystemFeatures.ADDITIONAL_RUNTIME_DIRECTORIES,
                             List.of("HOST:/etc/demoapp", "USER:/var/run/demoapp/config"))
                 .setFeature(ConfigFeature.UPDATE_CHECK_FREQUENCY_MS, 2000)
                 .build();
         // snippet:end container-directories
         return factory;
+        }
+
+    void declaredSecretDirectories()
+        {
+        // snippet:start declared-secrets
+        // Compose/Podman: /run/secrets/admin_password -> configuration "admin", key "password"
+        try (ConfigFactory factory = ConfigFactoryBuilder.create("ACME", "demoApp")
+                .setFeature(MountedSecretsFeatures.DIRECTORIES,
+                            List.of("admin=/run/secrets/admin_*", "db=/run/secrets/db_*"))
+                .build())
+            {
+            SecretValue password = factory.getConfig("admin").getSecret("password");
+            char[] chars = password.getChars();
+            try
+                {
+                dataSource.connect("admin", chars);
+                }
+            finally
+                {
+                java.util.Arrays.fill(chars, '\0');
+                password.erase();
+                }
+            }
+        // snippet:end declared-secrets
         }
 
     void hotReload()
@@ -146,9 +172,9 @@ class RuntimeSnippets
     ConfigFactory createMissing()
         {
         // snippet:start write-create
+        // the first write creates the configuration file by itself, where its scope has a writable directory
         ConfigFactory factory = ConfigFactoryBuilder.create("ACME", "demoApp")
-                .setFeature(ConfigFeature.AUTOMATIC_CONFIG_CREATION, true)  // create the config file
-                .setFeature(ConfigFeature.CREATE_MISSING_PATHS, true)       // create parent directories
+                .setFeature(ConfigFeature.CREATE_MISSING_PATHS, true)       // also create missing directories
                 .setFeature(ConfigFeature.WRITE_SYNC, true)                 // write through immediately
                 .build();
         // snippet:end write-create

@@ -4,6 +4,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.metabit.platform.support.config.*;
+import org.metabit.platform.support.config.source.filesystem.FilesystemFeatures;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -40,7 +41,7 @@ class HierarchyIntegrationTest
 
         ConfigFactoryBuilder builder = ConfigFactoryBuilder.create("metabit", "TEST");
         // Forcing a specific search order to test if scope logic overrides index order
-        builder.setFeature(ConfigFeature.ADDITIONAL_RUNTIME_DIRECTORIES,
+        builder.setFeature(FilesystemFeatures.ADDITIONAL_RUNTIME_DIRECTORIES,
                 Arrays.asList("APPLICATION:" + appDir.toString(), "PRODUCT:" + productDir.toString()));
 
         ConfigFactory factory = builder.build();
@@ -48,7 +49,7 @@ class HierarchyIntegrationTest
 
         // Even though productDir might be added last or first,
         // if the system correctly identifies APPLICATION scope, it should win.
-        // (Note: This depends on how the factory assigns scopes to ADDITIONAL_RUNTIME_DIRECTORIES)
+        // (Note: This depends on how the factory assigns scopes to FILES_ADDITIONAL_RUNTIME_DIRECTORIES)
         assertNotNull(cfg.getString("scopeTest"));
 
         // If the hierarchy works:
@@ -83,7 +84,7 @@ class HierarchyIntegrationTest
 
         ConfigFactoryBuilder builder = ConfigFactoryBuilder.create("metabit", "PRIORITY_TEST");
         // Use production-time features instead of TEST_MODE for integration test
-        builder.setFeature(ConfigFeature.ADDITIONAL_RUNTIME_DIRECTORIES,
+        builder.setFeature(FilesystemFeatures.ADDITIONAL_RUNTIME_DIRECTORIES,
                 Arrays.asList("RUNTIME:" + dir1.toString(), "RUNTIME:" + dir2.toString()));
 
         ConfigFactory factory = builder.build();

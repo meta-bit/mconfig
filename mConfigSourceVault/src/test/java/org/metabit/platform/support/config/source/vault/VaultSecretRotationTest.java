@@ -145,6 +145,10 @@ class VaultSecretRotationTest
         try (ConfigFactory factory = factory("myapp"))
             {
             Configuration cfg = factory.getConfig("myapp");
+            // a valid URI naming the Vault path and the key (up to 0.9.1: URI.create threw on the location string's "[CLOUD]")
+            java.net.URI uri = cfg.getConfigEntryFromFullKey("password", null).getURI();
+            assertEquals("vault", uri.getScheme());
+            assertTrue(uri.getPath().endsWith("/myapp/password"), uri.toString());
             List<String> told = Collections.synchronizedList(new ArrayList<>());
             cfg.subscribeToUpdates("password", loc -> told.add(new String(cfg.getSecret("password").getChars())));
             assertEquals("first", new String(cfg.getSecret("password").getChars()));

@@ -9,7 +9,6 @@ import org.metabit.platform.support.config.ConfigFactory;
  * API (MLIB-133). Factory implementations are found through {@link java.util.ServiceLoader} with this type.
  *
  * @author jwilkes
- * @version $Id: $Id
  * @since 0.9.0 as a subtype of {@link ConfigFactory}; before, {@link ConfigFactory} extended it
  */
 public interface ConfigFactoryInternal extends ConfigFactory

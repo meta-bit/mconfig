@@ -29,7 +29,7 @@ aggregator that pulls in the core API plus the essential sources and formats.
 ## What it includes
 
 - `mConfigCore` (core API)
-- `mConfigScheme` (schema validation and defaults)
+- `mConfigSchema` (schema validation and defaults)
 - `mConfigSecrets` (secret handling)
 - `mConfigUtil` (utility helpers)
 - `mConfigSourceJAR` (read config from classpath/JAR resources)

@@ -16,6 +16,9 @@ This module is ideal for:
 - **ConfigMap & Secret Support**: Can fetch data from both resource types.
 - **Mounted volumes**: ConfigMap volumes (`/etc/config`) and Secret volumes (`/etc/secrets/<config>/<key>`), at
   `SESSION` scope since 0.9.0; the same as the JDK-client module (see its README and `mConfigSourceMountedSecrets`).
+  In a mounted ConfigMap only keys named like a configuration file (`network.properties`) are read; a plain key such
+  as `log_level` is not read, and reported since 0.9.2 (WARNING and `IGNORED` event `MOUNTED_KEY_IGNORED`). Through
+  the API, plain keys become entries.
 - **Value size**: `KUBERNETES_MAX_VALUE_SIZE` (before 0.9.0 `KUBERNETES_MAX_KEY_SIZE`), default and ceiling 1 MiB,
   lowering only. The Fabric8 client reads the whole API response before mConfig sees it, so here the check comes
   after reading; the JDK-client module also bounds the response.
@@ -24,7 +27,7 @@ This module is ideal for:
 ## Configuration
 
 > Where these files go, with examples, and how they differ from `mconfig.properties`:
-> [1.6 Configuring mConfig and its modules](../documentation/src/site/markdown/16_configuring_mconfig.md).
+> [1.6 Configuring mConfig and its modules](../documentation/src/site/markdown/configuring-mconfig.md).
 
 To use this module, you must explicitly include it in your dependencies, as it is not the default Kubernetes source.
 
@@ -33,8 +36,13 @@ To use this module, you must explicitly include it in your dependencies, as it i
 The module reads its settings from the bootstrap configuration `kubernetes` (renamable with
 `KUBERNETES_BOOTSTRAP_CONFIG_NAME`), with the same keys, defaults and scopes as `mConfigSourceKubernetes` (its README
 has the table): `apiEndpoint`, `namespace`, `configDirs`, `secretsDirs` (comma-separated), `serviceAccount/tokenPath`,
-`serviceAccount/namespacePath`, `serviceAccount/caCertPath`, `allowInsecureTransport`. The module bundles the schema
-with the defaults (since 0.9.0). Environment variable form with `mconfigsourceenvvar`: `<APP>_KUBERNETES_APIENDPOINT`.
+`serviceAccount/namespacePath`, `serviceAccount/caCertPath`, `allowInsecureTransport`, and since 0.9.2 `readOwnPod`
+and `podName`. The module bundles the schema with the defaults (since 0.9.0). Environment variable form with
+`mconfigsourceenvvar`: `<APP>_KUBERNETES_APIENDPOINT`.
+
+**Facts** (since 0.9.2): as `mConfigSourceKubernetes` (its README has the details): the namespace as `tenant`
+always; with `readOwnPod=true`, `role`, `node` and `host` from the own pod (`STABLE` for StatefulSet pods), which
+needs RBAC `get` on pods.
 
 mConfig settings (features): `KUBERNETES_BYPASS_TEST`, `KUBERNETES_BOOTSTRAP_CONFIG_NAME`, `KUBERNETES_MAX_VALUE_SIZE`
 (lowering only, 1 MiB ceiling) and `KUBERNETES_TRUST_ALL_CERTIFICATES` (code only). The former settings

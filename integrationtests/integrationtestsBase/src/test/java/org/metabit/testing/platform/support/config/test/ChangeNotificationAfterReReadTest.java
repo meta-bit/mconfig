@@ -5,6 +5,7 @@ import org.metabit.platform.support.config.*;
 import org.metabit.platform.support.config.interfaces.SecretValue;
 import org.metabit.platform.support.config.schema.ConfigSchema;
 import org.metabit.platform.support.config.schema.ConfigSchemaEntry;
+import org.metabit.platform.support.config.source.filesystem.FilesystemFeatures;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -31,7 +32,7 @@ class ChangeNotificationAfterReReadTest
     private static ConfigFactory factory(Path dir)
         {
         return ConfigFactoryBuilder.create(CO, APP)
-                .setFeature(ConfigFeature.ADDITIONAL_RUNTIME_DIRECTORIES, List.of(dir.toAbsolutePath().toString()))
+                .setFeature(FilesystemFeatures.ADDITIONAL_RUNTIME_DIRECTORIES, List.of(dir.toAbsolutePath().toString()))
                 .setFeature(ConfigFeature.UPDATE_CHECK_FREQUENCY_MS, 100)
                 .build();
         }

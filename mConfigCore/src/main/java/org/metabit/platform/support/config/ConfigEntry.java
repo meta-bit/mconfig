@@ -16,10 +16,6 @@ import java.time.Duration;
 
 /**
  * the entry in a configuration (the thing you'll want to access).
- *
- *
- * 
- * @version $Id: $Id
  */
 public interface ConfigEntry
 {
@@ -31,135 +27,65 @@ public interface ConfigEntry
      * @throws org.metabit.platform.support.config.ConfigCheckedException if entry value is not convertible.
      */
     String          getValueAsString()      throws ConfigCheckedException;
-    /**
-     * <p>getValueAsBoolean.</p>
-     *
-     * @return a {@link java.lang.Boolean} object
-     * @throws org.metabit.platform.support.config.ConfigCheckedException if any.
-     */
     Boolean         getValueAsBoolean()     throws ConfigCheckedException;
-    /**
-     * <p>getValueAsInteger.</p>
-     *
-     * @return a {@link java.lang.Integer} object
-     * @throws org.metabit.platform.support.config.ConfigCheckedException if any.
-     */
     Integer         getValueAsInteger()     throws ConfigCheckedException;
-    /**
-     * <p>getValueAsLong.</p>
-     *
-     * @return a {@link java.lang.Long} object
-     * @throws org.metabit.platform.support.config.ConfigCheckedException if any.
-     */
     Long            getValueAsLong()     throws ConfigCheckedException;
-    /**
-     * <p>getValueAsDouble.</p>
-     *
-     * @return a {@link java.lang.Double} object
-     * @throws org.metabit.platform.support.config.ConfigCheckedException if any.
-     */
     Double          getValueAsDouble()      throws ConfigCheckedException;
-    /**
-     * <p>getValueAsBigInteger.</p>
-     *
-     * @return a {@link java.math.BigInteger} object
-     * @throws org.metabit.platform.support.config.ConfigCheckedException if any.
-     */
     BigInteger      getValueAsBigInteger()  throws ConfigCheckedException;
-    /**
-     * <p>getValueAsBigDecimal.</p>
-     *
-     * @return a {@link java.math.BigDecimal} object
-     * @throws org.metabit.platform.support.config.ConfigCheckedException if any.
-     */
     BigDecimal      getValueAsBigDecimal()  throws ConfigCheckedException;
     /**
-     * <p>getValueAsBytes.</p>
-     *
      * @return the value as a {@code byte[]}
-     * @throws org.metabit.platform.support.config.ConfigCheckedException if any.
      */
     byte[]          getValueAsBytes()       throws ConfigCheckedException;
     /**
-     * <p>getValueAsChars.</p>
      * The value's bytes are decoded as UTF-8; malformed sequences become U+FFFD.
      *
      * @return the value as a {@code char[]}, decoded as UTF-8
-     * @throws org.metabit.platform.support.config.ConfigCheckedException if any.
      */
     default char[]  getValueAsChars()       throws ConfigCheckedException
         {
         return org.metabit.platform.support.config.impl.util.ConfigIOUtil.utf8ToChars(getValueAsBytes());
         }
-    /**
-     * <p>getValueAsStringList.</p>
-     *
-     * @return a {@link java.util.List} object
-     * @throws org.metabit.platform.support.config.ConfigCheckedException if any.
-     */
     List<String>    getValueAsStringList()  throws ConfigCheckedException;
 
     /**
-     * <p>getValueAsURI.</p>
-     *
-     * @return a {@link java.net.URI} object
      * @throws org.metabit.platform.support.config.ConfigCheckedException if the value cannot be converted to a URI.
      */
     URI             getValueAsURI()         throws ConfigCheckedException;
 
     /**
-     * <p>getValueAsPath.</p>
-     *
      * @return a {@link java.nio.file.Path} object using the default FileSystem.
      * @throws org.metabit.platform.support.config.ConfigCheckedException if the value cannot be converted to a Path.
      */
     Path            getValueAsPath()        throws ConfigCheckedException;
 
     /**
-     * <p>getValueAsPath.</p>
-     *
      * @param fs the FileSystem to use for path conversion.
-     * @return a {@link java.nio.file.Path} object.
      * @throws org.metabit.platform.support.config.ConfigCheckedException if the value cannot be converted to a Path.
      */
     Path            getValueAsPath(FileSystem fs) throws ConfigCheckedException;
 
     /**
-     * <p>getValueAsLocalDate.</p>
-     *
-     * @return a {@link java.time.LocalDate} object.
      * @throws org.metabit.platform.support.config.ConfigCheckedException if the value cannot be converted to a LocalDate.
      */
     LocalDate       getValueAsLocalDate() throws ConfigCheckedException;
 
     /**
-     * <p>getValueAsLocalTime.</p>
-     *
-     * @return a {@link java.time.LocalTime} object.
      * @throws org.metabit.platform.support.config.ConfigCheckedException if the value cannot be converted to a LocalTime.
      */
     LocalTime       getValueAsLocalTime() throws ConfigCheckedException;
 
     /**
-     * <p>getValueAsLocalDateTime.</p>
-     *
-     * @return a {@link java.time.LocalDateTime} object.
      * @throws org.metabit.platform.support.config.ConfigCheckedException if the value cannot be converted to a LocalDateTime.
      */
     LocalDateTime   getValueAsLocalDateTime() throws ConfigCheckedException;
 
     /**
-     * <p>getValueAsOffsetDateTime.</p>
-     *
-     * @return a {@link java.time.OffsetDateTime} object.
      * @throws org.metabit.platform.support.config.ConfigCheckedException if the value cannot be converted to a OffsetDateTime.
      */
     OffsetDateTime  getValueAsOffsetDateTime() throws ConfigCheckedException;
 
     /**
-     * <p>getValueAsZonedDateTime.</p>
-     *
-     * @return a {@link java.time.ZonedDateTime} object.
      * @throws org.metabit.platform.support.config.ConfigCheckedException if the value cannot be converted to a ZonedDateTime.
      */
     ZonedDateTime   getValueAsZonedDateTime() throws ConfigCheckedException;
@@ -180,8 +106,6 @@ public interface ConfigEntry
      */
     String getKey();
     /**
-     * <p>getScope.</p>
-     *
      * @return the Scope this entry was found in.
      */
     ConfigScope getScope();
@@ -192,21 +116,35 @@ public interface ConfigEntry
      * <p>
      * Since 0.9.1 this holds for entries returned by {@link Configuration}'s getters: a {@code .properties} value
      * {@code true} of a key the schema declares BOOLEAN answers BOOLEAN (before 0.9.1: STRING, the storage's type).
-     * An entry that failed its schema check ({@link Configuration#getEntryTrace(String)}) answers the storage's type.
+     * An entry that failed its schema check ({@link Configuration#getEntryTrace(String)}) answers the stored type.
      *
      * @return type of the configuration entry.
-     * @see #getStorageType()
+     * @see #getStoredType()
      */
     ConfigEntryType getType();
 
     /**
-     * the type the entry has in its storage, regardless of a schema: STRING for every value from a
-     * {@code .properties} file or an environment variable, the parsed type for JSON, YAML or TOML.
-     * Equal to {@link #getType()} where no schema applies.
+     * the type the entry has where it is stored, regardless of a schema: STRING for every value from a
+     * {@code .properties} file or an environment variable, the parsed type for JSON, YAML or TOML, the registry type
+     * for the Windows registry. Equal to {@link #getType()} where no schema applies.
+     * <p>
+     * Implementations override this method. (The default asks {@link #getStorageType()}, so implementations written
+     * for 0.9.1 keep working until that method is removed.)
      *
-     * @return the storage's type of the entry.
-     * @since 0.9.1
+     * @return the stored type of the entry.
+     * @since 0.9.2 (0.9.1: {@link #getStorageType()})
      */
+    default ConfigEntryType getStoredType() { return getStorageType(); }
+
+    /**
+     * the stored type, under its 0.9.1 name.
+     *
+     * @return the stored type of the entry.
+     * @since 0.9.1
+     * @deprecated since 0.9.2, use {@link #getStoredType()}: "storage type" read like the kind of storage (files,
+     * Kubernetes). To be removed by 0.9.10.
+     */
+    @Deprecated
     default ConfigEntryType getStorageType() { return getType(); }
 
     /**
@@ -216,8 +154,6 @@ public interface ConfigEntry
      */
     ConfigLocation getLocation();
     /**
-     * <p>getURI.</p>
-     *
      * @return the location this entry was found in, as URI.
      */
     URI getURI();
@@ -314,16 +250,21 @@ public interface ConfigEntry
          * <p>
          * Distinct from the writability of a storage location: this marks a single entry as
          * non-writable even where its layer would accept writes.
-         * <p>
-         * Not enforced yet.
+         *
+         * @deprecated since 0.9.2: dropped, never enforced. A schema using it is refused (not supported). Where an
+         * entry may be set is planned as the schema property {@code SCOPES}; which keys a tool may change is the
+         * tool's setting. Removed by 0.9.10.
          */
+        @Deprecated
         READ_ONLY,
         /**
          * can't read from.
          * use case e.g. write via mConfig, read from elsewhere.
-         * <p>
-         * Not enforced yet.
+         *
+         * @deprecated since 0.9.2: dropped, never enforced. A schema using it is refused (not supported). "Can be set,
+         * never shown back" is what {@code "SECRET": true} does in output. Removed by 0.9.10.
          */
+        @Deprecated
         WRITE_ONLY,
         /**
          * security relevance: cryptographic secrets and credentials.

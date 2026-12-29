@@ -2,9 +2,6 @@ package org.metabit.platform.support.config.impl.source.filesystem;
 
 import org.metabit.platform.support.config.ConfigScope;
 
-import java.net.URISyntaxException;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 
 /* Windows OS filesystem locations for configuration storage.
 
@@ -81,26 +78,9 @@ class WindowsSearchPaths implements SearchPathInitializer
         // ---------------------------------------------------------------------
         // APPLICATION scope. installation specific
 
-        // "portable" installations where the config lives with the binary.
-        // determine from where the program using the library is actually located
-        // relative to that:
-        // 1. subdirectory "/.config" (Modern clean portable).
-        // 2. the path itself (Legacy .ini side-by-side).
-        // Gets the path to the JAR/class file location
-        try
-            {
-            Path appPath = Paths.get(FileConfigStorage.class.getProtectionDomain()
-                    .getCodeSource().getLocation().toURI());
-            // If it's a JAR, the path includes the filename, so get the parent
-            Path appDir = appPath.toFile().isDirectory() ? appPath : appPath.getParent();
-
-            storage.addPathToSearchList(searchList, appDir.toString(), ConfigScope.APPLICATION, ".config", applicationName, subDir);
-            storage.addPathToSearchList(searchList, appDir.toString(), ConfigScope.APPLICATION, applicationName, subDir);
-            }
-        catch (URISyntaxException|SecurityException|NullPointerException ignored)
-            {
-            storage.logInfo("cannot determine application directory, skipping");
-            }
+        // "portable" installations where the config lives with the program: the launch folder (or
+        // FILES_APPLICATION_DIRECTORY), with "/.config/<app>" (modern) and "/<app>" (legacy side-by-side).
+        // Added by FileConfigStorage.addApplicationDirectories() for every OS (since 0.9.2).
 
         // ---------------------------------------------------------------------
         // HOST scope. hardware/sandbox specific

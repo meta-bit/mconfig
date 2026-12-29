@@ -13,21 +13,11 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
 
-/**
- * <p>DefaultLayer class.</p>
- *
- * @version $Id: $Id
- */
 public class DefaultLayer implements ConfigLayerInterface, org.metabit.platform.support.config.interfaces.DefaultsSink
 {
     private final ConfigLocationImpl       source;
     private final Map<String, ConfigEntry> map;
 
-    /**
-     * <p>Constructor for DefaultLayer.</p>
-     *
-     * @param ctx a {@link org.metabit.platform.support.config.impl.ConfigFactoryInstanceContext} object
-     */
     public DefaultLayer(ConfigFactoryInstanceContext ctx)
         {
         this(ctx, null);
@@ -45,31 +35,26 @@ public class DefaultLayer implements ConfigLayerInterface, org.metabit.platform.
         source = new ConfigLocationImpl(getScope(), new DefaultLayerStorage(), null, configName); // no storage, no format
         }
 
-    /** {@inheritDoc} */
     @Override
     public ConfigEntry getEntry(String hierarchicalKey)
         { return SecretConfigEntryLeaf.forReader(map.get(hierarchicalKey)); } // a secret default as a copy (since 0.9.1)
 
-    /** {@inheritDoc} */
     @Override
     public boolean isEmpty()
         { return map.isEmpty(); }
 
-    /** {@inheritDoc} */
     @Override
     public ConfigScope getScope()
         {
         return ConfigScope.PRODUCT;
         }
 
-    /** {@inheritDoc} */
     @Override
     public void writeEntry(ConfigEntry entryToWrite)
             throws ConfigCheckedException
         { throw new ConfigCheckedException(ConfigCheckedException.ConfigExceptionReason.NOT_WRITEABLE); }
 
     /**
-     * {@inheritDoc}
      * <p>
      * not writeable, so no cache flush here.
      */
@@ -77,7 +62,6 @@ public class DefaultLayer implements ConfigLayerInterface, org.metabit.platform.
     public int flush()
         { return 0; }
 
-    /** {@inheritDoc} */
     @Override
     public void erase()
         {
@@ -95,46 +79,28 @@ public class DefaultLayer implements ConfigLayerInterface, org.metabit.platform.
         map.clear();
         }
 
-    /** {@inheritDoc} */
     @Override
     public ConfigStorageLocation getLocation()
         {
         return source;
         }
 
-    /** {@inheritDoc} */
     @Override
     public int compareTo(ConfigLayerInterface o)
         { return this.getScope().ordinal()-o.getScope().ordinal(); }
 
-    /** {@inheritDoc} */
     @Override
     public Iterator<String> tryToGetKeyIterator()
         { return map.keySet().iterator(); }
 
-    /**
-     * <p>hasChangedSincePreviousCheck.</p>
-     *
-     * @return a boolean
-     */
     public boolean hasChangedSincePreviousCheck()
         { return false; } // the defaults don't change at runtime. They're defaults.
 
-    /** {@inheritDoc} */
     @Override
     public boolean isWriteable() { return false; } // read-only defaults
 
-    /**
-     * <p>putEntry.</p>
-     *
-     * @param fullKey       a {@link java.lang.String} object
-     * @param preparedEntry a {@link org.metabit.platform.support.config.ConfigEntry} object
-     */
     public void putEntry(final String fullKey, final ConfigEntry preparedEntry) { map.put(fullKey, preparedEntry); }
 
-    /**
-     * <p>clear.</p>
-     */
     public void clear()
         { map.clear(); }
 }

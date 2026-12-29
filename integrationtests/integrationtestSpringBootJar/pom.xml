@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/maven-v4_0_0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>org.metabit.testing.platform.support.config.test</groupId>
+        <artifactId>integrationtests</artifactId>
+        <version>0.9.2</version>
+    </parent>
+    <artifactId>integrationtestspringbootjar</artifactId>
+    <name>integrationtestSpringBootJar</name>
+    <description>
+        MLIB-211: an application packaged as a Spring Boot executable JAR (spring-boot-maven-plugin repackage):
+        its classes and bundled configuration in BOOT-INF/classes, mConfig's modules as nested JARs in BOOT-INF/lib.
+        The integration test starts it with "java -jar": schema discovery, validateAll() and the listing must find
+        the bundled schema and configuration there, as on a plain class path. Needs Java 17 (Spring Boot); the
+        integrationtests POM adds this module on Java 17 and later only.
+    </description>
+    <properties>
+        <maven.deploy.skip>true</maven.deploy.skip>
+        <!-- repackage needs the project's own JAR -->
+        <maven.jar.skip>false</maven.jar.skip>
+        <!-- the Boot loader of the current Spring Boot line (jar:nested: URLs since Boot 3.2) -->
+        <spring-boot.version>4.2.1</spring-boot.version>
+    </properties>
+    <dependencies>
+        <dependency>
+            <groupId>org.metabit.platform.support.config</groupId>
+            <artifactId>mconfigcore</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.metabit.platform.support.config</groupId>
+            <artifactId>mconfigschema</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.metabit.platform.support.config</groupId>
+            <artifactId>mconfigsourcejar</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.metabit.platform.support.config</groupId>
+            <artifactId>mconfigsourcefilesystem</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.metabit.platform.support.config</groupId>
+            <artifactId>mconfigformatjavaproperties</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <!-- a dependency JAR with a file at the shared level .config/ -->
+            <groupId>org.metabit.testing.platform.support.config.test</groupId>
+            <artifactId>integrationtestspringbootjarlib</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+                <version>${spring-boot.version}</version>
+                <executions>
+                    <execution>
+                        <id>boot-jar</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>repackage</goal>
+                        </goals>
+                        <configuration>
+                            <mainClass>org.metabit.testing.platform.support.config.springboot.BootJarMain</mainClass>
+                            <!-- keep the plain JAR; the executable one gets the classifier -->
+                            <classifier>boot</classifier>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-failsafe-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>integration-test</goal>
+                            <goal>verify</goal>
+                        </goals>
+                    </execution>
+                </executions>
+                <configuration>
+                    <systemPropertyVariables>
+                        <boot.jar>${project.build.directory}/${project.build.finalName}-boot.jar</boot.jar>
+                    </systemPropertyVariables>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>

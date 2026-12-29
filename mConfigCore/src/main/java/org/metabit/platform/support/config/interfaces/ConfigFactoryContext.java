@@ -49,5 +49,32 @@ public interface ConfigFactoryContext
      * @param changedLocation the location whose data changed
      */
     void notifyLocationChanged(ConfigLocation changedLocation);
+
+    /**
+     * the publisher through which a module publishes facts (see {@link ConfigFactsPublisher}).
+     *
+     * @param moduleID the module's ID, as in its descriptor
+     * @return the module's publisher
+     * @throws UnsupportedOperationException if this context takes no facts (contexts of tools)
+     * @since 0.9.2
+     */
+    default ConfigFactsPublisher getFactsPublisher(String moduleID)
+        {
+        throw new UnsupportedOperationException("this context takes no facts");
+        }
+
+    /**
+     * the factory's facts, read-only: what mConfig found out or was told about its environment (operating system,
+     * host, user, and what modules published). Modules read the facts here instead of the deprecated fact-like
+     * settings ({@code CURRENT_PLATFORM_OS}, {@code HOSTNAME}, {@code CURRENT_USER_ID}). During start-up a fact may
+     * still change as modules publish; they are final once the factory is built.
+     *
+     * @return the facts; empty for contexts without any (contexts of tools)
+     * @since 0.9.2
+     */
+    default org.metabit.platform.support.config.ConfigFacts getFacts()
+        {
+        return org.metabit.platform.support.config.ConfigFacts.empty();
+        }
 }
 //___EOF___

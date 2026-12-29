@@ -34,7 +34,7 @@ public final class SpecifiedSecretConfigEntryWrapper extends SpecifiedConfigEntr
     public SecretValue getSecretValue()
         {
         SecretValue original = secretDelegate.getSecretValue();
-        if (original == null || getType() != ConfigEntryType.BYTES || secretDelegate.getStorageType() != ConfigEntryType.STRING)
+        if (original == null || getType() != ConfigEntryType.BYTES || secretDelegate.getStoredType() != ConfigEntryType.STRING)
             { return original; }
         byte[] decoded = null;
         try

@@ -89,13 +89,13 @@ See the [mConfig Modules](mconfig-modules.md) page for more details.
 
 ## Specific Examples
 
-* [Simple Configuration Loading](simple_configuration_loading.md)
-* [Testing Configurations](testing_configurations.md)
-* [Immutable Configuration Views](configuration_views.md)
+* [Simple Configuration Loading](simple-configuration-loading.md)
+* [Testing Configurations](testing-configurations.md)
+* [Immutable Configuration Views](configuration-views.md)
 * [Configuration Schema Examples](schemas.md)
-* [Advanced Configuration Handling](advanced_configuration_handling.md)
-* [Integration with CI/CD](integration_with_cicd.md)
-* [Crypto Keys and Certificates](handling_crypto_keys_and_certificates.md)
+* [Advanced Configuration Handling](advanced-configuration-handling.md)
+* [Integration with CI/CD](integration-with-cicd.md)
+* [Crypto Keys and Certificates](handling-crypto-keys-and-certificates.md)
 * [ZooKeeper Configuration Source](zookeeper.md)
-* [Modular Extension Features](extension_features.md)
+* [Modular Extension Features](extension-features.md)
 

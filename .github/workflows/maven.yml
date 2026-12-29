@@ -29,5 +29,8 @@ jobs:
         with:
           java-version: '17'
           distribution: 'temurin'
+          # keeps ~/.m2/repository between runs (key: hash of all pom.xml files): faster, and fewer downloads from
+          # Maven Central, which answered a release build with HTTP 429 "Too Many Requests" (0.9.1)
+          cache: maven
       - name: Build and Verify
         run: mvn --batch-mode clean verify

@@ -22,18 +22,20 @@ import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 
 /**
- * mConfig Source for configurations "hardcoded" to the JAR file the Java program is running from.
- * This assumes the program is inside a JAR and checks specific paths in the resource/ directory of the JAR.
- * <br/>
- * Nota Bene:
- * a single JAR may combine contents of several other JARs.
- * Thus, it is desirable to check first for application-specific subdirectories
- * and fall back to general ones only if there was nothing specific.
- * 1. src/main/resources/ .config/COMPANY/APPLICATION/CONFIGNAME.EXTENSION
- * 2. src/main/resources/ .config/APPLICATION/CONFIGNAME.EXTENSION
- * only if both fail
- * 3. src/main/resources/ .config/CONFIGNAME.EXTENSION
- * which is usually good enough.
+ * the bundled configuration of a program: files on its class path (in its JARs, or class folders in test mode),
+ * read-only, PRODUCT scope.
+ * <p>
+ * Three class path levels, each a location of its own, most specific first:
+ * <ol>
+ * <li>{@code .config/<company>/<application>/[<subPath>/]<config>.<ext>}</li>
+ * <li>{@code .config/<application>/[<subPath>/]<config>.<ext>}</li>
+ * <li>{@code .config/<config>.<ext>}</li>
+ * </ol>
+ * Each level reads its own path only, so a key missing from a more specific file comes from a less specific one,
+ * as with the directories of the filesystem storage. At each path the class loader supplies the first file on the
+ * class path. The layer's location names the resource ({@code config:[PRODUCT]:JAR:/.config/acme/app/net.properties}).
+ * Until 0.9.1 the storage had a fourth location, and every location read the first file found over all levels: the
+ * most specific file came in four times, less specific ones never (MLIB-211).
  */
 public class JARConfigSource implements ConfigStorageInstance
 {
@@ -41,10 +43,18 @@ public class JARConfigSource implements ConfigStorageInstance
     /** the storage ID. */
     public static final String                 STORAGE_ID = "JAR";
     private             ConfigLoggingInterface logger;
+    private             ConfigFactoryContext   ctx;
     private ArrayList<ConfigFormatInterface>   fileFormats;
     private             ClassLoader            classLoader;
     private             String[]               searchPaths;
     private             List<ConfigStorageLocation> defaultLocations = new ArrayList<>();
+    /** JAR_SHARED_LEVEL_APPLICATION_ONLY: the shared level reads the application's own class path entry only */
+    private             boolean                sharedLevelApplicationOnly;
+    /** the application's own class path entry as URL prefix; determined on first use, null if none */
+    private volatile    String                 applicationPrefix;
+    private volatile    boolean                applicationPrefixKnown;
+    /** shared-level resources already reported, so each WARNING comes once per factory */
+    private final       java.util.Set<String>  reported = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     @Override
     public String getProviderID() { return STORAGE_ID; }
@@ -101,6 +111,7 @@ public class JARConfigSource implements ConfigStorageInstance
     public boolean init(ConfigFactoryContext ctx)
         {
         this.logger = ctx.getLogger();
+        this.ctx = ctx;
         this.classLoader = ctx.getClassLoader();
         this.fileFormats = new ArrayList<>();
         // attach fileformats
@@ -123,27 +134,19 @@ public class JARConfigSource implements ConfigStorageInstance
             {
             logger.debug("JAR search path " + (i + 1) + ": " + LogSafe.text(searchPaths[i]));
             }
+        this.sharedLevelApplicationOnly = Boolean.TRUE.equals(ctx.getSettings().getBoolean(JarFeatures.SHARED_LEVEL_APPLICATION_ONLY));
 
 
-        //@TODO format really null?
+        // one location per class path level; its handle is the level's resource directory. Within a scope a later
+        // search-list entry ranks higher (ConfigSearchList), so the least specific level comes first.
         List<ConfigStorageLocation> locations = new ArrayList<>();
-        locations.add(ConfigStorageLocations.of(ConfigScope.PRODUCT, this, null, this)); // or the JAR handle instead of null
-
-        // Also add locations for the specific search paths so discovery can find them if it iterates locations
-        for (String path : searchPaths)
-            {
-            String displayPath = path;
-            if (displayPath.startsWith("/"))
-                {
-                displayPath = displayPath.substring(1);
-                }
-            locations.add(ConfigStorageLocations.of(ConfigScope.PRODUCT, this, null, displayPath));
-            }
+        for (int i = searchPaths.length-1; i >= 0; i--)
+            { locations.add(ConfigStorageLocations.of(ConfigScope.PRODUCT, this, null, searchPaths[i])); }
         this.defaultLocations = locations;
         return true;
         }
 
-    /** {@inheritDoc} The JAR root, then one location per resource search path; all PRODUCT scope. */
+    /** {@inheritDoc} One location per class path level, least specific first (the last ranks highest); all PRODUCT scope. */
     @Override
     public List<ConfigStorageLocation> getDefaultLocations()
         {
@@ -168,6 +171,9 @@ public class JARConfigSource implements ConfigStorageInstance
             {
             resourcePath += "/";
             }
+        // the shared level, with JAR_SHARED_LEVEL_APPLICATION_ONLY: the application's own class path entry only
+        boolean ownOnly = sharedLevelApplicationOnly && CONFIG_RESOURCE_PATH_PREFIX.equals(resourcePath);
+        String own = ownOnly ? applicationPrefix() : null;
 
         try
             {
@@ -175,6 +181,8 @@ public class JARConfigSource implements ConfigStorageInstance
             while (resources.hasMoreElements())
                 {
                 URL url = resources.nextElement();
+                if (ownOnly && !org.metabit.platform.support.config.source.hardcoded.provider.ApplicationEntry.belongsTo(url, own))
+                    { continue; }
                 String protocol = url.getProtocol();
                 if ("jar".equalsIgnoreCase(protocol))
                     {
@@ -194,19 +202,7 @@ public class JARConfigSource implements ConfigStorageInstance
 
     private void scanJarResources(URL jarUrl, String resourcePath, ResourceProcessor processor) throws IOException
         {
-        String jarPath = jarUrl.getPath();
-        if (jarPath.startsWith("file:"))
-            {
-            jarPath = jarPath.substring(5);
-            }
-        int bangIndex = jarPath.indexOf('!');
-        if (bangIndex != -1)
-            {
-            jarPath = jarPath.substring(0, bangIndex);
-            }
-        jarPath = URLDecoder.decode(jarPath, StandardCharsets.UTF_8);
-
-        try (JarFile jarFile = new JarFile(jarPath))
+        try (JarFile jarFile = org.metabit.platform.support.config.source.hardcoded.provider.JarResources.open(jarUrl))
             {
             Enumeration<JarEntry> entries = jarFile.entries();
             while (entries.hasMoreElements())
@@ -259,25 +255,11 @@ public class JARConfigSource implements ConfigStorageInstance
     public java.util.Set<ConfigDiscoveryInfo> listAvailableConfigurations(ConfigStorageLocation location)
         {
         java.util.Set<ConfigDiscoveryInfo> foundConfigs = new java.util.HashSet<>();
-        Object handle = location.getHandle();
-        
-        List<String> pathsToScan = new ArrayList<>();
-        if (handle instanceof String)
+        String level = levelOf(location);
+        if (level != null)
             {
-            pathsToScan.add((String) handle);
-            }
-        else if (handle == this)
-            {
-            for (String path : searchPaths)
-                {
-                pathsToScan.add(path);
-                }
-            }
-        
-        for (String resourcePath : pathsToScan)
-            {
-            final String currentScanPath = resourcePath;
-            scanResources(resourcePath, (name, inputStreamSupplier) ->
+            final String currentScanPath = level;
+            scanResources(currentScanPath, (name, inputStreamSupplier) ->
                 {
                 String fileName = name.substring(name.lastIndexOf('/') + 1);
                 if (isGhostFile(fileName))
@@ -361,40 +343,38 @@ public class JARConfigSource implements ConfigStorageInstance
     @Override
     public void updateBlobConfigurations(String sanitizedConfigName, ConfigStorageLocation location, BlobSink blobConfig)
         {
-        // for reading resources from within JARs, using the thread-own class loader by default.
-        ClassLoader cl = this.classLoader;
+        String path = levelOf(location);
+        if (path == null)
+            { return; }
         List<String> extensions = blobConfig.getFilenameExtensions();
         for (final String extension : extensions)
             {
             final String combinedConfigName = sanitizedConfigName+extension;
-
-            for (String path : searchPaths)
+            // this location's own level only (MLIB-211)
+            URL url = resourceAt(location, path, path + combinedConfigName, null);
+            if (url == null)
                 {
-                URL url = cl.getResource(path + combinedConfigName);
-                if (url == null)
+                logger.debug("config \"" + LogSafe.text(combinedConfigName) + "\" not found within JAR at " + LogSafe.text(path));
+                continue;
+                }
+            try
+                {
+                URLConnection conn = url.openConnection();
+                if (conn instanceof JarURLConnection)
                     {
-                    logger.debug("config \"" + LogSafe.text(combinedConfigName) + "\" not found within JAR at " + LogSafe.text(path));
-                    continue;
+                    logger.trace("attempting to read config from JAR: " + LogSafe.text(url.toURI()));
                     }
-                try
+                else
                     {
-                    URLConnection conn = url.openConnection();
-                    if (conn instanceof JarURLConnection)
-                        {
-                        logger.trace("attempting to read config from JAR: " + LogSafe.text(url.toURI()));
-                        }
-                    else
-                        {
-                        logger.trace("config BLOB found via protocol " + LogSafe.text(url.getProtocol()) + ": " + LogSafe.text(url.toURI()));
-                        }
-                    // we allow reading from any URL protocol that classloader found
-                    blobConfig.addURLstream(url, location);
+                    logger.trace("config BLOB found via protocol " + LogSafe.text(url.getProtocol()) + ": " + LogSafe.text(url.toURI()));
                     }
-                catch (IOException | URISyntaxException ex)
-                    {
-                    logger.error("unexpected issue while reading from inside JAR", ex);
-                    throw new ConfigException(ex);
-                    }
+                // we allow reading from any URL protocol that classloader found
+                blobConfig.addURLstream(url, location);
+                }
+            catch (IOException | URISyntaxException ex)
+                {
+                logger.error("unexpected issue while reading from inside JAR", ex);
+                throw new ConfigException(ex);
                 }
             }
         return;
@@ -407,18 +387,17 @@ public class JARConfigSource implements ConfigStorageInstance
     @Override
     public void updateConfigurationLayers(final String sanitizedConfigName, final ConfigStorageLocation location, LayeredConfigurationInterface cfgCollector)
         {
-        // for reading resources from within JARs, using the thread-own class loader by default.
-        ClassLoader cl = this.classLoader;
-
-
-        // iterate through all locations
+        // this location's own level only; the other levels are locations of their own (MLIB-211)
+        String level = levelOf(location);
+        if (level == null)
+            { return; }
         for (ConfigFormatInterface format : fileFormats)
             {
             ConfigFileFormatInterface fileFormat = (ConfigFileFormatInterface) format;
             List<String> extensions = fileFormat.getFilenameExtensions();
             for (final String extension : extensions)
                 {
-                ConfigLayerInterface cfg = attemptToReadConfigOrReturnNull(cl, location, fileFormat, sanitizedConfigName+extension, cfgCollector);
+                ConfigLayerInterface cfg = getConfigLayerInterfaceInner(level, location, fileFormat, level+sanitizedConfigName+extension, cfgCollector);
                 if (cfg != null)
                     cfgCollector.add(cfg, location);
                 }
@@ -426,23 +405,134 @@ public class JARConfigSource implements ConfigStorageInstance
         return;
         }
 
-    private ConfigLayerInterface attemptToReadConfigOrReturnNull(ClassLoader cl, final ConfigStorageLocation location, ConfigFileFormatInterface fileFormat, final String combinedConfigName, LayeredConfigurationInterface cfgCollector)
+    /**
+     * @param location a location of this storage
+     * @return its class path level ({@code .config/…/}); null for any other location
+     */
+    private static String levelOf(ConfigStorageLocation location)
         {
-        for (String path : searchPaths)
-            {
-            ConfigLayerInterface cli = getConfigLayerInterfaceInner(cl, location, fileFormat, path + combinedConfigName, cfgCollector);
-            if (cli != null)
-                {
-                return cli;
-                }
-            }
-        return null;
+        Object handle = location.getHandle();
+        return (handle instanceof String) ? (String) handle : null;
         }
 
-    private ConfigLayerInterface getConfigLayerInterfaceInner(ClassLoader cl, ConfigStorageLocation location, ConfigFileFormatInterface fileFormat, String pathname, LayeredConfigurationInterface cfgCollector)
+    /**
+     * the resource a level supplies for a path: the class loader's first hit; at the shared level {@code .config/}
+     * with {@link JarFeatures#SHARED_LEVEL_APPLICATION_ONLY} the application's own one only. Files at the shared level
+     * from other class path entries are reported (once per factory): ignored with the setting (WARNING and
+     * {@code IGNORED} event), read without it (WARNING).
+     *
+     * @param location  the level's location, for events
+     * @param level     the level ({@code .config/…/})
+     * @param pathname  the resource path
+     * @param collector the configuration being read, for its events; may be null
+     * @return the resource, or null
+     */
+    private URL resourceAt(ConfigStorageLocation location, String level, String pathname, LayeredConfigurationInterface collector)
         {
-        //@TODO change to a list of patterns?
-        URL url = cl.getResource(pathname);
+        if (!CONFIG_RESOURCE_PATH_PREFIX.equals(level))
+            { return classLoader.getResource(pathname); }
+        java.util.List<URL> hits;
+        try
+            { hits = java.util.Collections.list(classLoader.getResources(pathname)); }
+        catch (IOException e)
+            {
+            logger.warn("could not list class path resources "+LogSafe.text(pathname)+": "+LogSafe.text(e.getMessage()));
+            return null;
+            }
+        if (hits.isEmpty())
+            { return null; }
+        String own = applicationPrefix();
+        String setting = JarFeatures.SHARED_LEVEL_APPLICATION_ONLY.name();
+        if (!sharedLevelApplicationOnly)
+            {
+            URL used = hits.get(0);
+            if ((own != null) && !org.metabit.platform.support.config.source.hardcoded.provider.ApplicationEntry.belongsTo(used, own) && reported.add(used.toString()))
+                {
+                logger.warn("bundled configuration "+LogSafe.text(pathname)+" is read from "+LogSafe.text(used)
+                        +", which is not the application's own class path entry. With "+setting+"=true (the default from 0.9.10)"
+                        +" such files are ignored; a library keeps its configuration at .config/<company>/<app>/.");
+                }
+            return used;
+            }
+        if (own == null)
+            {
+            if (reported.add(""))
+                {
+                reportIgnored("JAR_SHARED_LEVEL_NO_APPLICATION_ENTRY",
+                        setting+" is set, but the application's own class path entry cannot be identified (servlet container, plugin host"
+                        +" or a launcher mConfig does not recognise), so the shared level .config/ supplies no bundled configuration"
+                        +" (first found: "+LogSafe.text(pathname)+")", location, collector, hits.get(0));
+                }
+            return null;
+            }
+        URL ownHit = null;
+        for (URL hit : hits)
+            {
+            if (org.metabit.platform.support.config.source.hardcoded.provider.ApplicationEntry.belongsTo(hit, own))
+                {
+                if (ownHit == null)
+                    { ownHit = hit; }
+                }
+            else if (reported.add(hit.toString()))
+                {
+                reportIgnored("JAR_SHARED_LEVEL_DEPENDENCY_IGNORED",
+                        "bundled configuration "+LogSafe.text(pathname)+" in "+LogSafe.text(hit)
+                        +" is ignored: with "+setting+" the shared level .config/ is read from the application's own class path entry only",
+                        location, collector, hit);
+                }
+            }
+        return ownHit;
+        }
+
+    /**
+     * a WARNING in the log and an {@code IGNORED} event, on the factory and, if given, the configuration being read.
+     *
+     * @param detailCode what was ignored and why
+     * @param message    the message; outside text already escaped
+     * @param location   the level's location
+     * @param collector  the configuration being read; may be null
+     * @param resource   the resource ignored, for the event's attribute {@code resource}
+     */
+    private void reportIgnored(String detailCode, String message, ConfigStorageLocation location, LayeredConfigurationInterface collector, URL resource)
+        {
+        String hint = "A library keeps its bundled configuration at .config/<company>/<app>/; the application's own goes there too, or into its own JAR.";
+        logger.warn(message+". "+hint);
+        if (ctx == null)
+            { return; }
+        org.metabit.platform.support.config.ConfigEvent event = org.metabit.platform.support.config.spi.ConfigEventBuilder.create()
+                .severity(org.metabit.platform.support.config.ConfigEvent.Severity.WARNING)
+                .domain(org.metabit.platform.support.config.ConfigEvent.Domain.DISCOVERY)
+                .kind(org.metabit.platform.support.config.ConfigEvent.Kind.IGNORED)
+                .detailCode(detailCode)
+                .message(message)
+                .configName((collector == null) ? null : collector.getConfigName())
+                .location(location)
+                .scope(location.getScope())
+                .attributes(java.util.Collections.singletonMap("resource", String.valueOf(resource)))
+                .remediation(org.metabit.platform.support.config.ConfigEvent.Remediation.ADJUST_SCOPE)
+                .remediationMessage(hint)
+                .build();
+        if (collector != null)
+            { org.metabit.platform.support.config.spi.EventRecorder.record(event, collector, ctx); }
+        else
+            { org.metabit.platform.support.config.spi.EventRecorder.record(event, ctx); }
+        }
+
+    /** the application's own class path entry, determined once; null if none */
+    private String applicationPrefix()
+        {
+        if (!applicationPrefixKnown)
+            {
+            applicationPrefix = org.metabit.platform.support.config.source.hardcoded.provider.ApplicationEntry.detect(classLoader);
+            applicationPrefixKnown = true;
+            logger.debug("application's own class path entry: "+((applicationPrefix == null) ? "not identified" : LogSafe.text(applicationPrefix)));
+            }
+        return applicationPrefix;
+        }
+
+    private ConfigLayerInterface getConfigLayerInterfaceInner(String level, ConfigStorageLocation location, ConfigFileFormatInterface fileFormat, String pathname, LayeredConfigurationInterface cfgCollector)
+        {
+        URL url = resourceAt(location, level, pathname, cfgCollector);
         // ClassLoader.getResource searches in
         if (logger.isDebugEnabled())
             logger.debug(String.format("trying to read config from JAR resources: /%s at %s", LogSafe.text(pathname), LogSafe.text(location.toLocationString())));
@@ -465,8 +555,8 @@ public class JARConfigSource implements ConfigStorageInstance
             // writeable is false for streams. We don't plan to write JARs from within.
             try (InputStream in = conn.getInputStream())
                 {
-                // the layer's own location; no handle, a resource is never written back
-                return fileFormat.readStream(in, location.child(fileFormat, null));
+                // the layer's own location names the resource; read-only, a resource is never written back
+                return fileFormat.readStream(in, location.child(fileFormat, pathname));
                 }
             }
         catch (ConfigParseException ex)
@@ -497,33 +587,4 @@ public class JARConfigSource implements ConfigStorageInstance
         }
 
 }
-
-/* code attic, for removal
-private String extractConfigNameFromPath(String name)
-    {
-    String fileName = name;
-    int lastSlash = name.lastIndexOf('/');
-    if (lastSlash != -1)
-        {
-        fileName = name.substring(lastSlash + 1);
-        }
-    if (fileName.endsWith(".scheme.json"))
-        {
-        return fileName.substring(0, fileName.length() - ".scheme.json".length());
-        }
-    return null;
-    }
-
-private String readStreamToString(InputStream is) throws IOException
-    {
-    byte[] buffer = new byte[4096];
-    int bytesRead;
-    java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
-    while ((bytesRead = is.read(buffer)) != -1)
-        {
-        baos.write(buffer, 0, bytesRead);
-        }
-    return baos.toString(StandardCharsets.UTF_8);
-    }
-*/
 //___EOF___

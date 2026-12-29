@@ -2,6 +2,298 @@
 
 Condensed per release. Behaviour changes are listed one by one; check them before upgrading.
 
+### 0.9.2
+
+**Compatibility**
+
+* **0.9.x releases may change the API, with notice.** Until now, 0.9.1 to 0.9.9 were to stay compatible with 0.9.0.
+  Users asked us to keep changing the API where that gets them the functionality they need, so that promise is
+  withdrawn. What stays: every incompatible change is listed here and in the migration guide, with the steps to take;
+  a deprecation comes first where that is cheap; the build compares each release with the previous one, so none goes
+  unlisted. The stability level in each package's Javadoc (stable, evolving, experimental, internal) now says how
+  likely a change is, not that none will come. Stricter behaviour that could break running setups still comes as an
+  option first, with the default switched in 0.9.10. The API, including the SPI for module authors, is planned to be
+  frozen at 1.0. Details: the versions page of the documentation (5.1).
+* **The filesystem settings moved to the filesystem module** (`FilesystemFeatures`, in `mconfigsourcefilesystem`),
+  so `ConfigFeature` lists only settings that apply whatever modules are installed, and each module documents its
+  own. Code changes one import: `ConfigFeature.ADDITIONAL_RUNTIME_DIRECTORIES` becomes
+  `FilesystemFeatures.ADDITIONAL_RUNTIME_DIRECTORIES`, likewise `ADDITIONAL_USER_DIRECTORIES` and
+  `NO_DEFAULT_DIRECTORIES`; `FILE_MAX_SIZE` becomes `FilesystemFeatures.MAX_SIZE`, `FILE_HOST_CREATE_LOCATION`
+  `FilesystemFeatures.HOST_CREATE_LOCATION`. In the component file and in runtime settings their names now start
+  with `FILES_` (`FILES_ADDITIONAL_USER_DIRECTORIES`, `FILES_MAX_SIZE`, `MCONFIG_RUNTIME_FILES_MAX_SIZE`); the old
+  names keep working until 0.9.10, with a deprecation WARNING. Rules are unchanged: `FILES_NO_DEFAULT_DIRECTORIES`
+  is code only, `FILES_MAX_SIZE` may only be lowered from outside code. With `mconfigbasic` or `mconfigstandard`
+  nothing else changes; a project that has `mconfigsourcefilesystem` only at run time needs it at compile time to use
+  the constants, and a `module-info.java` needs `requires metabit.mconfig.source.filesystem`. Steps: migration
+  guide, "Changes in 0.9.2".
+* **Bundled defaults: each class path level is read, and only once.** Configuration files shipped on the class path
+  are read at `.config/<company>/<app>/`, `.config/<app>/` and `.config/`, the most specific ranking highest; now each
+  level reads its own file, so a key missing from a more specific file comes from a less specific one, as with the
+  filesystem directories. **Behaviour change:** until 0.9.1 only the most specific file was read, and missing keys
+  took the schema `DEFAULT`. That file was also added several times, so `get -v` showed it repeatedly and
+  `validateAll()` reported one rejected value up to four times. Locations now name the resource
+  (`config:[PRODUCT]:JAR:/.config/acme/app/network.properties`), also in WARNINGs about bundled files. Steps:
+  migration guide, "Changes in 0.9.2".
+* **The log file of `LOGGING_REDIRECT_TARGET` must be a regular file**, or a symbolic link to one, whichever way the
+  value is set. A FIFO (named pipe) that no process read from made `build()` hang while opening it, as opening a FIFO
+  for writing waits for a reader; a directory failed silently. Now such a target is
+  refused with a WARNING, and another logger takes over. **Behaviour change:** devices are refused too; use `quiet`
+  instead of `file:/dev/null`, `stderr` instead of `file:/dev/stderr`. A relative path is still resolved against the
+  working directory; the first line mConfig writes into the file now names the resolved path, so a log that ends up
+  elsewhere than expected can be traced. A value that is not one of `stdout`, `stderr`, `quiet` or `file:…` still
+  means stderr, now with a WARNING. Steps: migration guide, "Changes in 0.9.2".
+* **`ConfigFeature.FILENAME_EXTENSION_MAPPINGS` is removed.** mConfig never read it, so it had no effect; code that
+  sets it no longer compiles, and a component file naming it gets the unknown-setting WARNING. Which file extensions
+  are read is set by the installed format modules and `FILE_FORMAT_READING_PRIORITIES`.
+* **Old names of module settings work as runtime settings too**, when the setting itself is one (for module authors:
+  a `deprecatedAlias` of a feature offered with `runtimeSetting`).
+* **`ConfigEntry.getStorageType()` is now `getStoredType()`.** The old name read like the kind of storage (files,
+  Kubernetes); the method tells the type a value has where it is stored (`STRING` for `.properties`). The old name
+  still works, deprecated, until 0.9.10; entries implemented against 0.9.1 that override it keep answering through the
+  new name. Rename calls and overrides.
+* **`HOSTNAME`, `CURRENT_USER_ID` and `CURRENT_PLATFORM_OS` are deprecated** (removed by 0.9.10). They are facts, not
+  settings: read `factory.getFacts().get(ConfigFactKey.HOST)` (`USER`, `OS`), assert them with `setFact()`. Until
+  then they keep working: they read the facts, and set in code they assert them, `CURRENT_PLATFORM_OS` included.
+  `COMPANY_NAME`, `APPLICATION_NAME` and `SUB_PATH` stay settings.
+* **The package `org.metabit.platform.support.osdetection` is deprecated** (removed by 0.9.10): `PlatformDetector`,
+  `OperatingSystem` and `CPUArchitecture` forward to their counterparts in `org.metabit.platform.support.config.facts`
+  (below). Change the imports; `new PlatformDetector().getOs()` becomes `PlatformDetection.operatingSystem()`.
+* **The operating system whose directories are searched is the `os` fact.** The filesystem module used the setting
+  `CURRENT_PLATFORM_OS`; it now reads the fact, which mConfig detects as before. *Behaviour change only* where the
+  fact is asserted: `facts/os=` in the component file or `setFact(ConfigFactKey.OS, …)` now changes the search paths;
+  before it had no effect on them.
+* **`READ_ONLY` and `WRITE_ONLY` are dropped.** They were never enforced, and schemas using them have been refused
+  since 0.9.0; the refusal now says "not supported" instead of "not enforced yet", and the constants
+  `ConfigEntry.ConfigEntryFlags.READ_ONLY` / `WRITE_ONLY` are deprecated (removed by 0.9.10). `SENSITIVE` stays,
+  planned for 0.9.3.
+* **`AUTOMATIC_CONFIG_LOADING` and `CACHE_CONFIGS` are deprecated, removed in 0.9.3.** mConfig has never read them:
+  `getConfig()` reads a configuration when called, and a factory always keeps its configurations. Remove them from
+  code and component files; nothing changes. After the removal, the names in a file are reported as unknown settings
+  (WARNING) and ignored.
+
+**New**
+
+* **`FILES_APPLICATION_DIRECTORY` names the installation's folder** for the APPLICATION scope
+  (`FilesystemFeatures.APPLICATION_DIRECTORY`; code, component file, or a runtime setting if the application allows
+  those). mConfig then searches `<dir>/.config/<app>/` and `<dir>/<app>/` there, on every operating system, e.g. for
+  several instances of one installation, or where mConfig cannot tell the folder the program was started from.
+  Absolute paths only.
+* **Facts: what mConfig knows about where it runs.** `factory.getFacts()` lists them: the host, the user and the
+  operating system as detected, plus what code asserts with `ConfigFactoryBuilder.setFact(ConfigFactKey.ROLE,
+  "billing")` and what modules publish. Each fact has its value as found, normalized key forms (lower case, RFC 1123
+  host-name rules; for a host `[web01.example.com, web01]`), a stability (`STABLE`, `EPHEMERAL`, `UNKNOWN`) and who
+  published it. Code wins over modules, modules over detection; two modules disagreeing make the fact conflicted
+  (a WARNING, no key forms) instead of the first one winning. Facts are fixed once the factory is built; the host
+  name is still looked up only when first read. The component file may assert facts as `facts/<key>=<value>`
+  (`facts/environment=prod`), except `host`, `instance` and `node`: the file ships inside the JAR and would give
+  every installation the same value. Modules declare the facts they publish in their descriptor (`.fact(key)`).
+* **`mconfig facts`** lists the facts: value, key forms, stability, level, publisher, conflicts; all output formats.
+  `search-paths` and `show` start with a context line (host, user, OS, test mode); `search-paths` shows the template
+  a keyed location was bound from and marks shared locations. Its JSON output now escapes the location string (a
+  Windows path with backslashes gave invalid JSON).
+* **ZooKeeper reads nodes per host, role and zone.** `<rootPath>/hosts/<host>` (HOST, full name above short name),
+  `<rootPath>/roles/<role>` (CLUSTER, above `/cluster`) and `<rootPath>/zones/<zone>` (CLOUD), so one ensemble holds
+  the configuration of many machines, each reading its own. Written only for an asserted (`STABLE`) fact; a detected
+  host name never creates a node. Bootstrap setting `keyedLocations=false` switches them off.
+* **Operators can set facts through the environment**: `MCONFIG_HOSTNAME`, `MCONFIG_ROLE`, `MCONFIG_CLUSTER`,
+  `MCONFIG_ENVIRONMENT`, with `mconfigsourceenvvar`, only if the application allows runtime settings
+  (`ALLOW_MCONFIG_RUNTIME_SETTINGS`). They count like `setFact()` in code; code and environment disagreeing make the
+  fact conflicted.
+* **Kubernetes and AWS tell mConfig where it runs.** Both Kubernetes modules publish the namespace as the fact
+  `tenant`. With `readOwnPod=true` in their bootstrap configuration they read their own pod once at start: `role`
+  (label `app.kubernetes.io/name`, else `app`), `node`, and `host` = the pod name, `STABLE` for StatefulSet pods (so
+  ZooKeeper keeps per-host nodes for them) and `EPHEMERAL` otherwise; this needs RBAC `get` on pods. The AWS module
+  publishes `instance`, `zone` and `region` from the EC2 instance metadata service (IMDSv2) with `publishFacts=true`
+  (off by default: off EC2 the start would wait for `metadataTimeoutMs`, default 1000). The AWS module now includes the
+  SDK's small `imds` artifact (same SDK version).
+* **For storage modules: locations keyed by a fact.** `ConfigStorageLocations.keyed(scope, storage, format,
+  ConfigFactKey.HOST, "/mconfig/hosts/{host}", form -> root + "/hosts/" + form)` registers one place for many hosts;
+  each host reads its own. mConfig binds it once the facts are final, one location per key form, the full host name
+  ranking above the short one; reads while the factory starts leave it out, and a fact without usable key forms or
+  in conflict binds nothing. Locations of storages in a shared category are marked shared
+  (`ConfigStorageLocation.isShared()`, `ConfigStorageLocations.shared()` for others); a shared keyed location is
+  written only if the fact is `STABLE`, so a pod name of a Deployment leaves nothing behind. A write refused for
+  that reason says so, naming the location. Facts are final once the storages have started, before factory hooks
+  and loggers get the factory.
+* **`HOSTNAME` and `CURRENT_USER_ID` read the facts.** Set in code (or by a runtime setting), they assert the fact;
+  `setFact()` wins over them. `HOSTNAME` in the component file is ignored with a WARNING, for the reason above.
+* **Docker/Compose and Podman secrets and systemd credentials, without copying them into a file.** Declare the
+  directories in `MOUNTED_SECRETS_DIRECTORIES`, in code or in the component file. `DIR` reads `DIR/<config>/<key>`;
+  `admin=/run/secrets` reads every file there as a key of configuration `admin`; `admin=/run/secrets/admin_*` only
+  the files starting with `admin_`, with the prefix removed (`admin_password` is key `password`), so one directory
+  serves several configurations. systemd: `/run/credentials/<unit>`. Every value is a secret (`getSecret()`,
+  `[REDACTED]` in output), in `SESSION` scope unless the entry names another: it hides a `HOST` file's value of the
+  same key and an environment variable. Only absolute paths; nothing is detected automatically, and an environment
+  variable declares a directory only if the application delegates runtime settings in code (otherwise an outside
+  value would choose which file is read as a secret). A declared
+  directory that is missing at start gives a WARNING and a `SOURCE_UNAVAILABLE` event. A Compose file secret
+  written in place on the host reaches the running process; Swarm and Podman secrets and systemd credentials change
+  only with a restart. The CLI takes the same entries as `--secrets-dir` (also with `--exclusive`); `search-paths`
+  lists a missing one as "declared, not used". Unlike the setting, the CLI accepts relative paths and `..` in
+  `--secrets-dir` and `-P`, which you type yourself, and prints the directory it uses on stderr where it differs. `mconfigstandard` now includes `mconfigsourcemountedsecrets`, which
+  does nothing until the setting is set. The storage is called `declared-secrets` and ranks above Kubernetes Secret
+  volumes.
+* **systemd `ConfigurationDirectory=` is read (Linux).** A service whose unit sets `ConfigurationDirectory=shop`
+  finds its configuration in `/etc/shop/network.properties`, directly, without company or application in the path;
+  that directory ranks above the other HOST directories (user units: USER, under the home directory). mConfig uses
+  `$CONFIGURATION_DIRECTORY` only in the unit's main process, so a helper or the CLI started from the service doesn't
+  inherit it, and only if the directory and its parents belong to root (for USER: the current user) and nobody else
+  can write them; otherwise a WARNING says why. The check runs again before every read, so a directory that became
+  writable for others stops delivering values. This check is a best effort from Java: ACLs, mounts in namespaces
+  and security labels are not seen. `FILES_SYSTEMD_CONFIGURATION_DIRECTORY=false` (in code
+  `FilesystemFeatures.SYSTEMD_CONFIGURATION_DIRECTORY`) switches it off. **Behaviour
+  change:** a service that already sets `ConfigurationDirectory=` and keeps configuration files there now reads
+  them, above `/etc/opt/<company>/<app>`. `mconfig search-paths` marks such a directory
+  `(from systemd ConfigurationDirectory=)` (`"origin"` in JSON, YAML, TOML).
+* **For storage modules: why a location was registered.** `ConfigStorageLocation.getOrigin()` returns a short note
+  set with `ConfigStorageLocations.withOrigin(location, "...")`, for diagnostics such as `search-paths`; layers found
+  through such a location carry it. A default method, so existing implementations are unaffected.
+* **A security page in the documentation** (2.8 Security Model): what mConfig guards against, which data it treats
+  as outside data, and how far it trusts configuration locations, with the limits of each check. The general part
+  moved there from the secrets page.
+* **Writing a secret value: `config.put(key, secretValue, scope)`** (also with a set of scopes). The entry is secret
+  by its source, with or without a schema marking the key `SECRET`: `getSecret()` returns it with its `SecretType`,
+  output shows `[REDACTED]`. mConfig stores a copy, so you may `erase()` your value right after the call, and a
+  reader's `erase()` leaves the stored value alone. A schema entry for the key still applies its checks, as for a
+  `SECRET` entry. A file keeps the value but no mark: to read it back as a secret in a later run, mark the key
+  `SECRET` in the schema. Binary values (DER keys, certificates) can't be stored in files yet; the text formats write
+  them as UTF-8 text, which garbles them (this holds for any binary value). Other `Configuration` implementations
+  refuse the write (`NOT_WRITEABLE`) until they implement it.
+* **The documentation has new addresses and a new order.** Page addresses no longer carry section numbers
+  (`20_scopes.html` is now `scopes.html`), so they stay the same when pages move. The old addresses forward to the new
+  pages. The parts are now: introduction, core concepts, using mConfig, examples, reference, versions and upgrades,
+  project; the "Snippets Reference" is now the "API Quick Reference". mConfig's own messages link to the published
+  pages instead of files on GitHub.
+* **`JAR_SHARED_LEVEL_APPLICATION_ONLY`: the shared class path level `.config/` from the application only.** The
+  level `.config/<config>.<ext>` is shared by every JAR on the class path, so a library's file there could supply
+  values to an application. With this setting of the JAR module (`JarFeatures.SHARED_LEVEL_APPLICATION_ONLY`),
+  that level is read only from the application's own class path entry (the JAR started, a Spring Boot JAR's
+  `BOOT-INF/classes`, the main class's JAR or class folder); files there in dependency JARs are ignored with a
+  WARNING. Off by default; planned to be on from 0.9.10. Until then, a WARNING names a file at that level that is
+  read from a dependency JAR: move such configuration to `.config/<company>/<app>/`. Inside servlet containers and
+  plugin hosts the application's entry cannot be identified, so with the setting the level supplies nothing there.
+  What the setting leaves out is also recorded as an event of the new kind `IGNORED` (below).
+* **Detection in one place: `org.metabit.platform.support.config.facts`.** What mConfig finds out about its
+  environment, the source of its facts, is gathered in this new package: `PlatformDetection` (operating system, with the
+  enums `OperatingSystem` and `CPUArchitecture` moved here unchanged, U-Boot numbers included), `HostDetection`,
+  `UserDetection`, and `LaunchDetection` (how the program was started: the JAR, the main class with Spring Boot's
+  `Start-Class`, whether a module runs in the program's own class loader; used by the filesystem and JAR modules).
+  They work on their own, without building mConfig, and read through a replaceable `Environment`, so other programs
+  and tests can use them too. The facts are filled from there only.
+* **For module authors: `getFacts()` on `ConfigFactoryContext` and `BootstrapConfigContext`**, read-only, so a module
+  reads the facts (operating system, host, …) instead of the deprecated fact-like settings. The filesystem, registry
+  and Kubernetes modules use it.
+* **New event kind `IGNORED`** (`DISCOVERY` domain): configuration was found but deliberately not used, because a
+  setting or rule excludes it; the detail code says what and why, the attribute `resource` names it. Its WARNINGs
+  count as failures for `EVENTS_DETAIL_LEVEL=FAILURES_ONLY`. Code that switches over all `ConfigEvent.Kind` values
+  sees one more.
+* **"Where does this value come from, and what does it override?" in one call.** `mconfig … get <key> --trace`
+  lists every place that sets a key, highest priority first, with scope, value and file or URI; it marks the entry
+  in use, values the schema rejects (with the reason) and the schema default. Secret values stay `[REDACTED]` unless
+  `--reveal`; all output formats. In code, `ConfigUtil.traceKey(cfg, key)` / `printKeyTrace(…)` (`mconfigutil`) give
+  the same as text. `getEntryTrace()` now also works on the `mconfigutil` views (`withOverrides()`, `remapped()`,
+  `fromProperties()`) and on `CheeseConfiguration`; it threw `UnsupportedOperationException` there.
+* **Plain keys in a mounted ConfigMap are reported.** A mounted ConfigMap volume is read as a configuration
+  directory, so only keys named like a configuration file (`network.properties`) are read. A key such as `log_level`
+  was skipped without a word, and the value looked missing for no visible reason. Now each such key gets a WARNING
+  naming it and the two ways out (a file key, or reading the ConfigMap through the API), and an `IGNORED` event with
+  detail code `MOUNTED_KEY_IGNORED`, when the mount is added. Both Kubernetes modules.
+* **The `mconfig` command needs less of Jackson**, so it brings fewer dependencies and fewer security warnings. It
+  reads Kubernetes ConfigMaps and Secrets through the plain Kubernetes module instead of the Fabric8 one: same
+  settings, same in-cluster login, and no Jackson 2. It reads and writes YAML files through SnakeYAML, so `set` now
+  keeps the comments and order of a YAML file, and `-f yaml` output comes from SnakeYAML too: the same data, but
+  quoting may differ from before, and numbers are plain YAML numbers. JSON files and TOML output still go through
+  Jackson 3. The `mconfigtools` JAR contains its modules, the plain Kubernetes module now among them: don't put it on
+  one class path with the Fabric8 module, as only one Kubernetes module may be there.
+
+**Fixes**
+
+* **`ConfigEntry.getURI()` no longer throws for values from Vault and AWS Secrets Manager.** Their URIs were built
+  from the location text, whose `[CLOUD]` is not allowed in a URI, so every such call failed, also in the diagnostics
+  recipe that prints the URI of each entry. They now name the place in the secret store: `vault:///<engine>/<path>/<key>`
+  and `aws-secrets:///<secret>/<key>`. ZooKeeper URIs no longer fail on znode names with spaces or other characters
+  a URI must quote. These forms are interim; mConfig's URIs are being formalized for 0.9.3.
+* **The documentation no longer promises five settings that do nothing.** `FALLBACKS_ACROSS_SCOPES`,
+  `WRITE_FALLBACK_ACROSS_SCOPES`, `AUTOMATIC_CONFIG_CREATION`, `AUTOMATIC_CONFIG_LOADING` and `CACHE_CONFIGS` were
+  described, and partly used in examples, as if they worked; mConfig has never read them. The docs now say so and what
+  happens instead: a read goes through all scopes (pass scopes to restrict it), a write stays in its scope and creates
+  the configuration where the scope has a writable location, a factory keeps its configurations. Code that sets these
+  settings keeps working and is unaffected. Whether the first three get implemented or removed is decided for 0.9.4;
+  `AUTOMATIC_CONFIG_LOADING` and `CACHE_CONFIGS` are deprecated (see above).
+  Two `put()` descriptions were wrong too: the scope-set `put(key, value, scopes)` writes to the highest-priority scope
+  of the set (the design page and its Javadoc said it tried each), and `put(key, value)` without a scope, for a key
+  without `WRITE_SCOPE` in the schema, goes to POLICY and is normally refused (its Javadoc promised "the most specific
+  available scope"). Name the scope, or give the key a `WRITE_SCOPE`; the choice of scope is decided for 0.9.4. What
+  to do when a write is refused, and how to fall back to another scope yourself, is now on the page about writing
+  configurations; `CREATE_MISSING_PATHS` has its entry in the settings list.
+* **The logger choice in the component file takes effect.** `LOGGING_TO_USE_IN_CONFIGLIB` and
+  `LOGGING_REDIRECT_TARGET` in `mconfig.properties` were accepted but had no effect, since mConfig chose its logger
+  before reading that file; now it chooses after the file, and code still wins. A logger of a module listed in
+  `DISABLED_MODULE_IDS`, or refused, is no longer used. A logger named by `LOGGING_TO_USE_IN_CONFIGLIB` is now
+  initialised before use (it was used without, so a logger that needs set-up could stay silent); if it fails, or is
+  not installed, the logger with the highest priority is used and a WARNING says so. Messages from the start of
+  `build()` reach the chosen logger as before.
+* **Spring Boot executable JARs: schemas are found, and `validateAll()` checks them.** In a JAR built by Spring Boot's
+  `repackage`, the application's bundled configuration and schemas sit in `BOOT-INF/classes`, and mConfig could not
+  list them there ("Failed to scan resources", repeated). Opening a configuration still found its schema, but
+  `validateAll()`, which checks every configuration with a known schema, found none and reported nothing: a start-up
+  check passed with invalid values. `listAvailableConfigurations()` and the CLI listings were empty too. Now these
+  JARs are read as any other, with the loaders of Spring Boot 3.2 and later (`jar:nested:`) and of earlier versions.
+* **Deeply nested input is a parse error, no longer a crash.** A TOML file (`mconfigformattoml`), a schema file, an
+  AWS secret value or a Kubernetes API response nested thousands of levels deep (10 KB are enough) overflowed the
+  stack, and the `StackOverflowError` reached the application. Now more than 128 levels are refused like any other
+  broken input: a TOML file or schema file is not read and the problem is reported with its line; an AWS secret is
+  taken whole under the key `value`, as other secrets that are not flat JSON; a Kubernetes read counts as failed (the
+  values read before stay, reported). In TOML, table headers and dotted keys count towards the depth too. The
+  Jackson- and SnakeYAML-based formats were already protected by their libraries' limits.
+* **A Kubernetes response that could not be parsed gave a partial configuration**: the keys before the broken part,
+  with a WARNING. Now it is a failed read, as a server error is.
+* **macOS is recognised.** It reports itself as "Mac OS X", which mConfig did not recognise, so the macOS search
+  paths of 0.9.1 were never used and macOS got the fallback paths (`~/.<app>`, `./.config/<app>`). **Behaviour
+  change** for macOS: Application Support, `~/.config` and Homebrew's `etc` are searched, and new files are created
+  in Application Support (USER: `$XDG_CONFIG_HOME` if set). The `os` fact shows `MACOS` (was `INVALID`).
+* **The APPLICATION folder is the installation's folder** (Windows, macOS): the folder the program was started from,
+  i.e. a jpackage launcher's folder, a native executable's folder, or the folder of the JAR started, where a folder
+  named `lib` stands for its parent. Until 0.9.1 it was the folder of mConfig's own filesystem JAR, which is right
+  only for a single ("fat") JAR. **Behaviour change** for `bin/` + `lib/` layouts: configuration in
+  `<root>/lib/.config/<app>/` moves to `<root>/.config/<app>/`; mConfig names configuration still found at the old
+  place in a WARNING (until 0.9.10). Programs started from a class folder (IDE, `mvn exec`), inside a container
+  (servlet container, plugin host) or from a jlink image have no APPLICATION folder, rather than a wrong one: in a
+  class folder, the bundled defaults would have been read a second time, above the administrator's HOST settings.
+  An executable Spring Boot JAR counts as an installation (its folder), not as a container. For these cases and for launchers mConfig does not recognise, set `FILES_APPLICATION_DIRECTORY`.
+* **FreeBSD, OpenBSD, NetBSD, DragonFly BSD, Solaris, HP-UX and QNX get the Unix search paths** (XDG, `/etc`,
+  `/etc/opt`, `/usr/local/etc`) instead of the fallback paths. **Behaviour change** for these systems. Android is told
+  apart from Linux now (fact `os` = `ANDROID`), but keeps the Linux paths for the time being. AIX, which came out as
+  Linux, is `AIX` now, with the same paths as before. iOS, z/OS, IBM i and Haiku are recognised (`IOS`, `Z_OS`,
+  `IBM_I`, `HAIKU`) and keep the fallback paths until their own layouts are supported.
+* **Only known operating system names are recognised.** A name that merely contains another system's name is no
+  longer guessed: "Darwin" was taken for macOS, but runtimes on iOS reported it too, and no current Java on macOS
+  does; MINIX and other names containing "nix" were taken for Linux. These now get the fallback paths; where the old paths
+  are wanted, assert the fact in code: `setFact(ConfigFactKey.OS, "LINUX")`.
+* **A `SecretValue` handed to a configuration cursor** (`cursor.put(key, value, scope)`) was stored as the object's
+  identity text (`…BasicSecretValue@1a2b`); `cursor.setValue()` and `ConfigEntry.putValue()` stored the object itself
+  in a plain entry, unmarked, handed out to every reader. Both now store a secret entry with its own copy.
+* **Behaviour change: a `SecretValue` written to a key the schema marks `SECRET` is copied.** Before, the entry held
+  the caller's object: erasing it after the write wiped the stored secret, and closing the configuration erased the
+  caller's object.
+* `OperatingSystem.ELF` had the value 20, which is `UNITY`'s; it is 29 now, as in U-Boot's table the enum follows.
+* **The `mconfig` CLI reports unknown options instead of ignoring them.** An option it does not know, or a surplus
+  argument, ends it with exit code 2 and a message naming it. Until 0.9.1 such options were dropped without a word:
+  `-o JSON`, which the documentation listed by mistake, left the output human-readable, and scripts did not notice.
+  **Behaviour change** for scripts that pass such an option: correct it (the output format is `-f`/`--format`,
+  with `HUMAN`, `JSON`, `CSV`, `YAML`, `TOML`). The documentation of the shared options is corrected and complete.
+* **`FILES_ADDITIONAL_RUNTIME_DIRECTORIES` / `FILES_ADDITIONAL_USER_DIRECTORIES`: a WARNING for relative paths and
+  `..`.** A relative entry resolves against the working directory, so the directory searched changed with how the
+  program was started, without a word. Such entries are still used; the WARNING names the entry and the working
+  directory. Use absolute paths.
+* **CLI: `MCONFIG_ADDITIONAL_USER_DIRECTORIES` / `MCONFIG_ADDITIONAL_RUNTIME_DIRECTORIES` are checked like `-P`.**
+  The shell environment is outside input, but these variables reached the library unchanged. Now a misspelt scope
+  name stops the tool with an error, relative paths and `..` are resolved, stderr notes the directory used where that
+  changes the path, and empty entries (an empty path meant the working directory) are skipped.
+* **The secret examples wipe the `char[]` from `getChars()`.** Several hand-written examples called only `erase()`,
+  which wipes the `SecretValue`'s own buffer but not the copy `getChars()` handed out; they now wipe it in `finally`,
+  as the compiled templates did already.
+
 ### 0.9.1
 
 **New**
@@ -256,7 +548,7 @@ Condensed per release. Behaviour changes are listed one by one; check them befor
 0.9.0 is the base of the 0.9 line. It contains every incompatible change planned for 0.9, so that 0.9.1 and later
 releases of the line up to at least 0.9.10 stay compatible with it; removals announced for later are marked with their release (0.9.10).
 (0.8.18 was not released; its content is in this release.) Who is affected, and what to change step by step: the
-documentation page "4.8 Migrating to 0.9" (`documentation/src/site/markdown/48_migrating_to_0_9.md`).
+documentation page "4.8 Migrating to 0.9" (`documentation/src/site/markdown/migrating-to-0-9.md`).
 
 **Overview**
 
@@ -709,8 +1001,8 @@ First public release since 0.8.13. It also carries the changes of 0.8.14, 0.8.15
 * `ConfigFeature.DEFAULT_ON_MISSING_ENTRY`: never evaluated, setting it had no effect; removed in 0.9.0. Schema `DEFAULT` values apply anyway. Several documentation pages recommended it; corrected.
 
 **Documentation**
-* `snippets.md` at the repository root is gone; links to it must be changed. Its content is split (MLIB-139): code templates to copy are in `examples/snippets.md`, whose Java blocks are taken from compiled sources under `examples/snippets/` and compared with them on every build; API names, schema fields, settings and scopes to look up are in the documentation as "Snippets Reference" (`documentation/src/site/markdown/snippets.md`).
-* "Code Improvements and Best Practices" is rewritten as "Better Practice: Replace This With That" (`38_code_improvements.md`): pairs of "instead of" and "do this", part 1 for code that does not use mConfig yet, part 2 for code that does.
+* `snippets.md` at the repository root is gone; links to it must be changed. Its content is split (MLIB-139): code templates to copy are in `examples/snippets.md`, whose Java blocks are taken from compiled sources under `examples/snippets/` and compared with them on every build; API names, schema fields, settings and scopes to look up are in the documentation as "Snippets Reference" (`documentation/src/site/markdown/api-quick-reference.md`).
+* "Code Improvements and Best Practices" is rewritten as "Better Practice: Replace This With That" (`code-improvements.md`): pairs of "instead of" and "do this", part 1 for code that does not use mConfig yet, part 2 for code that does.
 * `AGENTS.md` has a "Quick Answers" block and routes to the three pages above. `.junie/guidelines.md` is removed; it was outdated, and Junie reads `AGENTS.md`.
 
 ### 0.8.16 (not published separately; released as part of 0.8.17)

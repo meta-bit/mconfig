@@ -8,9 +8,6 @@ import java.util.Map;
 
 /**
  * <p>ConfigFactory interface.</p>
- *
- * 
- * @version $Id: $Id
  */
 public interface ConfigFactory extends AutoCloseable
 {
@@ -52,7 +49,7 @@ public interface ConfigFactory extends AutoCloseable
     ///                                                                                                                         because we want to avoid unnecessary overhead of checked exceptions for common use cases.
     ///                                                                                                                         Checks are handled at initialization time, defaults and fallbacks exist;
     ///                                                                                                                         anything severe enough to be left here is indeed a runtime error.
-    ///                                                                                                                         Please use the default and scheme mechanisms.
+    ///                                                                                                                         Please use the default and schema mechanisms.
     Configuration getConfig(final String configName)
             throws ConfigException;
 
@@ -105,6 +102,18 @@ public interface ConfigFactory extends AutoCloseable
         }
 
     /**
+     * what mConfig found out, or was told, about its environment: host, user, operating system, and what code and
+     * modules published (role, zone, ...). Fixed for the factory's lifetime.
+     *
+     * @return the facts, read-only; never null
+     * @since 0.9.2
+     */
+    default ConfigFacts getFacts()
+        {
+        return ConfigFacts.empty();
+        }
+
+    /**
      * get configuration instance, with explicit schemas
      * <p>
      * A schema passed only here is not registered with the factory, so {@link #validateAll()} does not know it and
@@ -134,13 +143,13 @@ public interface ConfigFactory extends AutoCloseable
 
 
     /**
-     * add a configuration scheme to the overall pool of known config schemes.
+     * add a configuration schema to the overall pool of known config schemas.
      * <p/>
      * The primary use case is for tests. Production code should place its
-     * schemes in the resource folder, if it is distributed as a JAR.
+     * schemas in the resource folder, if it is distributed as a JAR.
      *
-     * @param configName                the configuration to set this scheme for
-     * @param jsonFormattedConfigSchema the JSON-formatted config scheme
+     * @param configName                the configuration to set this schema for
+     * @param jsonFormattedConfigSchema the JSON-formatted config schema
      * @throws org.metabit.platform.support.config.ConfigCheckedException   if the string is not in a valid ConfigSchema format
      */
     void addConfigSchema(final String configName, final String jsonFormattedConfigSchema)
@@ -148,4 +157,3 @@ public interface ConfigFactory extends AutoCloseable
 
 }
 //___EOF___
-

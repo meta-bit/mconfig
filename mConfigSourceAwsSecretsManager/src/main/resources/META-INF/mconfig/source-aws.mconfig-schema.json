@@ -10,5 +10,18 @@
     "DESCRIPTION": "Polling interval in milliseconds to check for secret updates. Set to 0 to disable polling. NOTE: AWS API calls have costs.",
     "DEFAULT": "300000",
     "PATTERN": "uint32"
+  },
+  {
+    "KEY": "publishFacts",
+    "TYPE": "BOOLEAN",
+    "DESCRIPTION": "Read the EC2 instance metadata service (IMDSv2) once at start and publish the facts instance, zone and region. Off by default: off EC2 the start waits up to metadataTimeoutMs.",
+    "DEFAULT": "false"
+  },
+  {
+    "KEY": "metadataTimeoutMs",
+    "TYPE": "NUMBER",
+    "DESCRIPTION": "Connect and read timeout in milliseconds for the instance metadata service (publishFacts).",
+    "DEFAULT": "1000",
+    "PATTERN": "uint32"
   }
 ]

@@ -29,7 +29,6 @@ import java.math.BigInteger;
  * sources used:
  *
  * @author jwilkes
- * @version $Id: $Id
  * @see <a href="https://www.rfc-editor.org/rfc/rfc8259">RFC 8259</a>
  * @see <a href="https://www.json.org/json-en.html">JSON specification</a>
  */
@@ -43,6 +42,13 @@ public class JsonStreamParser
     public static final char CR = '\r';
     public static final char LF = '\n';
     public static final char TAB = '\t';
+    /**
+     * the deepest nesting of arrays and objects accepted; deeper input is refused with a {@link JsonParsingException}
+     * instead of overflowing the stack (the parser recurses per level). Schemas, secret values and API responses nest
+     * far less.
+     * @since 0.9.2
+     */
+    public static final int MAX_NESTING_DEPTH = 128;
 
     /** exception class derived from IllegalArgumentException, with position data. */
     public static class
@@ -110,8 +116,7 @@ public class JsonStreamParser
     }
 
     /**
-     * constructor. inits defaults. instantiated JsonStreamParser is reusable.
-     * sets the ignoreCR flag depending on local OS; please set manually for content you receive from other sources.
+     * parse with a new parser in default settings; CR handling follows the local OS (see {@link #JsonStreamParser()}).
      */
     public static void parseJson(String input, JsonStreamConsumer consumer) throws JsonParsingException
         {
@@ -141,6 +146,10 @@ public class JsonStreamParser
         parseJson(input, java.nio.charset.StandardCharsets.UTF_8, consumer);
         }
 
+    /**
+     * constructor. inits defaults. instantiated JsonStreamParser is reusable.
+     * sets the ignoreCR flag depending on local OS; please set manually for content you receive from other sources.
+     */
     public JsonStreamParser()
         {
         sb = new StringBuilder();
@@ -318,6 +327,8 @@ public class JsonStreamParser
 
     private void parseArrayStarted()
         {
+        if (level >= MAX_NESTING_DEPTH)
+            { throw new JsonParsingException(line, column, "nested deeper than "+MAX_NESTING_DEPTH+" levels"); }
         level++;
         output.consumeArrayStart(line, column, level);
         boolean first = true;
@@ -350,6 +361,8 @@ public class JsonStreamParser
 
     private void parseObjectStarted()
         {
+        if (level >= MAX_NESTING_DEPTH)
+            { throw new JsonParsingException(line, column, "nested deeper than "+MAX_NESTING_DEPTH+" levels"); }
         level++;
         output.consumeObjectStart(line, column, level);
         boolean first = true;

@@ -16,9 +16,6 @@ package org.metabit.platform.support.config;
  * Rule of thumb: if calling code messes up, that's a runtime exception,
  * and the unchecked @see org.metabit.platform.support.config.ConfigException
  * will be used.
- *
- * 
- * @version $Id: $Id
  */
 public class ConfigCheckedException extends Exception
 {
@@ -32,33 +29,18 @@ public ConfigCheckedException(String s)
     }
 */
 
-    /**
-     * <p>Constructor for ConfigCheckedException.</p>
-     *
-     * @param e a {@link java.lang.Exception} object
-     */
     public ConfigCheckedException(Exception e)
     {
     super(e);
     reason = ConfigExceptionReason.REASON_IN_THROWABLE;
     }
 
-    /**
-     * <p>Constructor for ConfigCheckedException.</p>
-     *
-     * @param err a {@link java.lang.Error} object
-     */
     public ConfigCheckedException(Error err)
     {
     super(err);
     reason = ConfigExceptionReason.REASON_IN_THROWABLE;
     }
 
-    /**
-     * <p>Constructor for ConfigCheckedException.</p>
-     *
-     * @param reason a {@link org.metabit.platform.support.config.ConfigCheckedException.ConfigExceptionReason} object
-     */
     public ConfigCheckedException(ConfigExceptionReason reason)
     {
     super(reason.name());
@@ -67,8 +49,6 @@ public ConfigCheckedException(String s)
 
     /**
      * <p>Getter for the field <code>reason</code>.</p>
-     *
-     * @return a {@link org.metabit.platform.support.config.ConfigCheckedException.ConfigExceptionReason} object
      */
     public ConfigExceptionReason getReason() { return reason; }
 

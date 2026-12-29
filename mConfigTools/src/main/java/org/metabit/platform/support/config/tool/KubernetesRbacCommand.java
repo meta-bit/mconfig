@@ -28,6 +28,10 @@ public class KubernetesRbacCommand implements Callable<Integer>
     @Option(names = {"-a", "--service-account"}, description = "ServiceAccount name.")
     private String serviceAccount = "default";
 
+    /** read by Main's experimental gate only; declared so {@code kubernetes-rbac -X} parses (no CommonOptions here) */
+    @Option(names = {"-X", "--experimental"}, hidden = true, description = "Allow experimental commands.")
+    private boolean experimental;
+
     @Override
     public Integer call()
     {

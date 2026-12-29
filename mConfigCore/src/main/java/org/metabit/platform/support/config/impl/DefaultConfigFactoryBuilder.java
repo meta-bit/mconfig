@@ -8,11 +8,11 @@ import org.metabit.platform.support.config.spi.ConfigStorageLocations;
 import org.metabit.platform.support.config.spi.LogSafe;
 import org.metabit.platform.support.config.spi.PolicyLocationGuard;
 import org.metabit.platform.support.config.impl.logging.NullLogging;
+import org.metabit.platform.support.config.impl.logging.StartupBufferLogger;
 import org.metabit.platform.support.config.interfaces.*;
 import org.metabit.platform.support.config.interfaces.ConfigModuleDescriptor.ContributionKind;
 import org.metabit.platform.support.config.schema.ConfigSchema;
 import org.metabit.platform.support.config.schema.provider.ConfigSchemaProvider;
-import org.metabit.platform.support.osdetection.PlatformDetector;
 
 import java.util.*;
 
@@ -38,6 +38,8 @@ public class DefaultConfigFactoryBuilder implements ConfigFactoryBuilder
      * class-path service files for classes inside core. Empty in normal use.
      */
     final                List<ConfigModuleInterface>        additionalModulesForTest = new ArrayList<>();
+    /** facts asserted by code ({@link #setFact}); each factory built gets a copy in facts of its own */
+    private final        ConfigFactsImpl                    codeFacts            = new ConfigFactsImpl();
 
     public DefaultConfigFactoryBuilder(final Map<String, String> configFactoryParameters)
             throws ConfigCheckedException
@@ -103,30 +105,57 @@ public class DefaultConfigFactoryBuilder implements ConfigFactoryBuilder
 
     /**
      * choose mConfig's own logger: the redirect target if set, else the logger named by LOGGING_TO_USE_IN_CONFIGLIB,
-     * else the one with the highest priority whose init() succeeds.
+     * else the one with the highest priority whose init() succeeds. Every logger returned has been initialised; if the
+     * redirect target or the named logger fails its init(), the choice falls back to the next rule.
      *
-     * @param loggers the logger contributions of the modules, in load order
+     * @param loggers        the logger contributions of the accepted modules, in load order
+     * @param specificLogger the value of LOGGING_TO_USE_IN_CONFIGLIB; empty or null for none
+     * @param problems       receives the reasons a requested logger was not used, for logging by the chosen one
      */
-    private static ConfigLoggingInterface findLoggerForConfigUse(final List<ContributionLoader.Created<ConfigLoggingInterface>> loggers, final String specificLogger, ConfigFactorySettings configFactorySettings)
+    static ConfigLoggingInterface findLoggerForConfigUse(final List<ContributionLoader.Created<ConfigLoggingInterface>> loggers, final String specificLogger,
+            ConfigFactorySettings configFactorySettings, List<String> problems)
         {
         ConfigLoggingInterface logger = null;
 
         String redirectTarget = configFactorySettings.getString(LOGGING_REDIRECT_TARGET);
         if (redirectTarget != null)
             {
-            logger = new InternalLogger(redirectTarget);
-            if (logger.init(configFactorySettings))
+            InternalLogger internal = new InternalLogger(redirectTarget);
+            if (internal.init(configFactorySettings))
                 {
-                return logger;
+                if (internal.getInitProblem() != null)
+                    { problems.add("LOGGING_REDIRECT_TARGET "+LogSafe.text(redirectTarget)+": "+internal.getInitProblem()); }
+                return internal;
                 }
+            problems.add("LOGGING_REDIRECT_TARGET "+LogSafe.text(redirectTarget)+" refused: "+internal.getInitProblem()+"; another logger is used");
+            }
+
+        ConfigLoggingInterface failedNamed = null; // not tried again by priority
+        if ((specificLogger != null) && !specificLogger.trim().isEmpty())
+            {
+            boolean found = false;
+            for (ContributionLoader.Created<ConfigLoggingInterface> created : loggers)
+                {
+                ConfigLoggingInterface current = created.instance;
+                if (!specificLogger.trim().equalsIgnoreCase(current.getServiceModuleName()))
+                    { continue; }
+                found = true;
+                if (current.init(configFactorySettings))
+                    { return current; }
+                failedNamed = current;
+                problems.add("logger "+LogSafe.text(specificLogger)+" named by LOGGING_TO_USE_IN_CONFIGLIB failed to initialise; the logger with the highest priority is used");
+                break;
+                }
+            if (!found)
+                { problems.add("logger "+LogSafe.text(specificLogger)+" named by LOGGING_TO_USE_IN_CONFIGLIB is not installed or its module is not used; the logger with the highest priority is used"); }
             }
 
         int highestPriorityEncountered = 0;
         for (ContributionLoader.Created<ConfigLoggingInterface> created : loggers)
             {
             ConfigLoggingInterface current = created.instance;
-            if (specificLogger.equalsIgnoreCase(current.getServiceModuleName()))
-                return current;
+            if (current == failedNamed)
+                { continue; }
             int priority = current.getServiceModulePriority();
             if (priority > highestPriorityEncountered)
                 {
@@ -168,12 +197,8 @@ public class DefaultConfigFactoryBuilder implements ConfigFactoryBuilder
                     configFactorySettings.setString(feature, value);
                 }
 
-            PlatformDetector platformDetector = new PlatformDetector();
-            configFactorySettings.setObject(CURRENT_PLATFORM_OS, platformDetector.getOs());
-            String userName = System.getProperty("user.name");
-            if (userName != null) // may be missing in minimal environments; not worth failing the start
-                configFactorySettings.setString(CURRENT_USER_ID, userName);
-            // HOSTNAME is determined on first read (ConfigFactorySettings): the lookup may fail or wait for DNS
+            // CURRENT_PLATFORM_OS, CURRENT_USER_ID and HOSTNAME are answered by the facts (detection in the facts
+            // package), determined on first read: the host-name lookup may fail or take long (MLIB-158, MLIB-159)
             }
         catch (Exception t)
             {
@@ -204,12 +229,12 @@ public class DefaultConfigFactoryBuilder implements ConfigFactoryBuilder
             throws ConfigException
         {
         // Start-up phases (MLIB-166/169):
-        //  0 Boot     - descriptors core and the context class loader see; runtime settings; class loader and logger,
-        //               from code and runtime settings only. Problems found before the logger exists are collected
-        //               and logged once it does.
+        //  0 Boot     - descriptors core and the context class loader see; runtime settings; class loader.
         //  1 Declare  - descriptors of the final class loader, checked; this factory's feature catalogue.
         //  2 Configure- values set by name before the features were known, the component file, the test-mode gates.
-        //  3 Select   - one accept/refuse decision per module and contribution, each recorded (ModuleReport.Decision).
+        //  3 Select   - one accept/refuse decision per module and contribution, each recorded (ModuleReport.Decision);
+        //               mConfig's logger first, from the accepted modules. Messages written before it exists are
+        //               held (StartupBufferLogger) and handed to it.
         // Module descriptors come first, so runtime settings and mconfig.properties recognise module features and
         // check their levels (MLIB-164, MLIB-168).
         ModuleLoader moduleLoader = new ModuleLoader();
@@ -245,43 +270,46 @@ public class DefaultConfigFactoryBuilder implements ConfigFactoryBuilder
             modules.checkDefinitions(moduleLoader.getModules());
             configFactorySettings.useCatalogue(modules.getFeatureCatalogue());
             }
-        String specificLogger = configFactorySettings.getString(LOGGING_TO_USE_IN_CONFIGLIB);
-        ConfigLoggingInterface logger = findLoggerForConfigUse(contributions.create(modules.getAcceptedModules(), ContributionKind.LOGGER, ConfigLoggingInterface.class),
-                specificLogger, configFactorySettings);
-        logger.trace("logging started");
+        // mConfig's logger is chosen after the component file and module selection (phase 3), so both take part in
+        // the choice: LOGGING_TO_USE_IN_CONFIGLIB and DISABLED_MODULE_IDS from mconfig.properties count, and a disabled
+        // or refused module never provides it. Until then, messages are held and handed to it once it exists.
+        StartupBufferLogger startupLog = new StartupBufferLogger();
         for (String refused : refusedRuntimeSettings)
             {
-            logger.warn("runtime setting "+refused+" ignored: only code may set this feature");
+            startupLog.warn("runtime setting "+refused+" ignored: only code may set this feature");
             }
         for (String unknown : unknownRuntimeSettings)
             {
-            logger.warn("runtime setting "+LogSafe.text(unknown)+" ignored: no core setting and no installed module offers it");
+            startupLog.warn("runtime setting "+LogSafe.text(unknown)+" ignored: no core setting and no installed module offers it");
             }
         for (String overridden : overriddenRuntimeSettings)
             {
-            logger.warn("runtime setting "+LogSafe.text(overridden));
+            startupLog.warn("runtime setting "+LogSafe.text(overridden));
             }
         for (String problem : moduleLoader.drainProblems())
-            { logger.warn(problem); }
+            { startupLog.warn(problem); }
         for (String warning : modules.drainWarnings())
-            { logger.warn(warning); }
-        for (String warning : contributions.drainWarnings())
-            { logger.warn(warning); }
+            { startupLog.warn(warning); }
         for (String name : configFactorySettings.adoptRawSettings())
-            { logger.warn("setting "+LogSafe.text(name)+" ignored: its value does not fit the feature's type"); }
+            { startupLog.warn("setting "+LogSafe.text(name)+" ignored: its value does not fit the feature's type"); }
         for (Map.Entry<String, String> e : configFactorySettings.drainDeprecatedNamesUsed().entrySet())
-            { logger.warn("feature name "+LogSafe.text(e.getKey())+" is deprecated; use "+e.getValue()+" instead."); }
+            { startupLog.warn("feature name "+LogSafe.text(e.getKey())+" is deprecated; use "+e.getValue()+" instead."); }
         ConfigFactoryInstanceContext ctx = new ConfigFactoryInstanceContext(configFactorySettings);
-        ctx.setLogger(logger);
         ctx.setClassLoader(classLoader);
         // the factory is not a contribution; alternatives come at the level of Configuration implementations (MLIB-177)
         ConfigFactoryInternal configFactory = new DefaultConfigFactory();
         if (configFactory.evaluateRequirements(configFactorySettings) < 0) // also takes over settings it caches
             throw new ConfigException(ConfigException.ConfigExceptionReason.FACTORY_INIT_FAILED);
 
+        // the factory's own facts (MLIB-158), before the component file, which may assert facts (facts/<key>)
+        ConfigFactsImpl facts = createFactsForFactory(moduleLoader.getModules(), startupLog);
+        configFactorySettings.useFacts(facts);
+        ctx.setFacts(facts);
+        publishFactLikeFeatures(facts, startupLog); // set by code or runtime settings; before the file, so they win over it
+
         // self-configuration from mconfig.properties: after code and runtime settings (which win),
         // and before the test-mode gates, so that forbidTestMode() and PERMIT_TEST_MODE also cover file-set test mode.
-        SelfConfigurator.apply(configFactorySettings, classLoader, logger);
+        SelfConfigurator.apply(configFactorySettings, classLoader, startupLog);
 
         // enable or disable test mode based on settings. security relevant
         if (testModePermitted && configFactorySettings.getBoolean(PERMIT_TEST_MODE))
@@ -305,7 +333,7 @@ public class DefaultConfigFactoryBuilder implements ConfigFactoryBuilder
                     {
                     // keep existing TESTMODE_DIRECTORIES if they were set via setFeature
                     }
-                logger.info("test mode enabled");
+                startupLog.info("test mode enabled");
                 }
             }
         else
@@ -315,7 +343,7 @@ public class DefaultConfigFactoryBuilder implements ConfigFactoryBuilder
 
         // mConfig modules present without service registration: broken packaging (MLIB-156). After self-configuration,
         // so a component can accept it in its own mconfig.properties.
-        ServiceRegistrationCheck.check(classLoader, configFactorySettings, logger);
+        ServiceRegistrationCheck.check(classLoader, configFactorySettings, startupLog);
 
         // collect the providers
         Map<String, ConfigFormatInterface> configFormats;
@@ -324,7 +352,21 @@ public class DefaultConfigFactoryBuilder implements ConfigFactoryBuilder
         // module selection: DISABLED_MODULE_IDS by module ID, then capability exclusion (MLIB-168)
         modules.select(disabledModules);
         for (String warning : modules.drainWarnings())
+            { startupLog.warn(warning); }
+
+        // mConfig's logger: from the accepted modules only, initialised with all settings (code, runtime, file)
+        List<String> loggerProblems = new ArrayList<>();
+        ConfigLoggingInterface logger = findLoggerForConfigUse(contributions.create(modules.getAcceptedModules(), ContributionKind.LOGGER, ConfigLoggingInterface.class),
+                configFactorySettings.getString(LOGGING_TO_USE_IN_CONFIGLIB), configFactorySettings, loggerProblems);
+        logger.trace("logging started");
+        startupLog.replayTo(logger);
+        for (String problem : loggerProblems)
+            { logger.warn(problem); }
+        for (String warning : contributions.drainWarnings())
             { logger.warn(warning); }
+        facts.setLogger(logger);
+        ctx.setLogger(logger);
+
         if (!modules.getDisabledModuleIDs().isEmpty())
             { logger.debug("modules disabled by DISABLED_MODULE_IDS: "+modules.getDisabledModuleIDs()); }
         logger.debug("modules in use: "+modules.getAcceptedModuleIDs());
@@ -335,6 +377,7 @@ public class DefaultConfigFactoryBuilder implements ConfigFactoryBuilder
             throw new ConfigException(ConfigException.ConfigExceptionReason.JAVA_SERVICE_CONFIGURATION_ERROR,
                     "mConfig's core module was refused; another module probably uses the reserved module ID \""+CoreModule.MODULE_ID+"\"");
             }
+        declareModuleFacts(facts, acceptedModules);
 
         List<ContributionLoader.Created<ConfigStorageProvider>> createdStorages = new ArrayList<>(contributions.create(acceptedModules, ContributionKind.STORAGE, ConfigStorageProvider.class));
         // secret accesses take part as storages, through the secrets adapter of mConfigSecrets (MLIB-152, 2026-12-03)
@@ -372,7 +415,7 @@ public class DefaultConfigFactoryBuilder implements ConfigFactoryBuilder
         // guard clauses, with lengthy messages. Problems of this kind are rare and indicate misconfiguration.
         if (storageProviders.isEmpty())
             {
-            logger.error("*** No config storages discovered. ***\nHINTS: \n- Enable DEBUG logging (`mConfigLoggingSlf4j` + <logger name=\"metabit.config\" level=\"DEBUG\"/>)\n- Use factory.listAvailableConfigurations()\n- Run `mconfig <company>:<app> list` CLI\n- Verify paths/formats per [Getting Started](https://github.com/meta-bit/mconfig/blob/master/documentation/src/site/markdown/13_getting_started.md)\n- See FAQ: [Config values always defaults/null]");
+            logger.error("*** No config storages discovered. ***\nHINTS: \n- Enable DEBUG logging (`mConfigLoggingSlf4j` + <logger name=\"metabit.config\" level=\"DEBUG\"/>)\n- Use factory.listAvailableConfigurations()\n- Run `mconfig <company>:<app> list` CLI\n- Verify paths/formats per [Getting Started](https://meta-bit.github.io/mconfig/getting-started.html)\n- See FAQ: [Config values always defaults/null]");
             }
         if (configFormats.isEmpty())
             {
@@ -381,7 +424,7 @@ public class DefaultConfigFactoryBuilder implements ConfigFactoryBuilder
 
         if (configFactorySettings.getBoolean(TEST_MODE) && (testModeDirectories == null || testModeDirectories.isEmpty()) && !configFactorySettings.isSet(TESTMODE_DIRECTORIES))
             {
-            logger.warn("*** Test mode active but no test directories configured. ***\nHINTS: \n- Place files in `src/test/resources/.config/<company>/<app>/`\n- Or `ConfigFactoryBuilder.setFeature(ConfigFeature.TESTMODE_DIRECTORIES, List.of(\"USER:src/test/configs\"));`\n- See [Test Mode docs](https://github.com/meta-bit/mconfig/blob/master/documentation/src/site/markdown/15_test_mode.md)");
+            logger.warn("*** Test mode active but no test directories configured. ***\nHINTS: \n- Place files in `src/test/resources/.config/<company>/<app>/`\n- Or `ConfigFactoryBuilder.setFeature(ConfigFeature.TESTMODE_DIRECTORIES, List.of(\"USER:src/test/configs\"));`\n- See [Test Mode docs](https://meta-bit.github.io/mconfig/test-mode.html)");
             }
 
         // provide full context to formats so they can emit events, etc.
@@ -403,7 +446,7 @@ public class DefaultConfigFactoryBuilder implements ConfigFactoryBuilder
         ctx.setStorageProviders(storageProviders);
         ctx.setStorageInstances(storageInstances);
 
-        // merge schemes into immutable map
+        // merge schemas into immutable map
         if (!schemaJsons.isEmpty() || (manualSchemas != null && !manualSchemas.isEmpty()))
             {
             Map allSchemes = new HashMap();
@@ -490,6 +533,11 @@ public class DefaultConfigFactoryBuilder implements ConfigFactoryBuilder
             throw e;
             }
 
+        // facts are final once the storages have started (MLIB-158): storages publish in init() and postInit().
+        // Before the factory hooks and the logger get the factory, so a configuration they open already sees the
+        // locations keyed by facts (it is cached). Per-fact finalisation comes with the bring-up order (MLIB-166).
+        facts.freeze();
+
         // perform post-initialization for all factory hooks found,
         // providing the now fully functional configFactory for self-configuration.
         for (ConfigFactoryHook hook : factoryHooks)
@@ -531,11 +579,7 @@ public class DefaultConfigFactoryBuilder implements ConfigFactoryBuilder
 
         // the host name lookup is lazy; only debug logging makes it run at start
         if (logger.isDebugEnabled())
-            {
-            logger.debug("host "+LogSafe.text(configFactorySettings.getString(HOSTNAME))
-                    +", user "+LogSafe.text(configFactorySettings.getString(CURRENT_USER_ID))
-                    +", OS "+configFactorySettings.get(CURRENT_PLATFORM_OS));
-            }
+            { logger.debug("facts: "+facts.describe()); }
         ctx.getReportRecorder().markComplete();
         return configFactory;
         }
@@ -548,6 +592,70 @@ public class DefaultConfigFactoryBuilder implements ConfigFactoryBuilder
         return list;
         }
 
+
+    @Override
+    public ConfigFactoryBuilder setFact(ConfigFactKeyInterface key, String value, ConfigFact.Stability stability)
+        {
+        codeFacts.publish(key, value, ConfigFact.Level.EXPLICIT, stability, ConfigFactsImpl.PUBLISHER_CODE);
+        return this;
+        }
+
+    /**
+     * the facts for the factory being built: core's detection and what code asserted; the keys of all loaded modules
+     * are known (so the component file can name them). Publishing rights follow after module selection
+     * ({@link #declareModuleFacts}).
+     */
+    private ConfigFactsImpl createFactsForFactory(Collection<ModuleLoader.LoadedModule> loadedModules, ConfigLoggingInterface logger)
+        {
+        ConfigFactsImpl facts = configFactorySettings.facts().withSameDetection();
+        facts.setLogger(logger);
+        facts.adoptPublications(codeFacts);
+        for (ModuleLoader.LoadedModule module : loadedModules)
+            {
+            for (ConfigFactKeyInterface key : module.descriptor.getFactKeys())
+                { facts.know(key); }
+            }
+        return facts;
+        }
+
+    /** the accepted modules may publish the fact keys they declare. */
+    private static void declareModuleFacts(ConfigFactsImpl facts, List<ModuleLoader.LoadedModule> acceptedModules)
+        {
+        for (ModuleLoader.LoadedModule module : acceptedModules)
+            {
+            for (ConfigFactKeyInterface key : module.descriptor.getFactKeys())
+                { facts.declare(module.id(), key); }
+            }
+        }
+
+    /**
+     * {@code HOSTNAME}, {@code CURRENT_USER_ID} and {@code CURRENT_PLATFORM_OS} (all deprecated since 0.9.2) set by code
+     * or runtime settings: asserted facts (EXPLICIT, STABLE), unless code asserted the fact with {@code setFact()},
+     * which wins. The component file cannot set {@code HOSTNAME} (SelfConfigurator refuses it).
+     */
+    @SuppressWarnings("deprecation")
+    private void publishFactLikeFeatures(ConfigFactsImpl facts, ConfigLoggingInterface logger)
+        {
+        publishFactLikeFeature(facts, HOSTNAME, ConfigFactKey.HOST, logger);
+        publishFactLikeFeature(facts, CURRENT_USER_ID, ConfigFactKey.USER, logger);
+        publishFactLikeFeature(facts, CURRENT_PLATFORM_OS, ConfigFactKey.OS, logger);
+        }
+
+    private void publishFactLikeFeature(ConfigFactsImpl facts, ConfigFeature feature, ConfigFactKey key, ConfigLoggingInterface logger)
+        {
+        if (!configFactorySettings.isExplicitlySet(feature))
+            { return; }
+        Object raw = configFactorySettings.get((Object) feature);
+        String value = (raw instanceof Enum) ? ((Enum<?>) raw).name() : ((raw == null) ? null : String.valueOf(raw)); // OS: an enum
+        if ((value == null) || value.trim().isEmpty())
+            { return; }
+        if (facts.isPublishedAt(key, ConfigFact.Level.EXPLICIT))
+            {
+            logger.debug("feature "+feature.name()+" not used as fact "+key.getKey()+": setFact() asserted it");
+            return;
+            }
+        facts.publish(key, value, ConfigFact.Level.EXPLICIT, ConfigFact.Stability.STABLE, "feature "+feature.name());
+        }
 
     public static void forbidTestMode()
         { testModePermitted = false; }
@@ -1019,9 +1127,9 @@ public class DefaultConfigFactoryBuilder implements ConfigFactoryBuilder
         }
 
     @Override
-    public ConfigFactoryBuilder addSchemaJson(String jsonScheme)
+    public ConfigFactoryBuilder addSchemaJson(String jsonSchema)
         {
-        schemaJsons.add(jsonScheme);
+        schemaJsons.add(jsonSchema);
         return this;
         }
 }

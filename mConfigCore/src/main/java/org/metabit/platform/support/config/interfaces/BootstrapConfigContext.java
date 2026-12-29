@@ -46,5 +46,30 @@ public interface BootstrapConfigContext
      * @return the logger, never {@code null}
      */
     ConfigLoggingInterface getLogger();
+
+    /**
+     * the publisher through which a module publishes facts it learns in {@code postInit()}, e.g. from a metadata
+     * endpoint configured in its bootstrap configuration (see {@link ConfigFactsPublisher}).
+     *
+     * @param moduleID the module's ID, as in its descriptor
+     * @return the module's publisher
+     * @throws UnsupportedOperationException if this context takes no facts
+     * @since 0.9.2
+     */
+    default ConfigFactsPublisher getFactsPublisher(String moduleID)
+        {
+        throw new UnsupportedOperationException("this context takes no facts");
+        }
+
+    /**
+     * the factory's facts, read-only (see {@link ConfigFactoryContext#getFacts()}).
+     *
+     * @return the facts; empty for contexts without any
+     * @since 0.9.2
+     */
+    default org.metabit.platform.support.config.ConfigFacts getFacts()
+        {
+        return org.metabit.platform.support.config.ConfigFacts.empty();
+        }
     }
 //___EOF___

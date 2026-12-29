@@ -75,9 +75,6 @@ public interface ConfigFactoryBuilder
 
     /**
      * <p>build the ConfigFactory for use.</p>
-     *
-     * @return a {@link org.metabit.platform.support.config.ConfigFactory} object
-     * @throws org.metabit.platform.support.config.ConfigException if any.
      */
     ConfigFactory build() throws ConfigException;
 
@@ -171,23 +168,40 @@ public interface ConfigFactoryBuilder
     ConfigFactoryBuilder setFeature(ConfigFeature feature, List<String> strs);
 
     /**
-     * <p>setSpecialFeature.</p>
+     * assert a fact, e.g. the host's name or the role the program fills. The value is EXPLICIT and STABLE: it wins
+     * over what modules publish and what mConfig detects, and shared storages accept writes keyed by it.
      *
-     * @param feature a {@link org.metabit.platform.support.config.ConfigFeature} object
-     * @param param   a {@link java.util.List} object
-     * @return a {@link org.metabit.platform.support.config.ConfigFactoryBuilder} object
-     * @throws org.metabit.platform.support.config.ConfigCheckedException if any.
+     * @param key   the fact's key, e.g. {@link ConfigFactKey#ROLE}
+     * @param value the value; normalized for keyed locations (lower case, RFC 1123), shown as given
+     * @return this builder
+     * @throws IllegalArgumentException if key or value is null, or the value is empty
+     * @since 0.9.2
      */
-    ConfigFactoryBuilder setSpecialFeature(ConfigFeature feature, List<Object> param) throws ConfigCheckedException;
+    default ConfigFactoryBuilder setFact(ConfigFactKeyInterface key, String value)
+        {
+        return setFact(key, value, ConfigFact.Stability.STABLE);
+        }
 
     /**
-     * <p>setSchemas.</p>
+     * assert a fact with a given stability, e.g. a host name that is known to change on redeployment
+     * ({@link ConfigFact.Stability#EPHEMERAL}).
      *
-     * @param Schemes a {@link java.util.Map} object
-     * @return a {@link org.metabit.platform.support.config.ConfigFactoryBuilder} object
-     * @throws org.metabit.platform.support.config.ConfigCheckedException if any.
+     * @param key       the fact's key
+     * @param value     the value
+     * @param stability the stability
+     * @return this builder
+     * @throws IllegalArgumentException if an argument is null, or the value is empty
+     * @throws UnsupportedOperationException if this builder implementation does not take facts
+     * @since 0.9.2
      */
-    ConfigFactoryBuilder setSchemas(Map<String, ConfigSchema> Schemes) throws ConfigCheckedException;
+    default ConfigFactoryBuilder setFact(ConfigFactKeyInterface key, String value, ConfigFact.Stability stability)
+        {
+        throw new UnsupportedOperationException("setFact() is not supported by "+getClass().getName());
+        }
+
+    ConfigFactoryBuilder setSpecialFeature(ConfigFeature feature, List<Object> param) throws ConfigCheckedException;
+
+    ConfigFactoryBuilder setSchemas(Map<String, ConfigSchema> schemas) throws ConfigCheckedException;
 
     /**
      * add a source: a place in a storage instance, with the scope it applies to. The factory creates the instance, or
@@ -211,15 +225,15 @@ public interface ConfigFactoryBuilder
     ConfigFactoryBuilder addSource(SourceSpec source);
 
     /**
-     * add configuration scheme(s) using JSON string.
-     * Can contain single scheme or array with multiple.
+     * add configuration schema(s) using JSON string.
+     * Can contain single schema or array with multiple.
      * Name extracted from JSON "name" field.
      * Parsed during build using ConfigSchema.fromJSON.
      * for testing and development; not intended for regular API use.
      *
-     * @param jsonScheme the JSON string defining the scheme(s)
+     * @param jsonSchema the JSON string defining the schema(s)
      * @return this builder for chaining
      */
-    ConfigFactoryBuilder addSchemaJson(String jsonScheme);
+    ConfigFactoryBuilder addSchemaJson(String jsonSchema);
 }
 //___EOF___

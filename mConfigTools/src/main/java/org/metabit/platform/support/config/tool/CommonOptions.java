@@ -41,6 +41,12 @@ public class CommonOptions
             description = "Also search this directory (repeatable); RUNTIME scope unless a scope is given, e.g. USER:/tmp/conf")
     public java.util.List<String> paths;
 
-    @Option(names = {"--exclusive"}, description = "Search only the directories given with -P: no standard directories, environment variables or bundled files")
+    @Option(names = {"--secrets-dir"}, paramLabel = "[SCOPE:][CONFIG=]DIR[/PREFIX*]",
+            description = "Also read this secret directory, one file per key (repeatable): DIR/<config>/<key>, or with CONFIG= flat as DIR/<key>, "
+                          +"optionally only files starting with PREFIX (removed from the key). SESSION scope unless a scope is given. "
+                          +"E.g. admin=/run/secrets/admin_*")
+    public java.util.List<String> secretsDirs;
+
+    @Option(names = {"--exclusive"}, description = "Search only the directories given with -P and --secrets-dir: no standard directories, environment variables or bundled files")
     public boolean exclusive;
 }

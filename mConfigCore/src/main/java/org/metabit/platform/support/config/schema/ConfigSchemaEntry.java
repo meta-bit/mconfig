@@ -12,11 +12,6 @@ import java.time.format.DateTimeParseException;
 import java.util.*;
 import java.util.regex.Pattern;
 
-/**
- * <p>ConfigSchemaEntry class.</p>
- *
- * @version $Id: $Id
- */
 public class ConfigSchemaEntry implements ConfigEntrySpecification
 {
     public  ConfigEntryType                                                   type;   // from enum
@@ -46,12 +41,6 @@ public class ConfigSchemaEntry implements ConfigEntrySpecification
     private String                                                            patternText; // PATTERN as written in the schema, for reports
     private InvalidValueHandling                                              onInvalid; // ON_INVALID; null = not set
 
-    /**
-     * <p>Constructor for ConfigSchemaEntry.</p>
-     *
-     * @param fullKey a {@link java.lang.String} object
-     * @param type    a {@link org.metabit.platform.support.config.ConfigEntryType} object
-     */
     public ConfigSchemaEntry(String fullKey, ConfigEntryType type)
         {
         this.type = type;
@@ -69,17 +58,9 @@ public class ConfigSchemaEntry implements ConfigEntrySpecification
         this.flags = EnumSet.noneOf(ConfigEntry.ConfigEntryFlags.class);
         this.scopes = EnumSet.allOf(ConfigScope.class);
         this.description = "";
-        } // internal use only, by the scheme parsers
+        } // internal use only, by the schema parsers
 
 
-    /**
-     * <p>setDefault.</p>
-     *
-     * @param defaultStringValue a {@link java.lang.String} object
-     * @return a {@link ConfigSchemaEntry} object
-     *
-     * @throws org.metabit.platform.support.config.ConfigCheckedException if any.
-     */
     public ConfigSchemaEntry setDefault(String defaultStringValue)
             throws ConfigCheckedException
         {
@@ -103,9 +84,6 @@ public class ConfigSchemaEntry implements ConfigEntrySpecification
         }
 
     /**
-     * <p>validateEntry.</p>
-     *
-     * @param entry a {@link org.metabit.platform.support.config.ConfigEntry} object
      * @return true if the entry passes; see {@link #validate(ConfigEntry)} for the reason when it does not.
      */
     public boolean validateEntry(final ConfigEntry entry)
@@ -128,7 +106,7 @@ public class ConfigSchemaEntry implements ConfigEntrySpecification
         final ConfigEntryType type = (this.type != null) ? this.type : ConfigEntryType.STRING;
         final ValidationResult typeMismatch = ValidationResult.invalid(ValidationResult.Reason.TYPE, type.name());
         // the storage's type: an entry seen through this schema reports the schema's type (getType(), since 0.9.1)
-        final ConfigEntryType stored = entry.getStorageType();
+        final ConfigEntryType stored = entry.getStoredType();
         if (type != stored)
             {
             // Flat configuration sources (such as .properties or environment variables) produce
@@ -303,54 +281,36 @@ public class ConfigSchemaEntry implements ConfigEntrySpecification
 
     /**
      * <p>Setter for the field <code>scopes</code>.</p>
-     *
-     * @param scopes a {@link java.util.EnumSet} object
      */
     public void setScopes(EnumSet<ConfigScope> scopes) { this.scopes = scopes; }
 
-    /** {@inheritDoc} */
     @Override
     public String toString() { return key+":"+type; }
 
     /**
      * <p>Getter for the field <code>key</code>.</p>
-     *
-     * @return a {@link java.lang.String} object
      */
     public String getKey() { return key; }
 
     /**
      * <p>Getter for the field <code>type</code>.</p>
-     *
-     * @return a {@link org.metabit.platform.support.config.ConfigEntryType} object
      */
     public ConfigEntryType getType() { return type; }
 
     /**
      * <p>Getter for the field <code>scopes</code>.</p>
-     *
-     * @return a {@link java.util.EnumSet} object
      */
     public EnumSet<ConfigScope> getScopes() { return scopes; }
 
-    /**
-     * <p>getDefault.</p>
-     *
-     * @return a {@link java.lang.String} object
-     */
     public String getDefault() { return defaultValue; }
 
     /**
      * <p>Getter for the field <code>flags</code>.</p>
-     *
-     * @return a {@link java.util.EnumSet} object
      */
     public EnumSet<ConfigEntry.ConfigEntryFlags> getFlags() { return flags; }
 
     /**
      * <p>Getter for the field <code>description</code>.</p>
-     *
-     * @return a {@link java.lang.String} object
      */
     public String getDescription() { return description; }
 
@@ -383,16 +343,11 @@ public class ConfigSchemaEntry implements ConfigEntrySpecification
 
     /**
      * <p>Getter for the field <code>validationPattern</code>.</p>
-     *
-     * @return a {@link java.lang.String} object
      */
     public String getValidationPattern() { return (validationPattern != null) ? this.validationPattern.pattern() : null; }
 
     /**
      * <p>Setter for the field <code>description</code>.</p>
-     *
-     * @param description a {@link java.lang.String} object
-     * @return a {@link ConfigSchemaEntry} object
      */
     public ConfigSchemaEntry setDescription(final String description)
         {
@@ -431,9 +386,6 @@ public class ConfigSchemaEntry implements ConfigEntrySpecification
 
     /**
      * <p>Setter for the field <code>flags</code>.</p>
-     *
-     * @param flags a {@link java.util.EnumSet} object
-     * @return a {@link ConfigSchemaEntry} object
      */
     public ConfigSchemaEntry setFlags(EnumSet<ConfigEntry.ConfigEntryFlags> flags)
         {
@@ -442,12 +394,6 @@ public class ConfigSchemaEntry implements ConfigEntrySpecification
         return this;
         }
 
-    /**
-     * <p>setValidator.</p>
-     *
-     * @param validator a {@link java.util.regex.Pattern} object
-     * @return a {@link ConfigSchemaEntry} object
-     */
     public ConfigSchemaEntry setValidator(final Pattern validator)
         {
         if (validator != null)

@@ -61,6 +61,8 @@ abstract class ReadOnlyConfigurationView implements Configuration
     @Override public ConfigWriteResult put(String fullKey, byte[] value, EnumSet<ConfigScope> scopes) { throw readOnly(); }
     @Override public ConfigWriteResult put(String fullKey, List<String> value, ConfigScope scope) { throw readOnly(); }
     @Override public ConfigWriteResult put(String fullKey, List<String> value, EnumSet<ConfigScope> scopes) { throw readOnly(); }
+    @Override public ConfigWriteResult put(String fullKey, org.metabit.platform.support.config.interfaces.SecretValue value, ConfigScope scope) { throw readOnly(); }
+    @Override public ConfigWriteResult put(String fullKey, org.metabit.platform.support.config.interfaces.SecretValue value, EnumSet<ConfigScope> scopes) { throw readOnly(); }
 
     @Override
     public void setConfigSchema(ConfigSchema schema)

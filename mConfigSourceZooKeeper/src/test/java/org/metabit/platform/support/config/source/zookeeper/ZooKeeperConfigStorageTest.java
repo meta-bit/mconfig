@@ -87,6 +87,26 @@ public class ZooKeeperConfigStorageTest
         }
     }
 
+    /** a znode name with a space: the entry URI is valid, characters quoted (URI.create threw on it up to 0.9.1) */
+    @Test
+    void entryUriOfAZnodeWithASpaceIsValid() throws Exception
+    {
+        client.create().creatingParentsIfNeeded().forPath("/mconfig space/cluster/test-config", "{\"app\": {\"name\": \"spaced\"}}".getBytes(StandardCharsets.UTF_8));
+        Path userConfigDir = Files.createDirectories(Files.createTempDirectory("mconfig-zk-space").resolve("USER"));
+        Files.write(userConfigDir.resolve("zookeeper.json"), ("{\"connectString\": \""+zkServer.getConnectString()+"\", \"rootPath\": \"/mconfig space\"}").getBytes(StandardCharsets.UTF_8));
+        try (ConfigFactory factory = ConfigFactoryBuilder.create("metabit", "test-app").setTestMode(true)
+                .setFeature(ZooKeeperFeatures.BYPASS_TEST, true)
+                .setTestConfigPaths(ConfigScope.USER, java.util.Collections.singletonList(userConfigDir.toString())).build())
+        {
+            Configuration config = factory.getConfig("test-config");
+            assertEquals("spaced", config.getString("app/name"));
+            java.net.URI uri = config.getConfigEntryFromFullKey("app/name", null).getURI();
+            assertEquals("zookeeper", uri.getScheme());
+            assertTrue(uri.getPath().startsWith("/mconfig space/"), uri.toString());
+            assertTrue(uri.toString().contains("mconfig%20space"), uri.toString());
+        }
+    }
+
     @Test
     void testZooKeeperRetryConfig() throws Exception
     {
@@ -206,5 +226,83 @@ public class ZooKeeperConfigStorageTest
             Thread.sleep(500);
             assertEquals(java.util.List.of("ZKTestAppUpdated"), told, "told once, with the new value readable");
         }
+    }
+
+    // ---- nodes keyed by facts (MLIB-158) --------------------------------------------------------------------------
+
+    /** the host's nodes (HOST) win over the cluster node; the full name wins over the short one; a role's node over /cluster. */
+    @Test
+    void hostAndRoleNodesAreReadByFact() throws Exception
+    {
+        node("/mconfig-test/hosts/web01/test-config", "{\"app\": {\"name\": \"from-short\", \"tier\": \"short\"}}");
+        node("/mconfig-test/hosts/web01.example.com/test-config", "{\"app\": {\"tier\": \"full\"}}");
+        node("/mconfig-test/hosts/other/test-config", "{\"app\": {\"owner\": \"someone else\"}}");
+        node("/mconfig-test/roles/billing/test-config", "{\"app\": {\"version\": \"role\"}}");
+        ConfigFactoryBuilder builder = keyedBuilder(null);
+        builder.setFact(org.metabit.platform.support.config.ConfigFactKey.HOST, "Web01.Example.com");
+        builder.setFact(org.metabit.platform.support.config.ConfigFactKey.ROLE, "billing");
+        try (ConfigFactory factory = builder.build())
+        {
+            Configuration config = factory.getConfig("test-config");
+            assertEquals("from-short", config.getString("app/name"), "HOST beats CLUSTER");
+            assertEquals("full", config.getString("app/tier"), "the full name ranks above the short one");
+            assertEquals("role", config.getString("app/version"), "the role's node beats /cluster");
+            assertThrows(org.metabit.platform.support.config.ConfigException.class, () -> config.getString("app/owner"),
+                    "another host's node is not read");
+            assertTrue(bound(factory, "/hosts/web01.example.com").isWriteable(), "STABLE (setFact): writable");
+            assertEquals(ConfigScope.HOST, bound(factory, "/hosts/web01").getScope());
+            assertEquals(ConfigScope.CLUSTER, bound(factory, "/roles/billing").getScope());
+        }
+    }
+
+    @Test
+    void keyedNodesCanBeSwitchedOff() throws Exception
+    {
+        node("/mconfig-test/hosts/web01/test-config", "{\"app\": {\"name\": \"from-host\"}}");
+        ConfigFactoryBuilder builder = keyedBuilder("\"keyedLocations\": false");
+        builder.setFact(org.metabit.platform.support.config.ConfigFactKey.HOST, "web01");
+        try (ConfigFactory factory = builder.build())
+        {
+            assertEquals("ZKTestApp", factory.getConfig("test-config").getString("app/name"));
+            assertTrue(factory.getSearchList().stream().noneMatch(l -> l.toLocationString().contains("/hosts/")));
+        }
+    }
+
+    @Test
+    void detectedHostReadsButDoesNotWrite() throws Exception
+    {
+        try (ConfigFactory factory = keyedBuilder(null).build())
+        {
+            for (org.metabit.platform.support.config.ConfigLocation l : factory.getSearchList())
+            {
+                if (l.toLocationString().contains("/mconfig-test/hosts/"))
+                    { assertFalse(l.isWriteable(), "UNKNOWN host, shared storage: read-only: "+l); }
+            }
+        }
+    }
+
+    private void node(String path, String json) throws Exception
+    {
+        client.create().creatingParentsIfNeeded().forPath(path, json.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private ConfigFactoryBuilder keyedBuilder(String extraBootstrapSetting) throws Exception
+    {
+        Path userConfigDir = Files.createTempDirectory("mconfig-zk-keyed-test").resolve("USER");
+        Files.createDirectories(userConfigDir);
+        String zookeeperJson = "{\n  \"connectString\": \"" + zkServer.getConnectString() + "\",\n  \"rootPath\": \"/mconfig-test\""
+                + ((extraBootstrapSetting != null) ? ",\n  " + extraBootstrapSetting : "") + "\n}";
+        Files.write(userConfigDir.resolve("zookeeper.json"), zookeeperJson.getBytes(StandardCharsets.UTF_8));
+        ConfigFactoryBuilder builder = ConfigFactoryBuilder.create("metabit", "test-app");
+        builder.setTestMode(true);
+        builder.setFeature(ZooKeeperFeatures.BYPASS_TEST, true);
+        builder.setTestConfigPaths(ConfigScope.USER, java.util.Collections.singletonList(userConfigDir.toString()));
+        return builder;
+    }
+
+    private static org.metabit.platform.support.config.ConfigLocation bound(ConfigFactory factory, String suffix)
+    {
+        return factory.getSearchList().stream().filter(l -> l.toLocationString().endsWith(suffix)).findFirst()
+                .orElseThrow(() -> new AssertionError("no location ending in " + suffix + ": " + factory.getSearchList()));
     }
 }

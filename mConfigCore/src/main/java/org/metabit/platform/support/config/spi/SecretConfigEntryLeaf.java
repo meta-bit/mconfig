@@ -68,8 +68,6 @@ public class SecretConfigEntryLeaf extends AbstractConfigEntry implements Secret
      * strictly necessary, and which cannot be effectively nulled (since they are immutable).
      * However, if you are going to use a String later on anyway, you might as well use this method.
      *
-     * @return a {@link java.lang.String} object.
-     *
      * @throws ConfigCheckedException
      */
     @Override
@@ -178,7 +176,7 @@ public class SecretConfigEntryLeaf extends AbstractConfigEntry implements Secret
         // old value written back)
         if (value instanceof SecretValue)
             {
-            this.secretValue = (SecretValue) value;
+            this.secretValue = ConfigEntryFactory.copyOf((SecretValue) value); // the caller keeps its object (since 0.9.2)
             }
         else if (value instanceof byte[])
             {

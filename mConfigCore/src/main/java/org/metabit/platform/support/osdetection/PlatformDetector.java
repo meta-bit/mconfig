@@ -7,91 +7,53 @@
 
 package org.metabit.platform.support.osdetection;
 
-import java.util.HashMap;
-import java.util.Locale;
-import java.util.Map;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import org.metabit.platform.support.config.facts.PlatformDetection;
 
 /**
- * <p>PlatformDetector class.</p>
- *
  * @author jwilkes
- * @version $Id: $Id
+ * @deprecated since 0.9.2: use {@link PlatformDetection} (same detection), or, within mConfig, the fact {@code os}
+ * ({@code ConfigFactory.getFacts()}), which code may have asserted. Forwards to {@link PlatformDetection}; removed by
+ * 0.9.10.
  */
+@Deprecated
 public class PlatformDetector
 {
-static Map<Pattern, OperatingSystem> operatingSystemMap = new HashMap<>();
-
-static
-    {
-    operatingSystemMap.put(Pattern.compile(".*(?:n[iu]x|aix).*", Pattern.DOTALL|Pattern.CASE_INSENSITIVE), OperatingSystem.LINUX);
-    operatingSystemMap.put(Pattern.compile(".*android.*", Pattern.DOTALL|Pattern.CASE_INSENSITIVE), OperatingSystem.ANDROID);
-    operatingSystemMap.put(Pattern.compile("Win.*", Pattern.DOTALL|Pattern.CASE_INSENSITIVE), OperatingSystem.WINDOWS);
-/*
-    "win"               // Windows -- but warning, "darwin" gives a false positive here.
-    "mac" "macos", "mac os", "darwin"              // mac OS
-    "nix","nux","aix"   // Unix variants
-    "sunos", "solaris"             // Solaris
- */
-    }
-
 OperatingSystem os;
 CPUArchitecture cpuArchitecture;
 int             wordWidth;
 
 
-/**
- * <p>Constructor for PlatformDetector.</p>
- */
 public PlatformDetector()
     {
     detectCurrentPlatform();
     }
 
-private static CPUArchitecture getArchFromName(String javaOSarch)
+/**
+ * maps the Java system properties to an operating system; see
+ * {@link PlatformDetection#operatingSystem(String, String, String)}.
+ *
+ * @param osName   the value of {@code os.name}; may be null
+ * @param vmName   the value of {@code java.vm.name}; may be null
+ * @param vmVendor the value of {@code java.vendor}; may be null
+ * @return the operating system; {@link OperatingSystem#INVALID} if none matches
+ * @since 0.9.2 (package-private, for tests)
+ */
+static OperatingSystem getOSFromName(String osName, String vmName, String vmVendor)
     {
-    // x86
-    throw new UnsupportedOperationException("not implemented yet");
-    }
-
-private static OperatingSystem getOSFromName(String javaOSname)
-    {
-    for (Map.Entry<Pattern, OperatingSystem> entry : operatingSystemMap.entrySet())
-        {
-        Matcher m = entry.getKey().matcher(javaOSname);
-        if (m.matches())
-            return entry.getValue();
-        }
-    return OperatingSystem.INVALID;
+    return OperatingSystem.of(PlatformDetection.operatingSystem(osName, vmName, vmVendor));
     }
 
 /**
- * <p>checkOSandDetectBitType.</p>
- *
- * @return a int
+ * @return 64 or 32; -2 if not known
  */
 public static int checkOSandDetectBitType()
     {
-    String osArch = System.getProperty("os.arch");
-    if (osArch.indexOf("64") >= 0)
-        return 64;
-    else if (osArch.indexOf("i386") >= 0)
-        return 32;
-    else if (osArch.indexOf("x86") >= 0)    // standard value for 32 bit OS.
-        return 32;
-    else if (osArch.indexOf("i686") >= 0)
-        return 32;
-    else
-        return -2;
-    // oriented on the output of *ix `uname -m`
-    // x86  - x86_64 - amd64
+    int width = PlatformDetection.addressWidth(PlatformDetection.system());
+    return (width == 0) ? -2 : width;
     }
 
 /**
  * <p>Getter for the field <code>os</code>.</p>
- *
- * @return a {@link org.metabit.platform.support.osdetection.OperatingSystem} object
  */
 public OperatingSystem getOs()
     {
@@ -100,13 +62,7 @@ public OperatingSystem getOs()
 
 void detectCurrentPlatform()
     {
-    String javaOSname = System.getProperty("os.name").toLowerCase(Locale.ENGLISH);
-    String javaOSarch = System.getProperty("os.arch").toLowerCase(Locale.ENGLISH);
-    String javaOSversion = System.getProperty("os.version").toLowerCase(Locale.ENGLISH);
-    os = getOSFromName(javaOSname);
-    // add more on demand needed; this version has been minimized.
-    // cpuArchitecture = getArchFromName(javaOSarch);
-    // setVersionFromVersionString(javaOSversion);
+    os = OperatingSystem.of(PlatformDetection.operatingSystem());
     }
 }
 //___EOF___

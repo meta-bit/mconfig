@@ -132,9 +132,11 @@ activate the mConfig runtime changes feature explicitly with
 These settings start with "MCONFIG_RUNTIME_", and are:
 
 * `MCONFIG_RUNTIME_DEBUG_LEVEL` with values `off|0`, `error|1`, `warn|2`, `info|3`, `debug|4`, `trace|5`,  
-* `MCONFIG_RUNTIME_DEBUG_OUTPUT` with values `"stderr"`, `"stdout"`, `"quiet"`, `"file:"+filename with path`;
+* `MCONFIG_RUNTIME_DEBUG_OUTPUT` with values `"stderr"`, `"stdout"`, `"quiet"`, `"file:"+path`;
 `"syslog"` considered for future extension.
-file is appended to if exists, created if not; if access fails, that is silent.
+The file is appended to if it exists, created if not; a relative path is resolved against the working directory, and
+the resolved path is logged. Since 0.9.2 a target that exists but is not a regular file (a directory, device or FIFO)
+is refused; that, and a file that cannot be opened, is reported as a WARNING and another logger is used.
 Internally, this is handled by `InternalLogger`.
 
 * `MCONFIG_RUNTIME_DISABLE_MODULES` with a "," separated list of module IDs to disable.
@@ -142,6 +144,22 @@ if takes precedence over the module loading
 * `MCONFIG_RUNTIME_MODULES` list which is a "," separated list of module IDs and/or
 module file paths. @SECURITY adding modules at runtime is a security risk;
 another feature which needs to be activated explicitly in code! (Not implemented yet)
+
+### Facts from the environment (since 0.9.2)
+
+With `ALLOW_MCONFIG_RUNTIME_SETTINGS` on, the operator can tell mConfig where it runs (`factory.getFacts()`):
+
+| Variable              | Fact          |
+|-----------------------|---------------|
+| `MCONFIG_HOSTNAME`    | `host`        |
+| `MCONFIG_ROLE`        | `role`        |
+| `MCONFIG_CLUSTER`     | `cluster`     |
+| `MCONFIG_ENVIRONMENT` | `environment` |
+
+They count like `ConfigFactoryBuilder.setFact()`: asserted and `STABLE`, above what modules publish and what mConfig
+detects. If code asserts the same fact with another value, the fact is conflicted (a WARNING; locations keyed by it are
+skipped) rather than one of them winning silently. Without the setting, the variables are ignored. In test mode they
+come from `setTestEnvironment()` like all others.
 
 ### Writing to Environment Variables
 mConfig never writes environment variables: this module's layer is read-only, and writes pass it by.
@@ -154,7 +172,7 @@ Environment variables are considered a read-only configuration source for the pr
 * any other key goes to the in-memory SESSION layer, which ranks above environment variables.
 
 For an override from code that stays in memory and wins over environment variables, write to
-`ConfigScope.RUNTIME` (the same in-place rule applies there, if a file from `ADDITIONAL_RUNTIME_DIRECTORIES`
+`ConfigScope.RUNTIME` (the same in-place rule applies there, if a file from `FILES_ADDITIONAL_RUNTIME_DIRECTORIES`
 holds the key).
 
 ```java

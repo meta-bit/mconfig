@@ -65,6 +65,88 @@ class RuntimeSettingAliasTest
             }
         }
 
+    /**
+     * a deprecated alias of a feature its module offers as a runtime setting works as a runtime setting, with a
+     * deprecation warning: e.g. MCONFIG_RUNTIME_FILE_MAX_SIZE for FILES_MAX_SIZE, after the move out of core (0.9.2).
+     * An alias of a feature that is no runtime setting stays unknown.
+     */
+    @Test
+    void deprecatedAliasOfARuntimeSettingIsARuntimeSetting(@TempDir Path tmp) throws Exception
+        {
+        ConfigFeatureInterface limit = new ConfigFeatureBase("RTMOVED_LIMIT", ConfigFeature.ValueType.NUMBER, 1000)
+                .withSettingOverride(ConfigFeature.SettingOverride.USE_MINIMUM);
+        ConfigFeatureInterface other = new ConfigFeatureBase("RTMOVED_OTHER", ConfigFeature.ValueType.STRING, "default");
+        ConfigModuleInterface moved = ()->ConfigModuleDescriptor.builder("rtmoved")
+                .capability("rtmoved", "RTMOVED_")
+                .feature(limit).feature(other)
+                .runtimeSetting(limit.name(), limit)
+                .deprecatedAlias("OLD_LIMIT", limit)
+                .deprecatedAlias("OLD_OTHER", other)
+                .build();
+        Path log = tmp.resolve("log.txt");
+        System.setProperty("mconfig.runtime.old.limit", "500");
+        System.setProperty("mconfig.runtime.old.other", "fromRuntime");
+        try
+            {
+            DefaultConfigFactoryBuilder b = new DefaultConfigFactoryBuilder("ACME", "runtimeMovedApp");
+            b.setTestMode(true);
+            b.setFeature(ConfigFeature.ALLOW_MCONFIG_RUNTIME_SETTINGS, true);
+            b.setFeature(ConfigFeature.LOGGING_REDIRECT_TARGET, "file:"+log);
+            b.additionalModulesForTest.add(moved);
+            try (ConfigFactory factory = b.build())
+                {
+                ConfigFactorySettings settings = settingsOf(factory);
+                assertEquals(500, settings.getInteger(limit), "the old name sets the feature");
+                assertEquals("default", settings.getString(other), "no runtime setting under the new name, none under the old");
+                String text = new String(Files.readAllBytes(log), StandardCharsets.UTF_8);
+                assertTrue(text.contains("feature name OLD_LIMIT is deprecated; use RTMOVED_LIMIT instead."), text);
+                assertTrue(text.contains("MCONFIG_RUNTIME_OLD_OTHER ignored: no core setting and no installed module offers it"), text);
+                }
+            }
+        finally
+            {
+            System.clearProperty("mconfig.runtime.old.limit");
+            System.clearProperty("mconfig.runtime.old.other");
+            }
+        }
+
+    @Test
+    void deprecatedAliasOfARuntimeSettingFollowsTheOverride()
+        {
+        ConfigFeatureInterface limit = new ConfigFeatureBase("RTMOVEDTWO_LIMIT", ConfigFeature.ValueType.NUMBER, 1000)
+                .withSettingOverride(ConfigFeature.SettingOverride.USE_MINIMUM);
+        ConfigFactorySettings s = new ConfigFactorySettings();
+        s.setBoolean(ConfigFeature.ALLOW_MCONFIG_RUNTIME_SETTINGS, true);
+        Map<String, ConfigFeatureInterface> offered = new HashMap<>();
+        offered.put("RTMOVEDTWO_LIMIT", limit);
+        offered.put("OLD_LIMIT_TWO", limit); // as ModuleCatalogue.getRuntimeSettings() adds it
+        List<String> overridden = new ArrayList<>();
+        RuntimeConfigurator.applyRuntimeSettingsFromEnvVars(s, Collections.singletonMap("MCONFIG_RUNTIME_OLD_LIMIT_TWO", "5000"), offered, new ArrayList<>(), overridden);
+        assertEquals(1000, s.getInteger(limit), "the old name may not raise a lower-only limit either");
+        assertEquals(1, overridden.size());
+        }
+
+    @Test
+    void catalogueOffersAliasesOfRuntimeSettingsOnly()
+        {
+        ConfigFeatureInterface limit = new ConfigFeatureBase("RTMOVEDTHREE_LIMIT", ConfigFeature.ValueType.NUMBER, 1000);
+        ConfigFeatureInterface other = new ConfigFeatureBase("RTMOVEDTHREE_OTHER", ConfigFeature.ValueType.STRING);
+        ModuleCatalogue c = new ModuleCatalogue();
+        c.checkDefinitions(Collections.singletonList(new ModuleLoader.LoadedModule("test.moved", ConfigModuleDescriptor.builder("rtmoved-three")
+                .capability("rtmoved-three", "RTMOVEDTHREE_")
+                .feature(limit).feature(other)
+                .runtimeSetting(limit.name(), limit)
+                .deprecatedAlias("OLD_LIMIT_THREE", limit)
+                .deprecatedAlias("OLD_OTHER_THREE", other)
+                .build())));
+        c.select(null);
+        Map<String, ConfigFeatureInterface> offered = c.getRuntimeSettings();
+        assertSame(limit, offered.get("RTMOVEDTHREE_LIMIT"));
+        assertSame(limit, offered.get("OLD_LIMIT_THREE"));
+        assertFalse(offered.containsKey("OLD_OTHER_THREE"));
+        assertFalse(offered.containsKey("RTMOVEDTHREE_OTHER"));
+        }
+
     @Test
     void runtimeSettingMustPointToADeclaredFeature()
         {
@@ -100,7 +182,7 @@ class RuntimeSettingAliasTest
         while (m.find())
             { literals.append(m.group(1).toUpperCase(Locale.ROOT)).append('\n'); }
         assertTrue(literals.indexOf("DEBUG_LEVEL") >= 0, "the scan sees the literals");
-        for (String module : Arrays.asList("KUBERNETES", "VAULT", "AWS", "ZOOKEEPER", "ENVVAR", "REGISTRY"))
+        for (String module : Arrays.asList("KUBERNETES", "VAULT", "AWS", "ZOOKEEPER", "ENVVAR", "REGISTRY", "FILES_", "MAX_SIZE"))
             { assertFalse(literals.indexOf(module) >= 0, "RuntimeConfigurator names "+module+" in a literal"); }
         }
 

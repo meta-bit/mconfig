@@ -5,11 +5,12 @@ import org.metabit.platform.support.config.ConfigFeature;
 import org.metabit.platform.support.config.interfaces.ConfigFactoryContext;
 import org.metabit.platform.support.config.schema.ConfigSchema;
 import org.metabit.platform.support.config.schema.provider.ConfigSchemaProvider;
+import org.metabit.platform.support.config.source.filesystem.FilesystemFeatures;
 import org.metabit.platform.support.config.spi.ConfigEventBuilder;
 import org.metabit.platform.support.config.spi.EventRecorder;
 import org.metabit.platform.support.config.spi.LogSafe;
-import org.metabit.platform.support.osdetection.OperatingSystem;
-import org.metabit.platform.support.osdetection.PlatformDetector;
+import org.metabit.platform.support.config.facts.OperatingSystem;
+import org.metabit.platform.support.config.facts.PlatformDetection;
 
 import java.io.File;
 import java.io.IOException;
@@ -81,7 +82,7 @@ public class FilesystemConfigSchemaProvider implements ConfigSchemaProvider
 
     /**
      * reads a schema file under the same rules as configuration files (MLIB-181): regular files only, at most
-     * {@link ConfigFeature#FILE_MAX_SIZE} bytes, decoded strictly as UTF-8 (JSON's encoding; before 0.9.0 the
+     * {@link FilesystemFeatures#MAX_SIZE} bytes, decoded strictly as UTF-8 (JSON's encoding; before 0.9.0 the
      * platform charset was used).
      *
      * @return the text, or null if the file was refused (reported with a WARNING and an event)
@@ -89,8 +90,8 @@ public class FilesystemConfigSchemaProvider implements ConfigSchemaProvider
      */
     static String readSchemaFile(Path path, ConfigFactoryContext ctx) throws IOException
         {
-        Integer configured = ctx.getSettings().getInteger(ConfigFeature.FILE_MAX_SIZE);
-        long max = (configured != null) ? configured : ((Number) ConfigFeature.FILE_MAX_SIZE.getDefaultValue()).longValue();
+        Integer configured = ctx.getSettings().getInteger(FilesystemFeatures.MAX_SIZE);
+        long max = (configured != null) ? configured : ((Number) FilesystemFeatures.MAX_SIZE.getDefaultValue()).longValue();
         try
             {
             return readSchemaFile(path, max);
@@ -110,7 +111,7 @@ public class FilesystemConfigSchemaProvider implements ConfigSchemaProvider
      * API stability: <b>evolving</b>; this package is internal to mConfig's own modules.
      *
      * @param path     the file
-     * @param maxBytes the size limit, normally {@link ConfigFeature#FILE_MAX_SIZE}
+     * @param maxBytes the size limit, normally {@link FilesystemFeatures#MAX_SIZE}
      * @return the text of the file
      * @throws SchemaFileRefusedException if mConfig would refuse the file; it says why
      * @throws IOException                if the file cannot be read
@@ -129,7 +130,7 @@ public class FilesystemConfigSchemaProvider implements ConfigSchemaProvider
             }
         catch (BoundedInputStream.LimitExceededException e)
             {
-            throw new SchemaFileRefusedException("FS_DISCOVERY_FILE_TOO_LARGE", "larger than "+ConfigFeature.FILE_MAX_SIZE.name()+" ("+maxBytes+" bytes); refused as a whole");
+            throw new SchemaFileRefusedException("FS_DISCOVERY_FILE_TOO_LARGE", "larger than "+FilesystemFeatures.MAX_SIZE.name()+" ("+maxBytes+" bytes); refused as a whole");
             }
         try
             {
@@ -196,7 +197,7 @@ public class FilesystemConfigSchemaProvider implements ConfigSchemaProvider
             }
 
         // Standard OS-specific locations
-        OperatingSystem os = new PlatformDetector().getOs();
+        OperatingSystem os = PlatformDetection.operatingSystem();
         if (os == OperatingSystem.WINDOWS)
             {
             String appData = System.getenv("APPDATA");

@@ -518,7 +518,11 @@ public class ConfigMapperImpl implements ConfigMapper
         public org.metabit.platform.support.config.ConfigEntryType getType() { return delegate.getType(); }
 
         @Override
-        public org.metabit.platform.support.config.ConfigEntryType getStorageType() { return delegate.getStorageType(); }
+        public org.metabit.platform.support.config.ConfigEntryType getStoredType() { return delegate.getStoredType(); }
+
+        @Deprecated
+        @Override
+        public org.metabit.platform.support.config.ConfigEntryType getStorageType() { return getStoredType(); }
 
         @Override
         public org.metabit.platform.support.config.ConfigLocation getLocation() { return delegate.getLocation(); }

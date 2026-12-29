@@ -17,8 +17,10 @@ package org.metabit.platform.support.osdetection;
  * for values below 256.
  *
  * @author jwilkes
- * @version $Id: $Id
+ * @deprecated since 0.9.2: moved to {@link org.metabit.platform.support.config.facts.OperatingSystem} (same values);
+ * the operating system mConfig runs on is the fact {@code os}. Removed by 0.9.10.
  */
+@Deprecated
 public enum OperatingSystem
 {
     INVALID(0),
@@ -50,44 +52,18 @@ public enum OperatingSystem
     TEE(26),
     OPENSBI(27),
     EFI(28), // EFI Firmware
-    ELF(20), // ELF image
+    ELF(29), // ELF image (was 20, UNITY's value, until 0.9.2)
     WINDOWS(256),
     MACOS(257),
     IOS(258), // Apple iOS
-    ANDROID(259); //
-
-
-    /** Constant <code>NAMES</code> */
-    private static final String[] NAMES = {"INVALID",
-            "openbsd",
-            "netbsd",
-            "freebsd",
-            "4_4bsd",
-            "linux",
-            "svr4",
-            "esix",
-            "solaris",
-            "irix",
-            "sco",
-            "dell",
-            "ncr",
-            "lynxos",
-            "vxworks",
-            "psos",
-            "qnx",
-            "u-boot",
-            "rtems",
-            "artos",
-            "unity",
-            "integrity",
-            "ose",
-            "plan9",
-            "openrtos",
-            "ARM trusted firmware",
-            "TEE", // "Trusted Execution Environment"
-            "OpenSBI", // RISC-V
-            "EFI",
-            "ELF"};
+    ANDROID(259),
+    // since 0.9.2, so that of() covers every value of the new type
+    AIX(260),
+    IBM_I(261),
+    Z_OS(262),
+    HP_UX(263),
+    DRAGONFLY(264),
+    HAIKU(265);
 
     private final int value;
 
@@ -101,22 +77,23 @@ public enum OperatingSystem
     public int getValue() { return value; }
 
     /**
-     * separate lookup table and logic because the original uImage identifiers to not map well to Java identifiers.
-     * especially 4_4BSD does not.
-     * Also, WINDOWS, MACOS etc. don't either.
+     * the name of the operating system, as {@link org.metabit.platform.support.config.facts.OperatingSystem#getName()}.
      *
      * @return OS name, from predefined list.
      */
     public String getName()
+        { return org.metabit.platform.support.config.facts.OperatingSystem.valueOf(name()).getName(); }
+
+    /**
+     * @param os an operating system of the new type; may be null
+     * @return the same operating system of this deprecated type; {@link #INVALID} for null
+     * @since 0.9.2
+     */
+    public static OperatingSystem of(org.metabit.platform.support.config.facts.OperatingSystem os)
         {
-        if (value == WINDOWS.value) { return "WINDOWS"; }
-        else if (value == ANDROID.value) { return "ANDROID"; }
-        else if (value == MACOS.value) { return "MACOS"; }
-        else if (value == IOS.value) { return "iOS"; }
-        else { return NAMES[value].toUpperCase(); }
+        return (os == null) ? INVALID : valueOf(os.name());
         }
 
 }
-// @TODO AIX value
 // see u-boot include/image.h for reference values to align with
 //___EOF___

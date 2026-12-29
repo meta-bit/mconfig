@@ -20,6 +20,10 @@ module metabit.mconfig.source.aws {
     requires software.amazon.awssdk.auth;
     requires software.amazon.awssdk.regions;
     requires software.amazon.awssdk.core;
+    requires software.amazon.awssdk.imds;
+    requires software.amazon.awssdk.http;
+    requires software.amazon.awssdk.http.apache5;
+    requires software.amazon.awssdk.utils;
 
     exports org.metabit.platform.support.config.source.aws;
 

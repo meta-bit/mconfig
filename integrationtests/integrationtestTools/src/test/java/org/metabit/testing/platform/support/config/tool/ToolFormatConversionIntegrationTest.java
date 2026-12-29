@@ -90,9 +90,7 @@ class ToolFormatConversionIntegrationTest
 
     private int runSetCommand(String key, String value, ConfigEntryType type, Format format)
         {
-        CommandLine cmd = new CommandLine(new Main());
-        cmd.setCaseInsensitiveEnumValuesAllowed(true);
-        cmd.setUnmatchedArgumentsAllowed(true);
+        CommandLine cmd = Main.commandLine(new Main());
         return cmd.execute("set",
                 "-c", COMPANY,
                 "-a", APP,

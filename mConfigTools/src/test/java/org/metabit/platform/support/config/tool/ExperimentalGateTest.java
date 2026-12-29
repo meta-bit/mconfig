@@ -26,9 +26,7 @@ class ExperimentalGateTest
         {
         // same setup as Main.main()
         main = new Main();
-        cmd = new CommandLine(main);
-        cmd.setCaseInsensitiveEnumValuesAllowed(true);
-        cmd.setUnmatchedArgumentsAllowed(true);
+        cmd = Main.commandLine(main);
         oldErr = System.err;
         System.setErr(new PrintStream(new ByteArrayOutputStream()));
         }
@@ -76,6 +74,21 @@ class ExperimentalGateTest
     void acceptedWithExperimentalAfterTheCommand(String name)
         {
         assertTrue(gate(name, "--experimental"));
+        }
+
+    @Test
+    void kubernetesRbacRunsWithExperimentalAfterTheCommand()
+        {
+        // it has no CommonOptions; -X must parse as its own option now that unknown options are reported
+        PrintStream oldOut = System.out;
+        System.setOut(new PrintStream(new ByteArrayOutputStream()));
+        try
+            {
+            assertEquals(0, Main.run("kubernetes-rbac", "-X"));
+            assertEquals(0, Main.run("kubernetes-rbac", "--experimental"));
+            }
+        finally
+            { System.setOut(oldOut); }
         }
 
     @Test

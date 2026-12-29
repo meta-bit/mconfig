@@ -49,7 +49,7 @@ deployment.
 mConfigBasicBinary merges the `META-INF/services` files of the modules it contains. If you add further
 mConfig modules or other libraries and pack your application into one JAR, that packaging must merge
 these files as well; see
-[Packaging as a single JAR](../documentation/src/site/markdown/13_getting_started.md#138-packaging-as-a-single-jar).
+[Packaging as a single JAR](../documentation/src/site/markdown/getting-started.md#packaging-as-a-single-jar).
 
 ## How it differs from mConfigBasic
 

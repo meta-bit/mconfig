@@ -2,6 +2,7 @@ package org.metabit.platform.support.config.tool;
 
 import org.metabit.platform.support.config.ConfigFactory;
 import org.metabit.platform.support.config.ConfigLocation;
+import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.ParentCommand;
@@ -39,12 +40,24 @@ public class SearchPathsCommand implements Callable<Integer>
                 if (ctx.format == Main.OutputFormat.HUMAN)
                     {
                     String sub = (ctx.subPath != null && !ctx.subPath.isEmpty()) ? " / "+ctx.subPath : "";
+                    System.out.println(FactsCommand.contextLine(configFactory));
                     System.out.println("Search paths for "+ctx.company+" / "+ctx.application+sub+":");
                     for (ConfigLocation location : configFactory.getSearchList())
                         {
                         String marker = unreadable.contains(location.toLocationString()) ? "  (unreadable)" : "";
+                        String keyed = keyedTemplate(location);
+                        if (keyed != null)
+                            { marker += "  (keyed: "+keyed+")"; }
+                        if (isShared(location))
+                            { marker += "  (shared)"; }
+                        String origin = origin(location);
+                        if (origin != null)
+                            { marker += "  (from "+origin+")"; }
                         System.out.println(" - "+location+marker);
                         }
+                    // declared secret directories that are missing are not in the search list (MLIB-204)
+                    for (String where : missingDeclaredDirectories(configFactory.getEvents()))
+                        { System.out.println(" - "+where+"  (declared, not used: missing or unreadable)"); }
                     }
                 else if (ctx.format == Main.OutputFormat.CSV)
                     {
@@ -62,9 +75,13 @@ public class SearchPathsCommand implements Callable<Integer>
                     int size = configFactory.getSearchList().size();
                     for (ConfigLocation location : configFactory.getSearchList())
                         {
-                        System.out.printf("  {\"scope\":\"%s\", \"uri\":\"%s\", \"writeable\":%b, \"readable\":%b}%s%n",
-                                location.getScope(), location.toLocationString(), location.isWriteable(),
-                                !unreadable.contains(location.toLocationString()),
+                        String keyed = keyedTemplate(location);
+                        String origin = origin(location);
+                        System.out.printf("  {\"scope\":\"%s\", \"uri\":%s, \"writeable\":%b, \"readable\":%b, \"shared\":%b%s%s}%s%n",
+                                location.getScope(), OutputFormatter.toJson(location.toLocationString()), location.isWriteable(),
+                                !unreadable.contains(location.toLocationString()), isShared(location),
+                                (keyed != null) ? ", \"keyed\":"+OutputFormatter.toJson(keyed) : "",
+                                (origin != null) ? ", \"origin\":"+OutputFormatter.toJson(origin) : "",
                                 (++i < size ? "," : ""));
                         }
                     System.out.println("]");
@@ -79,6 +96,13 @@ public class SearchPathsCommand implements Callable<Integer>
                         row.put("uri", location.toLocationString());
                         row.put("writeable", location.isWriteable());
                         row.put("readable", !unreadable.contains(location.toLocationString()));
+                        row.put("shared", isShared(location));
+                        String keyed = keyedTemplate(location);
+                        if (keyed != null)
+                            { row.put("keyed", keyed); }
+                        String origin = origin(location);
+                        if (origin != null)
+                            { row.put("origin", origin); }
                         data.add(row);
                         }
                     if (ctx.format == Main.OutputFormat.YAML)
@@ -102,6 +126,50 @@ public class SearchPathsCommand implements Callable<Integer>
             System.err.println("Error: "+e.getMessage());
             return 1;
             }
+        }
+
+    /**
+     * @param location a search location
+     * @return the template of the keyed location it was bound from (e.g. {@code config:[HOST]:zookeeper:/mconfig/hosts/{host}}),
+     * or null if it is an ordinary one
+     */
+    static String keyedTemplate(ConfigLocation location)
+        {
+        if (!(location instanceof ConfigStorageLocation))
+            { return null; }
+        ConfigStorageLocation parent = ((ConfigStorageLocation) location).getParent();
+        return (parent == null) ? null : parent.toLocationString();
+        }
+
+    /**
+     * @param events the factory's events
+     * @return the locations of declared secret directories that were missing or unreadable at start; not in the search
+     * list, so shown separately. Machine-readable formats report them with -E.
+     */
+    static java.util.Set<String> missingDeclaredDirectories(java.util.List<org.metabit.platform.support.config.ConfigEvent> events)
+        {
+        java.util.Set<String> found = new java.util.LinkedHashSet<>();
+        if (events == null)
+            { return found; }
+        for (org.metabit.platform.support.config.ConfigEvent event : events)
+            {
+            if (org.metabit.platform.support.config.source.mounted.MountedSecretsFeatures.DIRECTORY_MISSING.equals(event.getDetailCode())
+                && (event.getLocation() != null))
+                { found.add(event.getLocation().toLocationString()); }
+            }
+        return found;
+        }
+
+    /** @return why the storage registered the location (e.g. systemd ConfigurationDirectory=), or null */
+    static String origin(ConfigLocation location)
+        {
+        return (location instanceof ConfigStorageLocation) ? ((ConfigStorageLocation) location).getOrigin() : null;
+        }
+
+    /** @return true if others see the location too (shared storage or directory) */
+    static boolean isShared(ConfigLocation location)
+        {
+        return (location instanceof ConfigStorageLocation) && ((ConfigStorageLocation) location).isShared();
         }
 }
 //___EOF___

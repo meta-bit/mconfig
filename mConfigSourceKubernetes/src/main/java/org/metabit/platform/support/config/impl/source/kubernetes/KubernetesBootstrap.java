@@ -39,6 +39,8 @@ final class KubernetesBootstrap
     static final String NAMESPACE_PATH   = "serviceAccount/namespacePath";
     static final String CA_CERT_PATH     = "serviceAccount/caCertPath";
     static final String ALLOW_INSECURE   = "allowInsecureTransport";
+    static final String READ_OWN_POD     = "readOwnPod"; // since 0.9.2: role, node, host stability from the own pod
+    static final String POD_NAME         = "podName";    // since 0.9.2: the own pod's name; default: the host name
 
     /**
      * Unlike Vault, AWS and ZooKeeper, which read only the four local scopes, Kubernetes also reads SESSION and

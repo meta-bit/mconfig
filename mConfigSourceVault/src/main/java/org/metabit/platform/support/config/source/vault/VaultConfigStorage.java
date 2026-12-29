@@ -684,7 +684,13 @@ public final class VaultConfigStorage implements ConfigStorageInstance
     @Override
     public URI getURIforConfigLocation(ConfigStorageLocation loc, String k, String f)
         {
-        return URI.create("vault://" + loc.toLocationString() + "/" + k);
+        // interim form until MLIB-214: vault:///<engine>/<path>/<key>, characters quoted by the URI constructor.
+        // (Up to 0.9.1 the location string went in, and its "[SCOPE]" made every Vault entry URI invalid.)
+        String path = "/"+((enginePath == null) ? "" : enginePath+"/")+loc.getHandle()+(((k == null) || k.isEmpty()) ? "" : "/"+k);
+        try
+            { return new URI("vault", "", path, null, ((f == null) || f.isEmpty()) ? null : f); }
+        catch (java.net.URISyntaxException e)
+            { return null; } // no URI rather than an exception from a diagnostics call
         }
 
     /**

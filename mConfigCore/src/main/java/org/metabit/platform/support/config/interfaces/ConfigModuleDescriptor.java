@@ -1,5 +1,7 @@
 package org.metabit.platform.support.config.interfaces;
 
+import org.metabit.platform.support.config.ConfigFactKey;
+import org.metabit.platform.support.config.ConfigFactKeyInterface;
 import org.metabit.platform.support.config.ConfigFeatureInterface;
 import org.metabit.platform.support.config.schema.ConfigSchemaFactory;
 import org.metabit.platform.support.config.schema.provider.ConfigSchemaProvider;
@@ -26,7 +28,8 @@ import java.util.regex.Pattern;
  *     when the application allows runtime settings;</li>
  *     <li><b>deprecated aliases</b>: old feature names that still work, with a warning;</li>
  *     <li><b>bootstrap configurations</b>: configurations of the application the module reads its own settings
- *     from, each with the feature holding its name and the module's schema for it ({@link BootstrapConfig}).</li>
+ *     from, each with the feature holding its name and the module's schema for it ({@link BootstrapConfig});</li>
+ *     <li><b>facts</b> the module publishes ({@link ConfigFactsPublisher}), core keys and its own (since 0.9.2).</li>
  * </ul>
  * Create instances with {@link #builder(String)}. Fields may be added in later versions; the builder keeps
  * that compatible.
@@ -49,6 +52,8 @@ public final class ConfigModuleDescriptor
     static final Pattern PREFIX_PATTERN       = Pattern.compile("[A-Z0-9_]*[A-Z0-9]_");
     /** feature names, aliases included. */
     static final Pattern FEATURE_NAME_PATTERN = Pattern.compile("[A-Z][A-Z0-9_]*");
+    /** a module's own fact keys: RFC 1123 labels, at least two (prefix and name). */
+    static final Pattern MODULE_FACT_KEY_PATTERN = Pattern.compile("[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+");
 
     private final String                              moduleID;
     private final List<Capability>                    capabilities;
@@ -57,6 +62,7 @@ public final class ConfigModuleDescriptor
     private final Map<String, ConfigFeatureInterface> runtimeSettings;
     private final Map<String, ConfigFeatureInterface> deprecatedAliases;
     private final List<BootstrapConfig>               bootstrapConfigs;
+    private final List<ConfigFactKeyInterface>        factKeys;
 
     private ConfigModuleDescriptor(Builder b)
         {
@@ -67,6 +73,7 @@ public final class ConfigModuleDescriptor
         runtimeSettings = Collections.unmodifiableMap(new LinkedHashMap<>(b.runtimeSettings));
         deprecatedAliases = Collections.unmodifiableMap(new LinkedHashMap<>(b.deprecatedAliases));
         bootstrapConfigs = Collections.unmodifiableList(new ArrayList<>(b.bootstrapConfigs));
+        factKeys = Collections.unmodifiableList(new ArrayList<>(b.factKeys));
         }
 
     /**
@@ -129,6 +136,12 @@ public final class ConfigModuleDescriptor
      */
     public List<BootstrapConfig> getBootstrapConfigs() { return bootstrapConfigs; }
 
+    /**
+     * @return the fact keys the module publishes, core keys and its own, in declaration order; unmodifiable
+     * @since 0.9.2
+     */
+    public List<ConfigFactKeyInterface> getFactKeys() { return factKeys; }
+
     private List<String> idsOf(ContributionKind kind)
         {
         List<String> ids = new ArrayList<>();
@@ -154,6 +167,13 @@ public final class ConfigModuleDescriptor
             { sb.append(", deprecated aliases ").append(deprecatedAliases.keySet()); }
         if (!bootstrapConfigs.isEmpty())
             { sb.append(", bootstrap configurations ").append(bootstrapConfigs); }
+        if (!factKeys.isEmpty())
+            {
+            List<String> names = new ArrayList<>();
+            for (ConfigFactKeyInterface k : factKeys)
+                { names.add(k.getKey()); }
+            sb.append(", facts ").append(names);
+            }
         return sb.toString();
         }
 
@@ -316,6 +336,7 @@ public final class ConfigModuleDescriptor
         private final Map<String, ConfigFeatureInterface> runtimeSettings   = new LinkedHashMap<>();
         private final Map<String, ConfigFeatureInterface> deprecatedAliases = new LinkedHashMap<>();
         private final List<BootstrapConfig>               bootstrapConfigs  = new ArrayList<>();
+        private final List<ConfigFactKeyInterface>        factKeys          = new ArrayList<>();
 
         private Builder(String moduleID)
             {
@@ -368,6 +389,37 @@ public final class ConfigModuleDescriptor
                 { throw new IllegalArgumentException("feature list is null in module "+moduleID); }
             for (ConfigFeatureInterface f : featureList)
                 { feature(f); }
+            return this;
+            }
+
+        /**
+         * declare a fact the module publishes ({@link ConfigFactsPublisher}). A core key
+         * ({@link ConfigFactKey}) declares the right to publish it; any other key also defines it, and
+         * {@code mconfig facts} lists it. A module's own key needs a prefix: at least two dot-separated labels of
+         * {@code a-z 0-9 -}, e.g. {@code aws.asg-name}, so it cannot collide with a later core key.
+         *
+         * @param key the key
+         * @return this builder
+         * @throws IllegalArgumentException if the key is null, its name is invalid, or it reuses a core key's name
+         * @since 0.9.2
+         */
+        public Builder fact(ConfigFactKeyInterface key)
+            {
+            if ((key == null) || (key.getKey() == null))
+                { throw new IllegalArgumentException("invalid fact key in module "+moduleID+": [null]"); }
+            if (!(key instanceof ConfigFactKey))
+                {
+                if (ConfigFactKey.byKey(key.getKey()) != null)
+                    { throw new IllegalArgumentException("fact key "+safe(key.getKey())+" in module "+moduleID+" reuses the name of a core key; use ConfigFactKey"); }
+                if (!MODULE_FACT_KEY_PATTERN.matcher(key.getKey()).matches() || (key.getKey().length() > 253))
+                    { throw new IllegalArgumentException("invalid fact key in module "+moduleID+": "+safe(key.getKey())+" (needs a prefix, e.g. aws.asg-name)"); }
+                }
+            for (ConfigFactKeyInterface k : factKeys)
+                {
+                if (k.getKey().equals(key.getKey()))
+                    { return this; }
+                }
+            factKeys.add(key);
             return this;
             }
 

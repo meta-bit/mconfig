@@ -167,9 +167,9 @@ public class SetCommand implements Callable<Integer>
 
             if (effectiveFormat != null)
                 {
-                // Try both the standard name and the withJackson variant
-                builder.setFeature(ConfigFeature.FILE_FORMAT_WRITING_PRIORITIES, 
-                        Arrays.asList(effectiveFormat.name(), effectiveFormat.name() + "withJackson"));
+                // the format IDs for this format: the native module, SnakeYAML (keeps comments), then Jackson
+                builder.setFeature(ConfigFeature.FILE_FORMAT_WRITING_PRIORITIES,
+                        Arrays.asList(effectiveFormat.name(), effectiveFormat.name()+"withSnakeYAML", effectiveFormat.name()+"withJackson"));
                 }
 
             try (ConfigFactory configFactory = builder.build())

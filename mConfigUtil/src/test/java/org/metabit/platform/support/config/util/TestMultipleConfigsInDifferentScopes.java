@@ -51,8 +51,9 @@ static void init() throws ConfigCheckedException, IOException
     // add temp subdirectory to search path in builder?
     configFactoryBuilder = ConfigFactoryBuilder.create(COMPANY_NAME, APPLICATION_NAME);
     // prepend this temp directory to our config directory search list
-    configFactoryBuilder.setFeature(ConfigFeature.ADDITIONAL_USER_DIRECTORIES, Collections.singletonList(tempDir1.toAbsolutePath().toString())); // Configuration.Scope.USER
-    configFactoryBuilder.setFeature(ConfigFeature.ADDITIONAL_RUNTIME_DIRECTORIES, Collections.singletonList(tempDir2.toAbsolutePath().toString())); // Configuration.Scope.RUNTIME
+    // by name: mConfigUtil does not read the filesystem module (JPMS), whose settings these are
+    configFactoryBuilder.setFeature("FILES_ADDITIONAL_USER_DIRECTORIES", Collections.singletonList(tempDir1.toAbsolutePath().toString())); // Configuration.Scope.USER
+    configFactoryBuilder.setFeature("FILES_ADDITIONAL_RUNTIME_DIRECTORIES",Collections.singletonList(tempDir2.toAbsolutePath().toString())); // Configuration.Scope.RUNTIME
     }
 
 @AfterAll

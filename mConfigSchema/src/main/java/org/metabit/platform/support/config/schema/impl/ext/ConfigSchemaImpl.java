@@ -19,9 +19,6 @@ import java.util.*;
 /**
  * Current implementation uses, for code simplicity, the approach to check every value in its String representation.
  * This may be replaced by a more efficient, yet complex, implementation which uses different types.
- *
- * 
- * @version $Id: $Id
  */
 public class ConfigSchemaImpl implements ConfigSchema
 {
@@ -105,7 +102,6 @@ public class ConfigSchemaImpl implements ConfigSchema
 
 
     // cli = new ConfigSchemeDefaultLayer(settings);
-    /** {@inheritDoc} */
     public void transferDefaults(DefaultsSink defaultLayer)
         {
         // a stable, readable handle: the configuration's name (was the storage object, printed as a hash code).
@@ -125,7 +121,6 @@ public class ConfigSchemaImpl implements ConfigSchema
         return;
         }
 
-    /** {@inheritDoc} */
     @Override
     public Set<String> getEntryKeys()
         {
@@ -140,14 +135,12 @@ public class ConfigSchemaImpl implements ConfigSchema
         }
 
 
-    /** {@inheritDoc} */
     @Override
     public boolean checkConfigEntryValidity(final String fullKey, final ConfigEntry entry)
         {
         return validateConfigEntry(fullKey, entry).isValid();
         }
 
-    /** {@inheritDoc} */
     @Override
     public ValidationResult validateConfigEntry(final String fullKey, final ConfigEntry entry)
         {
@@ -167,7 +160,6 @@ public class ConfigSchemaImpl implements ConfigSchema
         }
 
 
-    /** {@inheritDoc} */
     @Override
     public void addSchemaEntry(final String fullKey, ConfigEntryType type, final String validitySchema, final Object defaultValue, final String description, EnumSet<ConfigEntry.ConfigEntryFlags> flags, EnumSet<ConfigScope> scopes)
             throws ConfigCheckedException
@@ -260,7 +252,6 @@ public class ConfigSchemaImpl implements ConfigSchema
         return;
         }
 
-    /** {@inheritDoc} */
     @Override
     public void addSchemaEntry(ConfigSchemaEntry entry)
         {

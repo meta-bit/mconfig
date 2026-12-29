@@ -1,10 +1,11 @@
 package org.metabit.platform.support.config.impl.source.filesystem;
 
 import org.junit.jupiter.api.Test;
-import org.metabit.platform.support.config.ConfigFeature;
+import org.metabit.platform.support.config.ConfigFeatureInterface;
 import org.metabit.platform.support.config.ConfigScope;
 import org.metabit.platform.support.config.interfaces.ConfigStorageLocation;
 import org.metabit.platform.support.config.interfaces.FactorySettings;
+import org.metabit.platform.support.config.source.filesystem.FilesystemFeatures;
 import org.metabit.platform.support.config.spi.ConfigLoggers;
 import org.metabit.platform.support.config.spi.ConfigToolContexts;
 
@@ -25,7 +26,7 @@ class PreferredCreationLocationTest
 {
     private static final String HOME = System.getProperty("user.home");
 
-    private static FileConfigStorage storage(Map<ConfigFeature, Object> settings)
+    private static FileConfigStorage storage(Map<ConfigFeatureInterface, Object> settings)
         {
         FileConfigStorage storage = new FileConfigStorage();
         storage.init(ConfigToolContexts.builder().settings(FactorySettings.of(settings)).logger(ConfigLoggers.none()).formats(new HashMap<>()).build());
@@ -71,7 +72,7 @@ class PreferredCreationLocationTest
     @Test
     void linuxHostInEtcOnRequest()
         {
-        FileConfigStorage storage = storage(Map.of(ConfigFeature.FILE_HOST_CREATE_LOCATION, "ETC"));
+        FileConfigStorage storage = storage(Map.of(FilesystemFeatures.HOST_CREATE_LOCATION, "ETC"));
         SearchLocationList list = linux(storage, Map.of());
         assertEquals(List.of(Paths.get("/etc/roadrunner")), preferred(list, storage, ConfigScope.HOST));
         }
@@ -79,7 +80,7 @@ class PreferredCreationLocationTest
     @Test
     void linuxUnknownSettingValueKeepsTheDefault()
         {
-        FileConfigStorage storage = storage(Map.of(ConfigFeature.FILE_HOST_CREATE_LOCATION, "usr"));
+        FileConfigStorage storage = storage(Map.of(FilesystemFeatures.HOST_CREATE_LOCATION, "usr"));
         SearchLocationList list = linux(storage, Map.of());
         assertEquals(List.of(Paths.get("/etc/opt/ACME/roadrunner")), preferred(list, storage, ConfigScope.HOST));
         }

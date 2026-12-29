@@ -13,7 +13,7 @@
     "url": "https://www.java.com"
   },
   "operatingSystem": "Cross-platform",
-  "softwareVersion": "0.9.1",
+  "softwareVersion": "0.9.2",
   "url": "https://github.com/meta-bit/mconfig",
   "keywords": "mConfig, configuration-hierarchy, java-config, policy-based-configuration, zookeeper, i2c-embedded, cross-language-config, type-safe, architecture, configuration-hot-reload, kubernetes-configmap, environment-variables, config-schema, secret-redaction, windows-registry-group-policy, test-isolation",
   "author": {
@@ -269,7 +269,9 @@ status
 |------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | Build (CI) | [![Build (github)](https://github.com/meta-bit/mconfig/actions/workflows/maven.yml/badge.svg)](https://github.com/meta-bit/mconfig/actions/workflows/maven.yml)                                                     |
 | Artifact   | [![Maven Central](https://img.shields.io/maven-central/v/org.metabit.platform.support.config/mconfig.svg?label=Maven%20Central)](https://central.sonatype.com/artifact/org.metabit.platform.support.config/mconfig) |
-| Javadoc    | [![javadoc](https://javadoc.io/badge2/org.metabit.platform.support.config/mconfigcore/javadoc.svg)](https://javadoc.io/doc/org.metabit.platform.support.config/mconfigcore)                                         |
+| Javadoc    | [![javadoc](https://img.shields.io/maven-central/v/org.metabit.platform.support.config/mconfigcore?label=javadoc)](https://www.javadocs.dev/org.metabit.platform.support.config/mconfigcore/latest/index.html) |
+<!-- Javadoc row: version from Maven Central, docs served by javadocs.dev from Central's javadoc JAR. javadoc.io was replaced 2026-12-23: it lists versions only up to 0.8.13 (stale index). -->
+<!-- actual documentation is in the documentation module, or online at https://meta-bit.github.io/mconfig/ -->
 <!-- dependabot, coverage etc. planned -->
 
 The "Hen-and-Egg" Problem Solved.
@@ -291,20 +293,18 @@ from embedded I2C storage to cloud-native orchestration.
 * Enterprise-Ready Policy Enforcement:
   Includes a native POLICY scope to respect Windows Group Policy (GPO)
   and mandatory administrative overrides.
-* the mConfig Windows module is Registry-Aware, automatically mapping Windows Group Policy (GPO) to the high-priority POLICY scope.
 * Self-Healing & Late-Binding:
   Built-in file watcher detects changes and handles "late-bound" configurations
   (e.g., Kubernetes ConfigMaps mounted after startup).
 * OS-Native Intelligence:
-  Respects XDG Base Directory standards on Linux and
-  Registry/ProgramData conventions on Windows.
+  Respects XDG Base Directory standards on Linux, Registry/ProgramData conventions on Windows etc.
 * Modular Drop-in Support:
   mConfig implements Modular Directory Discovery, automatically layering .d fragments into the configuration stack without manual setup.
 * Multi-Format Support: comes with format modules for TOML, YAML, JSON5, JSON, INI, and Java Properties.¹
 * Comments Stay Intact: when your program or an operator changes a value, the comments in the file and the order
   of its entries are kept (Java Properties, INI, TOML, YAML via SnakeYAML). `java.util.Properties` and data-binding
   libraries lose both on the first write. Details and current limits:
-  [Comment Handling](documentation/src/site/markdown/24_comment_handling.md).
+  [Comment Handling](documentation/src/site/markdown/comment-handling.md).
 * Type-Safe Config Schemas: Define your schema once. Includes validation, range-checking, and centralized defaults.
 * Secrets: entries marked `"SECRET": true` in the schema, or coming from a secret store, are returned as `SecretValue`,
   shown as `[REDACTED]` in logs and exports, and can be erased from memory after use.
@@ -362,7 +362,7 @@ Best for: Enterprise environments requiring signed artifacts or a single "fat" J
 If you build your own single JAR instead, merge the `META-INF/services` files (shade's
 `ServicesResourceTransformer`, Shadow's `mergeServiceFiles()`); otherwise storages go missing and
 `build()` refuses to start. See "Packaging as a single JAR" in
-[Getting Started](documentation/src/site/markdown/13_getting_started.md).
+[Getting Started](documentation/src/site/markdown/getting-started.md).
 
 Maven:
 
@@ -387,7 +387,7 @@ Best for: Modern cloud applications. Java 17.
 Everything in the Basic set, plus environment variables, the Windows registry, SLF4J logging,
 the POJO mapper, INI, and JSON/YAML/TOML via Jackson. The Jackson modules do not keep comments when they write
 YAML or TOML files; to keep them, add the SnakeYAML and native TOML modules
-([Comment Handling](documentation/src/site/markdown/24_comment_handling.md#if-comments-matter-choosing-modules)).
+([Comment Handling](documentation/src/site/markdown/comment-handling.md#if-comments-matter-choosing-modules)).
 
 Not in either set, added as separate dependencies when needed: HashiCorp Vault, AWS Secrets Manager,
 Kubernetes (two variants), Apache ZooKeeper, and the JSON Schema reader.
@@ -411,11 +411,11 @@ implementation 'org.metabit.platform.support.config:mconfigstandard:${mconfig.ve
 
 ## quick links
 
-* [getting started - usage](documentation/src/site/markdown/13_getting_started.md)
+* [getting started - usage](documentation/src/site/markdown/getting-started.md)
 * the [documentation](documentation/src/site/markdown/index.md) - read from the start
 * [AGENTS.md](AGENTS.md): the compact guide for AI agents and code generators (API routing map, rules, pitfalls);
-  [notes for code-generating tools](documentation/src/site/markdown/52_ai_guidance.md)
-* Jump to [design documentation](documentation/src/site/markdown/44_design_consolidated.md)
+  [notes for code-generating tools](documentation/src/site/markdown/ai-guidance.md)
+* Jump to [design documentation](documentation/src/site/markdown/design.md)
 * [CHANGELOG](CHANGELOG.md): behaviour changes per release, check before upgrading
 
 ## Why a CLI for a Java Library?
@@ -471,8 +471,8 @@ Zero-config boilerplates for Maven, Gradle, JPMS. Copy → Run → No errors!
 Copy-paste fixes for everyday config problems: hardcodes, env vars, hot-reload, secrets, JPMS, tests.
 
 - [examples/snippets.md](examples/snippets.md): code templates to copy. The Java templates are compiled against the current API on every build.
-- [Snippets Reference](documentation/src/site/markdown/snippets.md): exact API names, schema fields, settings and scopes to look up.
-- [Better Practice: Replace This With That](documentation/src/site/markdown/38_code_improvements.md): what to replace in existing code, with and without mConfig.
+- [API Quick Reference](documentation/src/site/markdown/api-quick-reference.md): exact API names, schema fields, settings and scopes to look up.
+- [Better Practice: Replace This With That](documentation/src/site/markdown/code-improvements.md): what to replace in existing code, with and without mConfig.
 
 ## Design Philosophy
 
@@ -507,7 +507,7 @@ mConfig doesn't just read data; it protects it from accidental disclosure.
   (heap dumps, debuggers, code in the same process).
 * Late decryption, i.e. secrets as opaque handles that are resolved only at the moment of use, is the
   planned secrets model. Status: not implemented yet; today a secret value is held decrypted in memory
-  once read. See [Secrets Concept](documentation/src/site/markdown/26_secrets_concept.md).
+  once read. See [Secrets Concept](documentation/src/site/markdown/secrets-concept.md).
 
 # get started
 

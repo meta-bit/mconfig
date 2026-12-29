@@ -30,6 +30,8 @@ public final class EventRecorder
                     || (event.getKind() == ConfigEvent.Kind.SHADOWED && event.getSeverity() == ConfigEvent.Severity.WARNING)
                     || event.getKind() == ConfigEvent.Kind.SOURCE_UNAVAILABLE
                     || event.getKind() == ConfigEvent.Kind.SKIPPED_PERMISSION_DENIED // configuration missing, values look plausible (MLIB-194)
+                    // found, but deliberately not used: configuration missing too (MLIB-211)
+                    || (event.getKind() == ConfigEvent.Kind.IGNORED && event.getSeverity() == ConfigEvent.Severity.WARNING)
                     || event.getKind() == ConfigEvent.Kind.VALUE_REJECTED; // a misconfiguration, not detail (MLIB-172)
             if (!isFailure) return;
             }

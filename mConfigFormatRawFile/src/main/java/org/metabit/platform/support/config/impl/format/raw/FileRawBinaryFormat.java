@@ -16,7 +16,7 @@ import java.nio.file.Path;
 import java.util.List;
 
 /**
- * This represents an entire text file as a single byte array.
+ * This represents an entire file as a single byte array.
  * The key for this string is the empty "".
  * <p>
  * Other possible keys are "hex" and "base64", but not implemented yet.

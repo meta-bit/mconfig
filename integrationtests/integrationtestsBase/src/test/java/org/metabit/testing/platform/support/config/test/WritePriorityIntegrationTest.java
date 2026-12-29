@@ -4,6 +4,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.metabit.platform.support.config.*;
+import org.metabit.platform.support.config.source.filesystem.FilesystemFeatures;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -32,7 +33,7 @@ class WritePriorityIntegrationTest
         Files.writeString(configFile, "key1=original\nkey2=other");
 
         ConfigFactoryBuilder builder = ConfigFactoryBuilder.create("metabit", "WRITE_TEST");
-        builder.setFeature(ConfigFeature.ADDITIONAL_RUNTIME_DIRECTORIES, 
+        builder.setFeature(FilesystemFeatures.ADDITIONAL_RUNTIME_DIRECTORIES, 
             Arrays.asList("USER:" + dir.toString()));
         
         ConfigFactory factory = builder.build();
@@ -61,7 +62,7 @@ class WritePriorityIntegrationTest
         Files.writeString(configFile, "key1=existing");
 
         ConfigFactoryBuilder builder = ConfigFactoryBuilder.create("metabit", "WRITE_TEST");
-        builder.setFeature(ConfigFeature.ADDITIONAL_RUNTIME_DIRECTORIES, 
+        builder.setFeature(FilesystemFeatures.ADDITIONAL_RUNTIME_DIRECTORIES, 
             Arrays.asList("USER:" + dir.toString()));
         
         ConfigFactory factory = builder.build();
@@ -89,7 +90,7 @@ class WritePriorityIntegrationTest
         ConfigFactoryBuilder builder = ConfigFactoryBuilder.create("metabit", "WRITE_TEST");
         // We set the search path, but the file doesn't exist yet.
         // Filesystem storage should be able to create it.
-        builder.setFeature(ConfigFeature.ADDITIONAL_RUNTIME_DIRECTORIES, 
+        builder.setFeature(FilesystemFeatures.ADDITIONAL_RUNTIME_DIRECTORIES, 
             Arrays.asList("USER:" + dir.toString()));
         
         ConfigFactory factory = builder.build();
@@ -117,7 +118,7 @@ class WritePriorityIntegrationTest
         Files.writeString(appDir.resolve("multi.properties"), "key=app_val");
 
         ConfigFactoryBuilder builder = ConfigFactoryBuilder.create("metabit", "MULTI_WRITE");
-        builder.setFeature(ConfigFeature.ADDITIONAL_RUNTIME_DIRECTORIES, 
+        builder.setFeature(FilesystemFeatures.ADDITIONAL_RUNTIME_DIRECTORIES, 
             Arrays.asList("USER:" + userDir.toString(), "APPLICATION:" + appDir.toString()));
         
         ConfigFactory factory = builder.build();

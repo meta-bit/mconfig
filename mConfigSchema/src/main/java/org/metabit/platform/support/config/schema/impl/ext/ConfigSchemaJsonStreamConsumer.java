@@ -10,12 +10,6 @@ package org.metabit.platform.support.config.schema.impl.ext;
 --> see JsonConfigSchemaParser, and so on
 
  */
-/**
- * <p>ConfigSchemaJsonStreamConsumer class.</p>
- *
- * 
- * @version $Id: $Id
- */
 public class ConfigSchemaJsonStreamConsumer extends org.metabit.library.format.json.DummyJsonStreamConsumer
 {
 }

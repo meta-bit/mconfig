@@ -4,6 +4,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.metabit.platform.support.config.*;
+import org.metabit.platform.support.config.source.filesystem.FilesystemFeatures;
 import org.metabit.platform.support.config.util.ConfigUtil;
 
 import java.io.File;
@@ -45,7 +46,7 @@ class SubPathTest
 // normally, this should be activated in a test. However, we're checking for directory paths here, so special case.
 //        builder.setFeature(ConfigFeature.TEST_MODE, true);
         // add the extra user dir we constructed ourselves; it gets priority over the defaults.
-        builder.setFeature(ConfigFeature.ADDITIONAL_USER_DIRECTORIES, List.of(String.valueOf(tempDirUser.toAbsolutePath())));
+        builder.setFeature(FilesystemFeatures.ADDITIONAL_USER_DIRECTORIES, List.of(String.valueOf(tempDirUser.toAbsolutePath())));
         builder.setFeature(ConfigFeature.SUB_PATH, SUBPATH_VALUE);
 
         try (final ConfigFactory configFactory = builder.build())

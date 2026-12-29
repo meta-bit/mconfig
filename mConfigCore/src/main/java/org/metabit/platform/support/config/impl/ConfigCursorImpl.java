@@ -2,6 +2,7 @@ package org.metabit.platform.support.config.impl;
 
 import org.metabit.platform.support.config.*;
 import org.metabit.platform.support.config.impl.entry.*;
+import org.metabit.platform.support.config.interfaces.SecretValue;
 import org.metabit.platform.support.config.spi.AbstractConfigEntry;
 import org.metabit.platform.support.config.spi.ConfigEntryMetadata;
 
@@ -27,9 +28,6 @@ import java.util.*;
  * <br/>
  * In fact, we can simply define the contract as "getCursor() provides a snapshot,
  * with no guarantees yet this may be updated dynamically (but could be in the future)".
- *
- * 
- * @version $Id: $Id
  */
 public class ConfigCursorImpl implements ConfigCursor
 {
@@ -41,31 +39,19 @@ public class ConfigCursorImpl implements ConfigCursor
     private List<Object> currentList;
     private boolean inListMode = false;
 
-    /**
-     * <p>Constructor for ConfigCursorImpl.</p>
-     *
-     * @param layeredConfig a {@link org.metabit.platform.support.config.impl.LayeredConfiguration} object
-     */
     public ConfigCursorImpl(LayeredConfiguration layeredConfig)
         {
         this.layeredConfig = layeredConfig;
         }
 
-    /** {@inheritDoc} */
     @Override
     public boolean canWrite()  { return layeredConfig.isWriteable(); }         //@TODO check
 
-    /** {@inheritDoc} */
     @Override
     public boolean isEmpty() { return layeredConfig.isEmpty(); }
 
     ///  -----------------------------------------------------------------------
 
-    /**
-     * <p>reset.</p>
-     *
-     * @return a boolean
-     */
     public boolean reset()
         {
         currentIndex = -1;
@@ -88,7 +74,6 @@ public class ConfigCursorImpl implements ConfigCursor
         return entry.getType() == ConfigEntryType.MULTIPLE_STRINGS || entry.getType() == ConfigEntryType.ENUM_SET;
         }
 
-    /** {@inheritDoc} */
     @Override
     public boolean isOnMap()
         {
@@ -99,7 +84,6 @@ public class ConfigCursorImpl implements ConfigCursor
         return entry == null; // It's a map if there's no direct leaf entry
         }
 
-    /** {@inheritDoc} */
     @Override
     public boolean isOnLeaf()
         {
@@ -120,7 +104,6 @@ public class ConfigCursorImpl implements ConfigCursor
         return currentLevelKeys != null && currentIndex + 1 < currentLevelKeys.size();
         }
 
-    /** {@inheritDoc} */
     @Override
     public boolean moveNext()
         {
@@ -132,21 +115,18 @@ public class ConfigCursorImpl implements ConfigCursor
         return false;
         }
 
-    /** {@inheritDoc} */
     @Override
     public boolean canEnter()
         {
         return isOnMap() || isOnList();
         }
 
-    /** {@inheritDoc} */
     @Override
     public boolean canLeave()
         {
         return !pathStack.isEmpty() || inListMode;
         }
 
-    /** {@inheritDoc} */
     @Override
     public boolean enter()
         {
@@ -212,7 +192,6 @@ public class ConfigCursorImpl implements ConfigCursor
         return new java.util.ArrayList<>(keysAtLevel);
         }
 
-    /** {@inheritDoc} */
     @Override
     public boolean leave()
         {
@@ -242,7 +221,6 @@ public class ConfigCursorImpl implements ConfigCursor
         return false;
         }
 
-    /** {@inheritDoc} */
     @Override
     public boolean moveTo(String keyWithPath)
         {
@@ -268,7 +246,6 @@ public class ConfigCursorImpl implements ConfigCursor
         return false;
         }
 
-    /** {@inheritDoc} */
     @Override
     public ConfigEntry getCurrentElement()
         {
@@ -313,8 +290,6 @@ public class ConfigCursorImpl implements ConfigCursor
         }
 
     /**
-     * {@inheritDoc}
-     *
      * copyMapToObject - copies a map to an object
      */
     @Override
@@ -345,8 +320,6 @@ public class ConfigCursorImpl implements ConfigCursor
         }
 
     /**
-     * {@inheritDoc}
-     *
      * derived function:
      * Removes from the underlying collection the last element returned
      * by this iterator (optional operation).  This method can be called
@@ -380,7 +353,6 @@ public class ConfigCursorImpl implements ConfigCursor
         currentLevelKeys = collectKeysAtCurrentLevel();
         }
 
-    /** {@inheritDoc} */
     @Override
     public ConfigWriteResult put(String key, Object value, ConfigScope scope) throws ConfigException
     {
@@ -396,6 +368,11 @@ public class ConfigCursorImpl implements ConfigCursor
             {
             result = layeredConfig.put(fullPath, (byte[]) value, scope);
             }
+        else if (value instanceof SecretValue)
+            {
+            // secret by its source; before 0.9.2 it was stored as String.valueOf(value), the object's identity text
+            result = layeredConfig.put(fullPath, (SecretValue) value, scope);
+            }
         else
             {
             result = layeredConfig.put(fullPath, String.valueOf(value), scope);
@@ -405,7 +382,6 @@ public class ConfigCursorImpl implements ConfigCursor
         return result;
     }
 
-    /** {@inheritDoc} */
     @Override
     public void setValue(Object value) throws ConfigException
     {
@@ -453,6 +429,7 @@ public class ConfigCursorImpl implements ConfigCursor
         if (value instanceof Number) return ConfigEntryType.NUMBER;
         if (value instanceof List) return ConfigEntryType.MULTIPLE_STRINGS;
         if (value instanceof byte[]) return ConfigEntryType.BYTES;
+        if (value instanceof SecretValue) return AbstractConfiguration.entryTypeOf((SecretValue) value);
         return ConfigEntryType.STRING;
         }
 }

@@ -4,10 +4,16 @@ import org.metabit.platform.support.config.ConfigFeature;
 import org.metabit.platform.support.config.interfaces.FactorySettings;
 import org.metabit.platform.support.config.interfaces.ConfigLoggingInterface;
 
-import java.io.FileOutputStream;
+import org.metabit.platform.support.config.spi.LogSafe;
+
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.PrintWriter;
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardOpenOption;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
@@ -21,6 +27,7 @@ public class InternalLogger implements ConfigLoggingInterface
     private OutputStream out;
     private PrintWriter writer;
     private boolean shouldClose;
+    private String initProblem;
     private final DateTimeFormatter dtf = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS");
 
     public InternalLogger(String target)
@@ -45,7 +52,8 @@ public class InternalLogger implements ConfigLoggingInterface
     public boolean init(FactorySettings settings)
     {
         this.logLevel = settings.getInteger(ConfigFeature.LOGLEVEL_NUMBER);
-        
+        this.initProblem = null;
+
         try
         {
             if ("stdout".equalsIgnoreCase(target))
@@ -66,13 +74,34 @@ public class InternalLogger implements ConfigLoggingInterface
             }
             else if (target.startsWith("file:"))
             {
-                String filename = target.substring(5);
-                out = new FileOutputStream(filename, true);
+                Path file;
+                String refusal;
+                try
+                {
+                    file = Paths.get(target.substring(5));
+                    refusal = checkFile(file);
+                }
+                catch (InvalidPathException e)
+                {
+                    file = null;
+                    refusal = "not a valid path";
+                }
+                if (refusal != null)
+                {
+                    initProblem = refusal;
+                    return false;
+                }
+                out = Files.newOutputStream(file, StandardOpenOption.CREATE, StandardOpenOption.APPEND, StandardOpenOption.WRITE);
                 shouldClose = true;
+                writer = new PrintWriter(out, true);
+                // a relative path depends on the working directory: say where the file is, once
+                info("mConfig log file "+LogSafe.text(file.toAbsolutePath().toString())+" (LOGGING_REDIRECT_TARGET "+LogSafe.text(target)+")");
+                return true;
             }
             else
             {
                 // Fallback to stderr
+                initProblem = "not one of stdout, stderr, quiet, file:<path>; stderr is used";
                 out = System.err;
                 shouldClose = false;
             }
@@ -80,10 +109,38 @@ public class InternalLogger implements ConfigLoggingInterface
         }
         catch (IOException e)
         {
-            // Silent failure as per README
+            initProblem = "the file could not be opened: "+LogSafe.text(String.valueOf(e.getMessage()));
             return false;
         }
         return true;
+    }
+
+    /**
+     * the rule for a log file, the same whichever way the target arrived (code, runtime settings, component file):
+     * the write must go to a regular file. An existing target that is something else (a directory, a device, a FIFO,
+     * whose opening for writing blocks until some process reads from it) is refused; a symbolic link counts as what it
+     * points to. A relative path is
+     * resolved against the working directory; {@link #init(FactorySettings)} logs the resolved path once at INFO.
+     *
+     * @param file the log file
+     * @return why the file is refused; null if it is accepted
+     */
+    static String checkFile(Path file)
+    {
+        if (file.toString().isEmpty())
+            return "no file name";
+        if (Files.exists(file) && !Files.isRegularFile(file))
+            return "it exists but is not a regular file";
+        return null;
+    }
+
+    /**
+     * @return why {@link #init(FactorySettings)} refused the target, or a note if it fell back to stderr; null if
+     *         there is nothing to report. Holds no outside text unescaped.
+     */
+    public String getInitProblem()
+    {
+        return initProblem;
     }
 
     @Override

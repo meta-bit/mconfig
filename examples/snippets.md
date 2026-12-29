@@ -4,9 +4,9 @@ Audience: developers and AI coding assistants who need working mConfig code **no
 
 This file holds the templates. Two companions hold the rest:
 
-- [Snippets reference](../documentation/src/site/markdown/snippets.md): exact API names, schema
+- [API quick reference](../documentation/src/site/markdown/api-quick-reference.md): exact API names, schema
   fields, feature settings, scopes. Look things up there.
-- [Better practice: replace this with that](../documentation/src/site/markdown/38_code_improvements.md):
+- [Better practice: replace this with that](../documentation/src/site/markdown/code-improvements.md):
   what to replace in existing code, with and without mConfig.
 
 **The Java templates are compiled.** Each Java block marked "source:" is a copy of a region in a
@@ -54,7 +54,7 @@ Pick exactly one bundle:
 
 ```xml
 <properties>
-    <mconfig.version>0.9.1</mconfig.version>
+    <mconfig.version>0.9.2</mconfig.version>
 </properties>
 
 <dependencies>
@@ -70,7 +70,7 @@ Pick exactly one bundle:
 ### Gradle (Kotlin DSL)
 
 ```kotlin
-val mconfigVersion = "0.9.1"
+val mconfigVersion = "0.9.2"
 
 dependencies {
     implementation("org.metabit.platform.support.config:mconfigstandard:$mconfigVersion")
@@ -83,6 +83,7 @@ dependencies {
 |---------------------------------------|---------------------------------------------------|
 | `mconfigsourceenvvar`                 | Environment variables → `SESSION` scope           |
 | `mconfigsourcekubernetes`             | ConfigMaps / Secrets, zero extra dependencies     |
+| `mconfigsourcemountedsecrets`         | Docker/Podman secrets, systemd credentials (in `mconfigstandard`) |
 | `mconfigsourcevault`                  | HashiCorp Vault KV v1/v2                          |
 | `mconfigsourceawssecretsmanager`      | AWS Secrets Manager                               |
 | `mconfigmapper`                       | POJO ↔ configuration mapping                      |
@@ -119,7 +120,7 @@ Maven assembly: own descriptor `src/assembly/jar-with-dependencies-merged-servic
 ```
 Maven shade: `<transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>`.
 Gradle Shadow: `shadowJar { mergeServiceFiles() }`. Details:
-[Packaging as a single JAR](../documentation/src/site/markdown/13_getting_started.md#138-packaging-as-a-single-jar).
+[Packaging as a single JAR](../documentation/src/site/markdown/getting-started.md#packaging-as-a-single-jar).
 
 ---
 
@@ -171,7 +172,7 @@ Configuration net = ConfigUtil.quickConfig("ACME", "demoApp", "network");
 
 **This is the mConfig way. Defaults belong here, never at the call site.**
 The fields and their rules are explained in the
-[reference](../documentation/src/site/markdown/snippets.md#2-schema-fields-and-gotchas).
+[reference](../documentation/src/site/markdown/api-quick-reference.md#schema-fields-and-gotchas).
 
 `src/main/resources/.config/ACME/demoApp/network.mconfig-schema.json`
 
@@ -301,14 +302,14 @@ ConfigFactory factory = ConfigFactoryBuilder.create("ACME", "demoApp")
 
 ### 5.1 Generic mounted-volume override (works with any orchestrator)
 
-`ADDITIONAL_*_DIRECTORIES` entries take the form `[SCOPENAME ":"] PATH`.
+The filesystem module's `FILES_ADDITIONAL_*_DIRECTORIES` entries (`FilesystemFeatures`) take the form `[SCOPENAME ":"] PATH`.
 They are *prepended* to the search list of their scope; unavailable paths are ignored,
 so the same build runs unchanged on a laptop.
 
 <!-- snippet: RuntimeSnippets.java#container-directories -->
 ```java
 ConfigFactory factory = ConfigFactoryBuilder.create("ACME", "demoApp")
-        .setFeature(ConfigFeature.ADDITIONAL_RUNTIME_DIRECTORIES,
+        .setFeature(FilesystemFeatures.ADDITIONAL_RUNTIME_DIRECTORIES,
                     List.of("HOST:/etc/demoapp", "USER:/var/run/demoapp/config"))
         .setFeature(ConfigFeature.UPDATE_CHECK_FREQUENCY_MS, 2000)
         .build();
@@ -382,8 +383,56 @@ ConfigFactory factory = ConfigFactoryBuilder.create("ACME", "demoApp").build();
 Configuration net = factory.getConfig("network");
 int port = net.getInteger("server.port");            // flat .properties key → literal dots
 SecretValue dbPassword = net.getSecret("db.password"); // file /etc/secrets/network/db.password
-try { useCredential(dbPassword.getChars()); } finally { dbPassword.erase(); }
+char[] chars = dbPassword.getChars();                // a copy, owned by the caller
+try { useCredential(chars); } finally { java.util.Arrays.fill(chars, '\0'); dbPassword.erase(); }
 ```
+
+### 5.3 Docker/Compose, Podman and systemd secrets
+
+Since 0.9.2, with `mconfigsourcemountedsecrets` (part of `mconfigstandard`). Declare the directories in
+`MOUNTED_SECRETS_DIRECTORIES`; nothing is detected automatically. Entries: `DIR` (`DIR/<config>/<key>`),
+`CONFIG=DIR` (flat: every file is a key of `CONFIG`) or `CONFIG=DIR/PREFIX*` (flat, only files starting with
+`PREFIX`, which is removed from the key). Scope `SESSION` unless given (`HOST:admin=...`); absolute paths only. Every
+value is a secret and ranks above an environment variable of the same key. systemd: use
+`/run/credentials/<unit>`, the directory `$CREDENTIALS_DIRECTORY` names. The same entry also goes into the component
+file: `MOUNTED_SECRETS_DIRECTORIES=admin=/run/secrets/admin_*,db=/run/secrets/db_*`.
+
+<!-- snippet: RuntimeSnippets.java#declared-secrets -->
+```java
+// Compose/Podman: /run/secrets/admin_password -> configuration "admin", key "password"
+try (ConfigFactory factory = ConfigFactoryBuilder.create("ACME", "demoApp")
+        .setFeature(MountedSecretsFeatures.DIRECTORIES,
+                    List.of("admin=/run/secrets/admin_*", "db=/run/secrets/db_*"))
+        .build())
+    {
+    SecretValue password = factory.getConfig("admin").getSecret("password");
+    char[] chars = password.getChars();
+    try
+        {
+        dataSource.connect("admin", chars);
+        }
+    finally
+        {
+        java.util.Arrays.fill(chars, '\0');
+        password.erase();
+        }
+    }
+```
+
+```yaml
+# compose.yaml
+services:
+  demo-app:
+    secrets: [admin_password, db_password]   # /run/secrets/admin_password, /run/secrets/db_password
+secrets:
+  admin_password:
+    file: ./secrets/admin_password.txt
+  db_password:
+    file: ./secrets/db_password.txt
+```
+
+A Compose file secret is a bind mount of one file: an in-place write on the host reaches the running process, a
+replacement by rename does not. Swarm and Podman secrets and systemd credentials change only with a restart.
 
 ---
 
@@ -426,6 +475,9 @@ Notes:
   default lists all scopes, `RUNTIME` included; drop `RUNTIME` from the list if changes your own code
   makes should not notify listeners.
 - Force an immediate re-read yourself with `net.reload()` (throws `ConfigCheckedException`).
+- Values that only make sense together (`db/host` and `db/port`): two reads can straddle a change. Keep them in one
+  entry (`db/url`), or read them together into an immutable object and build it anew in the listener
+  ([Updates: values that belong together](../documentation/src/site/markdown/updates.md#values-that-belong-together)).
 
 ---
 
@@ -522,9 +574,9 @@ Creating files and directories that do not exist yet:
 
 <!-- snippet: RuntimeSnippets.java#write-create -->
 ```java
+// the first write creates the configuration file by itself, where its scope has a writable directory
 ConfigFactory factory = ConfigFactoryBuilder.create("ACME", "demoApp")
-        .setFeature(ConfigFeature.AUTOMATIC_CONFIG_CREATION, true)  // create the config file
-        .setFeature(ConfigFeature.CREATE_MISSING_PATHS, true)       // create parent directories
+        .setFeature(ConfigFeature.CREATE_MISSING_PATHS, true)       // also create missing directories
         .setFeature(ConfigFeature.WRITE_SYNC, true)                 // write through immediately
         .build();
 ```
@@ -572,7 +624,6 @@ class NetworkConfigTest
         builder.setTestMode(true);
         builder.setTestConfigPaths(ConfigScope.USER, List.of(tempDir.toAbsolutePath().toString()));
         builder.setFeature(ConfigFeature.CREATE_MISSING_PATHS, true);
-        builder.setFeature(ConfigFeature.AUTOMATIC_CONFIG_CREATION, true);
 
         try (ConfigFactory factory = builder.build())
             {
@@ -654,7 +705,13 @@ for (ConfigEntry candidate : cfg.getEntryTrace("server/port"))
     {
     System.out.printf("%-12s %s  %s%n", candidate.getScope(), candidate.getURI(), candidate.getValidationResult());
     }
+
+// 8. the same as text for people: entry in use, rejected values and schema default marked, secrets redacted
+System.out.print(ConfigUtil.traceKey(cfg, "server/port"));
 ```
+
+On the command line: `mconfig <company>:<app>:<config> get <key> --trace` (since 0.9.2). `getEntryTrace()` and
+`ConfigUtil.traceKey()` work on the `mconfigutil` views too (since 0.9.2); `withOverrides()` lists the override first.
 
 Entry URIs of JSON, YAML and TOML files point at the entry with a JSON Pointer (`…/network.json#/server/port`,
 since 0.9.0).
@@ -753,7 +810,7 @@ public class ConnectorService
 ```
 
 Coming from Spring and looking for `${...}` placeholders or profiles? See the
-[FAQ](../documentation/src/site/markdown/43_faq.md).
+[FAQ](../documentation/src/site/markdown/faq.md).
 
 ---
 
@@ -805,7 +862,7 @@ mapper.saveTo(cfg, Path.of("/tmp/host-only.json"), EnumSet.of(ConfigScope.HOST))
 
 The adapters are read-only views that help with transition; they are not a second facade.
 What they do and do not do:
-[Utilities and Adapters](../documentation/src/site/markdown/39_utilities_and_adapters.md).
+[Utilities and Adapters](../documentation/src/site/markdown/utilities-and-adapters.md).
 
 <!-- snippet: RuntimeSnippets.java#adapters -->
 ```java

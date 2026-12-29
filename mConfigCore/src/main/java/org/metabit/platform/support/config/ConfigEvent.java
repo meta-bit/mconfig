@@ -17,8 +17,6 @@ import java.util.Map;
  * <p>
  * API stability: <b>evolving</b>. May change within 0.9.x, with a deprecation first (new kinds and fields are
  * added as events are extended).
- *
- * @version $Id: $Id
  */
 public interface ConfigEvent
 {
@@ -130,6 +128,16 @@ public interface ConfigEvent
          * @since 0.8.16
          */
         SOURCE_UNAVAILABLE,
+        /**
+         * something mConfig found was deliberately not used, because a setting or rule excludes it; lower-precedence
+         * sources may then supply the value instead. The detail code names what was ignored and why, e.g.
+         * {@code JAR_SHARED_LEVEL_DEPENDENCY_IGNORED} (a file at the shared class path level in a dependency JAR,
+         * with {@code JAR_SHARED_LEVEL_APPLICATION_ONLY}). Unlike {@code SKIPPED_*}, the thing could be read; unlike
+         * {@code VALUE_REJECTED}, no check failed. The WARNING is recorded also at {@code EVENTS_DETAIL_LEVEL}
+         * {@code FAILURES_ONLY}.
+         * @since 0.9.2
+         */
+        IGNORED,
 
         // PARSE
         FAILED_GENERIC,

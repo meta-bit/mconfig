@@ -1,6 +1,7 @@
 package org.metabit.platform.support.config.impl;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.metabit.platform.support.config.*;
 import org.metabit.platform.support.config.interfaces.ConfigModuleDescriptor;
 
@@ -13,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * MLIB-169, phase 1: each factory has a feature catalogue of its own; a module seen by one factory is unknown to
- * another. Phase 0: the logger is chosen before the component file is read.
+ * another. The logger is chosen after the component file is read (phase 3).
  */
 class FeatureCatalogueTest
 {
@@ -47,9 +48,12 @@ class FeatureCatalogueTest
             }
         }
 
-    /** documented behaviour: logger choice settings in the component file have no effect (the logger exists first). */
+    /**
+     * the component file's redirect target takes effect (the logger is chosen after the file); its relative path is
+     * resolved against the working directory, and the resolved path is logged.
+     */
     @Test
-    void loggerSettingFromTheComponentFileIsNotHonoured() throws Exception
+    void redirectTargetFromTheComponentFileIsUsed() throws Exception
         {
         Path target = Paths.get("target/mlib169-logger-from-component-file.log"); // named in the test resource
         Files.deleteIfExists(target);
@@ -57,23 +61,28 @@ class FeatureCatalogueTest
         b.setTestMode(true);
         try (ConfigFactory factory = b.build())
             {
-            factory.getConfig("anything");
-            }
-        catch (ConfigException expected)
-            {
-            // no such configuration; only the logger matters here
-            }
-        assertFalse(Files.exists(target), "the redirect target from the component file must not be used");
-
-        // control: the same value from code is used, so the path form itself works
-        DefaultConfigFactoryBuilder fromCode = new DefaultConfigFactoryBuilder("ACME", "loggerFromCodeApp");
-        fromCode.setTestMode(true);
-        fromCode.setFeature(ConfigFeature.LOGGING_REDIRECT_TARGET, "file:"+target);
-        try (ConfigFactory factory = fromCode.build())
-            {
-            assertTrue(Files.exists(target), "set in code, the redirect target is used");
+            assertTrue(Files.exists(target), "the redirect target from the component file is used");
+            String content = new String(Files.readAllBytes(target), java.nio.charset.StandardCharsets.UTF_8);
+            assertTrue(content.contains("mConfig log file "+target.toAbsolutePath()), "the resolved path is logged: "+content);
             }
         Files.deleteIfExists(target);
+        }
+
+    /** code wins over the component file. */
+    @Test
+    void absoluteRedirectTargetFromCodeWinsOverTheFile(@TempDir Path tmp) throws Exception
+        {
+        Path relativeTarget = Paths.get("target/mlib169-logger-from-component-file.log"); // named in the test resource
+        Files.deleteIfExists(relativeTarget);
+        Path fromCodeTarget = tmp.resolve("code-wins.log");
+        DefaultConfigFactoryBuilder fromCode = new DefaultConfigFactoryBuilder("ACME", "loggerFromFileApp");
+        fromCode.setTestMode(true);
+        fromCode.setFeature(ConfigFeature.LOGGING_REDIRECT_TARGET, "file:"+fromCodeTarget.toAbsolutePath());
+        try (ConfigFactory factory = fromCode.build())
+            {
+            assertTrue(Files.exists(fromCodeTarget), "set in code, the code's redirect target is used");
+            assertFalse(Files.exists(relativeTarget), "the file's redirect target is not used when code set one");
+            }
         }
 
     private static ConfigFactorySettings settingsOf(ConfigFactory factory) throws Exception

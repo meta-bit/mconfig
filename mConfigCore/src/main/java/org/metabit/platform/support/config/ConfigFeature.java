@@ -12,9 +12,11 @@ import java.util.stream.Collectors;
 /**
  * features which can be set for mConfig
  * <p>
+ * These are core's settings, which apply whatever modules are installed. Modules define their own, with a prefix of
+ * their own: e.g. the filesystem module's {@code FilesystemFeatures} ({@code FILES_ADDITIONAL_USER_DIRECTORIES},
+ * {@code FILES_MAX_SIZE}, ...; part of this enum before 0.9.2), {@code VaultFeatures}, {@code MountedSecretsFeatures}.
+ * <p>
  * implementation note: any changes here must be reflected with default settings in ConfigFactoryBuilder.initDefaultSettings().
- *
- * @version $Id: $Id
  */
 @SuppressWarnings("MagicNumber") // this is our enum where we *define* defaults. they belong here.
 public enum ConfigFeature implements ConfigFeatureInterface
@@ -44,7 +46,15 @@ public enum ConfigFeature implements ConfigFeatureInterface
     SUB_PATH,
     /**
      * the user ID the program runs under. not necessarily the ID of the person using the software!
+     * <p>
+     * Since 0.9.2 a read gives the display value of the fact {@link ConfigFactKey#USER}; set explicitly, it asserts
+     * that fact (see {@link #HOSTNAME}).
+     *
+     * @deprecated since 0.9.2: a fact, not a setting. Read {@code ConfigFactory.getFacts().get(ConfigFactKey.USER)}
+     * (in a module: the context's {@code getFacts()}); assert it with
+     * {@code ConfigFactoryBuilder.setFact(ConfigFactKey.USER, …)}. Removed by 0.9.10.
      */
+    @Deprecated
     CURRENT_USER_ID,
     /**
      * Test mode can be disabled for specific builders, to increase security.
@@ -129,31 +139,6 @@ public enum ConfigFeature implements ConfigFeatureInterface
 
 
     /**
-     * a list of additional directories for the filesystem storage to look in
-     * for the RUNTIME scope.
-     * <p>
-     * Format: <code>[SCOPENAME ":"] PATH</code>
-     * e.g. "APPLICATION:C:/myconfig" or simply "/etc/myapp" (defaults to RUNTIME scope)
-     * <p>
-     * paths starting with "./" as seen as relative to the current working directory.
-     * These get priority over the default directories of their respective scope (prepended to search list).
-     * Invalid or locally unavailable paths are ignored.
-     */
-    ADDITIONAL_RUNTIME_DIRECTORIES,
-    /**
-     * a list of additional directories for the filesystem storage to look in
-     * for the USER scope.
-     * <p>
-     * Format: <code>[SCOPENAME ":"] PATH</code>
-     * e.g. "APPLICATION:C:/myconfig" or simply "~/.myapp" (defaults to USER scope)
-     * <p>
-     * paths starting with "./" as seen as relative to the current working directory.
-     * These get priority over the default directories of their respective scope (prepended to search list).
-     * Invalid or locally unavailable paths are ignored.
-     */
-    ADDITIONAL_USER_DIRECTORIES,
-
-    /**
      * when reading config *files*, this list is the order in which formats are tested for availability.
      * The entries are expected to match the value returned from ConfigFileFormatInterface.getFormatID().
      * <p>
@@ -215,7 +200,7 @@ public enum ConfigFeature implements ConfigFeatureInterface
     TRIM_TEXTVALUE_SPACES,
 
     /**
-     * provide all the config Schemes before creating a config factory.
+     * provide all the config schemas before creating a config factory.
      * parameter type must be Map&lt;String,ConfigSchema&gt;
      */
     CONFIG_SCHEMA_LIST,
@@ -306,19 +291,20 @@ public enum ConfigFeature implements ConfigFeatureInterface
      */
     WRITE_SYNC,
     /**
-     * if for the given scope no matching config is found, should mConfig keep searching in the more general
-     * scope levels? default: true.
+     * intended: whether a lookup continues into the more general scopes when a scope has no value.
      * <p>
-     * If false, only the PRODUCT scope is considered as a fallback (this usually contains defaults).
+     * <b>Has no effect:</b> mConfig does not read it. A lookup always continues through all scopes, highest priority
+     * first, down to the schema default. To read from some scopes only, pass them:
+     * {@code getConfigEntryFromFullKey(key, scopes)}. Whether it is implemented or removed is decided for 0.9.4.
      */
     FALLBACKS_ACROSS_SCOPES,
     /**
-     * when writing, do we stick strictly to the scope specified - or do we allow a fallback?
-     * default: false.
+     * intended: whether a write that is not possible in its scope may move to a more specific scope.
      * <p>
-     * if true, if no write within the specified scope is possible,
-     * we try *more specific* scopes. By default, this goes up to but excluding RUNTIME.
-     * Principle of Least Surprise, here: we'd expect written values to be persistent.
+     * <b>Has no effect:</b> mConfig does not read it. A write stays in its scope: {@code put(key, value, scope)} writes
+     * there or is refused, and {@code put(key, value, scopes)} writes to the highest-priority scope of the set without
+     * trying the others. {@code findWriteTarget(key, scope)} tells beforehand where a write would go. Whether it is
+     * implemented or removed is decided for 0.9.4.
      */
     WRITE_FALLBACK_ACROSS_SCOPES,
 
@@ -368,11 +354,6 @@ public enum ConfigFeature implements ConfigFeatureInterface
      * default: false
      */
     EXCEPTION_WHEN_CONFIGURATION_NOT_FOUND,
-    /**
-     * a list of Strings, where you specify additional filename extensions to look for when
-     * config filenames are read. String format is:
-     */
-    FILENAME_EXTENSION_MAPPINGS,
 
     /**
      * list of module IDs to disable.
@@ -381,7 +362,9 @@ public enum ConfigFeature implements ConfigFeatureInterface
     DISABLED_MODULE_IDS,
     /**
      * redirect internal mConfig logging output.
-     * values: "stderr", "stdout", "quiet", "file:"+filename
+     * values: "stderr", "stdout", "quiet", "file:"+path. A relative path is resolved against the working directory,
+     * and the resolved path is logged. The target must be a regular file or a symbolic link to one (since 0.9.2);
+     * anything else that exists there is refused, and another logger is used.
      */
     LOGGING_REDIRECT_TARGET,
     /**
@@ -397,7 +380,8 @@ public enum ConfigFeature implements ConfigFeatureInterface
     ENABLE_SELF_CONFIGURATION,
     /**
      * allow the application to register POLICY-scope locations itself, outside test mode:
-     * {@code POLICY:} entries in {@link #ADDITIONAL_RUNTIME_DIRECTORIES} / {@link #ADDITIONAL_USER_DIRECTORIES},
+     * {@code POLICY:} entries in the filesystem module's {@code FILES_ADDITIONAL_RUNTIME_DIRECTORIES} /
+     * {@code FILES_ADDITIONAL_USER_DIRECTORIES} or the mounted-secrets module's {@code MOUNTED_SECRETS_DIRECTORIES},
      * a secret access instance at scope POLICY, or a POLICY source added with {@code ConfigFactoryBuilder.addSource()}.
      * Without it, such registrations fail with a {@link ConfigException}: POLICY is meant for administrator-controlled
      * locations, which mConfig derives from the operating system. Can only be set in code.
@@ -460,7 +444,7 @@ public enum ConfigFeature implements ConfigFeatureInterface
      */
     COMMENTS_WRITING,
     /**
-     * whether to write the description from the config scheme as a comment
+     * whether to write the description from the config schema as a comment
      * when an entry is created.
      * default: false.
      */
@@ -476,32 +460,35 @@ public enum ConfigFeature implements ConfigFeatureInterface
     UPDATE_CHECK_SCOPES,
 
     /**
-     * flag: should configurations be (automatically) created on write access, if not existing?
-     * if configuration not found, create it (in the most specific location found writable) - also, create directories.
+     * intended: whether a write creates a configuration that does not exist yet.
+     * <p>
+     * <b>Has no effect:</b> mConfig does not read it. A write always creates the configuration when its scope has a
+     * writable location ({@code findWriteTarget(key, scope)} tells which); missing directories are created only with
+     * {@link #CREATE_MISSING_PATHS}. Whether it is implemented or removed is decided for 0.9.4.
      */
     AUTOMATIC_CONFIG_CREATION,
     /**
-     * flag: should configurations automatically be loaded, before first read access? default: true!
+     * intended: whether configurations are loaded before the first read.
+     * <p>
+     * <b>Has no effect:</b> mConfig does not read it. {@code getConfig()} reads the configuration when it is called;
+     * changes arrive later through the update checks.
+     *
+     * @deprecated since 0.9.2: never read. Remove it from code and files; nothing changes. Removed in 0.9.3.
      */
+    @Deprecated
     AUTOMATIC_CONFIG_LOADING,
 
     /**
-     * flag: should configurations be buffered im memory, if possible? default: true.
-     * if set to false, each access will cause several config sources to be checked. Consider leaving it enabled,
-     * and using the reload/flush call instead.
-     */
-    CACHE_CONFIGS,
-
-    /**
-     * flag: the filesystem storage searches none of its standard directories (user, application, host, POLICY ones),
-     * only those given in {@link #ADDITIONAL_RUNTIME_DIRECTORIES} and {@link #ADDITIONAL_USER_DIRECTORIES}.
-     * For tools that look at one directory only, e.g. {@code mconfig --exclusive}. Other storages are not affected;
-     * limit them with {@link #STORAGE_TYPE_PRIORITIES} and {@link #STORAGE_TYPE_ALLOW_ALL_STORAGES}.
-     * Not used in test mode, which has its own directories.
+     * intended: whether configurations are kept in memory.
      * <p>
-     * Code only: it also leaves out the POLICY directories. Default: false. Implemented since 0.9.1 (no effect before).
+     * <b>Has no effect:</b> mConfig does not read it. A factory always keeps the configurations it created and hands
+     * out the same instance for the same name while it is in use; the update checks keep it current, and
+     * {@code reload()} re-reads it.
+     *
+     * @deprecated since 0.9.2: never read. Remove it from code and files; nothing changes. Removed in 0.9.3.
      */
-    NO_DEFAULT_DIRECTORIES,
+    @Deprecated
+    CACHE_CONFIGS,
 
     /**
      * java Charset name for character set to use in text file interpretation.
@@ -510,39 +497,32 @@ public enum ConfigFeature implements ConfigFeatureInterface
     DEFAULT_TEXTFILE_CHARSET,
 
     /**
-     * the largest configuration or schema file read from the filesystem, in bytes. Default 16 MiB.
-     * <p>
-     * A larger file is refused as a whole, with a WARNING and an event; no partial layer. The bound is enforced while
-     * reading, so a file that grows, or a link to an endless device, cannot exceed it. Runtime settings and the
-     * component file may lower it; only code may raise it ({@link SettingOverride#USE_MINIMUM}). JAR resources are
-     * not limited (they ship with the program).
-     *
-     * @since 0.9.0
-     */
-    FILE_MAX_SIZE,
-
-    /**
-     * Linux: where a new HOST-scope configuration file is created, when a write needs one. {@code OPT} (default):
-     * {@code /etc/opt/<company>/<app>/}; {@code ETC}: {@code /etc/<app>/}, the traditional place of distribution
-     * packages. Only where new files go; which files win when reading is not changed ({@code /etc/<app>/} stays the
-     * lowest HOST location). If the directory cannot be used, mConfig tries the other writable HOST locations,
-     * highest-ranked first. Other values: as {@code OPT}, with a WARNING.
-     * <p>
-     * Why {@code OPT} by default: the company name avoids collisions between vendors' programs of the same name, and
-     * the location ranks above {@code /etc/<app>/}. XDG defines no place for writing system-wide configuration.
-     *
-     * @since 0.9.1
-     */
-    FILE_HOST_CREATE_LOCATION,
-
-    /**
      * Operating System we're running on. Detected automatically.
+     * <p>
+     * Since 0.9.2 a read gives the fact {@link ConfigFactKey#OS}, as the deprecated type
+     * {@code org.metabit.platform.support.osdetection.OperatingSystem}; set explicitly, it asserts that fact.
+     *
+     * @deprecated since 0.9.2: a fact, not a setting. Read {@code ConfigFactory.getFacts().get(ConfigFactKey.OS)} and
+     * convert with {@code org.metabit.platform.support.config.facts.OperatingSystem.fromName()} (in a module: the
+     * context's {@code getFacts()}); assert it with {@code ConfigFactoryBuilder.setFact(ConfigFactKey.OS, …)}; the
+     * platform itself: {@code PlatformDetection.operatingSystem()}. Removed by 0.9.10.
      */
+    @Deprecated
     CURRENT_PLATFORM_OS,
     /**
      * the hostname of the context the program runs in (hardware, container, ...).
      * Detected automatically when first read; null if it cannot be determined. Never fails the factory start.
+     * <p>
+     * Since 0.9.2 a read gives the display value of the fact {@link ConfigFactKey#HOST} ({@link ConfigFactory#getFacts()}),
+     * so a module's value (a Kubernetes pod name) shows here too. Set in code or by a runtime setting, it asserts the
+     * host like {@code ConfigFactoryBuilder.setFact(ConfigFactKey.HOST, …)}, unless {@code setFact} asserted it; the
+     * component file cannot set it.
+     *
+     * @deprecated since 0.9.2: a fact, not a setting. Read {@code ConfigFactory.getFacts().get(ConfigFactKey.HOST)}
+     * (in a module: the context's {@code getFacts()}); assert it with
+     * {@code ConfigFactoryBuilder.setFact(ConfigFactKey.HOST, …)}. Removed by 0.9.10.
      */
+    @Deprecated
     HOSTNAME;
 
 
@@ -585,9 +565,6 @@ public enum ConfigFeature implements ConfigFeatureInterface
         // if unset, priority of logging modules will tell which one to use (highest numerical priority value)
         LOGGING_TO_USE_IN_CONFIGLIB.valueType = ValueType.STRING;
         LOGGING_TO_USE_IN_CONFIGLIB.defaultValue = "";
-
-        ADDITIONAL_RUNTIME_DIRECTORIES.valueType = ValueType.STRINGLIST;
-        ADDITIONAL_USER_DIRECTORIES.valueType = ValueType.STRINGLIST;
 
         TRIM_TEXTVALUE_SPACES.valueType = ValueType.BOOLEAN;
         TRIM_TEXTVALUE_SPACES.defaultValue = Boolean.TRUE;
@@ -652,12 +629,12 @@ public enum ConfigFeature implements ConfigFeatureInterface
         WRITE_CONDENSED_FORMAT.defaultValue = Boolean.FALSE;
 
         //----------------------------------------------------------------------
-        FILE_FORMAT_READING_PRIORITIES.valueType = ValueType.STRINGLIST; // for writing
+        FILE_FORMAT_READING_PRIORITIES.valueType = ValueType.STRINGLIST;
         FILE_FORMAT_READING_PRIORITIES.defaultValue = new ArrayList<String>(Arrays.asList("DHALL", "TOML", "TOMLwithJackson", "YAML", "YAMLwithJackson", "JSON5", "JSON5withJackson", "JSON", "JSONwithJackson", "ASN1", "properties", "INI"));
 
         // we should not write DHALL; it is too complex, and we're likely to mess up the "source of truth". So we don't.
         // and we don't want to write INI unless explicitly asked for
-        FILE_FORMAT_WRITING_PRIORITIES.valueType = ValueType.STRINGLIST; // for reading
+        FILE_FORMAT_WRITING_PRIORITIES.valueType = ValueType.STRINGLIST;
         FILE_FORMAT_WRITING_PRIORITIES.defaultValue = new ArrayList<String>(Arrays.asList("TOML", "TOMLwithJackson", "YAML", "YAMLwithJackson", "JSON5", "JSON5withJackson", "JSON", "JSONwithJackson", "properties"));
 
         FILE_FORMAT_READING_ALLOW_ALL_FORMATS.valueType = ValueType.BOOLEAN;
@@ -667,7 +644,8 @@ public enum ConfigFeature implements ConfigFeatureInterface
 
         STORAGE_TYPE_PRIORITIES.valueType = ValueType.STRINGLIST;
         // the category order of mConfig's own storages (MLIB-169), by category, then storage ID; checked by
-        // StorageOrderTest. IN_MEMORY: RAM; SECRET_STORE_LOCAL: kubernetes-secret-mounts; SECRET_STORE_SHARED:
+        // StorageOrderTest. IN_MEMORY: RAM; SECRET_STORE_LOCAL: declared-secrets (MOUNTED_SECRETS_DIRECTORIES, ranks
+        // first by ID on purpose, MLIB-204 D1), kubernetes-secret-mounts; SECRET_STORE_SHARED:
         // aws-secrets, vault; DEPLOYMENT: envvar, kubernetes...; LOCAL: files, registry, registryjni; SHARED: zookeeper;
         // BUNDLED: JAR. (Secret accesses rank by the category their module declares, like storages.)
         // Within SESSION, envvar ranks above kubernetes-mounts on purpose (MLIB-180 decision 4): ConfigMap volumes are
@@ -675,7 +653,7 @@ public enum ConfigFeature implements ConfigFeatureInterface
         // `kubectl set env`, CI/CD), as in other systems. Both are DEPLOYMENT, so the storage-ID tie-break decides;
         // MountedVolumesRankTest pins the result. Secret volumes rank above both (their own category).
         STORAGE_TYPE_PRIORITIES.defaultValue = new ArrayList<String>(Arrays.asList("RAM",
-                "kubernetes-secret-mounts",
+                "declared-secrets", "kubernetes-secret-mounts",
                 "aws-secrets", "vault",
                 "envvar", "kubernetes", "kubernetes-fabric8", "kubernetes-mounts",
                 "files", "registry", "registryjni",
@@ -684,7 +662,6 @@ public enum ConfigFeature implements ConfigFeatureInterface
         STORAGE_TYPE_ALLOW_ALL_STORAGES.valueType = ValueType.BOOLEAN;
         STORAGE_TYPE_ALLOW_ALL_STORAGES.defaultValue = Boolean.TRUE;
 
-        FILENAME_EXTENSION_MAPPINGS.valueType = ValueType.STRINGLIST;
         AUTOMATIC_CONFIG_LOADING.valueType = ValueType.BOOLEAN;
         AUTOMATIC_CONFIG_CREATION.valueType = ValueType.BOOLEAN;
 
@@ -699,8 +676,6 @@ public enum ConfigFeature implements ConfigFeatureInterface
 
         CACHE_CONFIGS.valueType = ValueType.BOOLEAN;
         WRITE_SYNC.valueType = ValueType.BOOLEAN;
-        NO_DEFAULT_DIRECTORIES.valueType = ValueType.BOOLEAN;
-        NO_DEFAULT_DIRECTORIES.defaultValue = Boolean.FALSE;
 
         ALLOW_MCONFIG_RUNTIME_SETTINGS.valueType = ValueType.BOOLEAN;
         ALLOW_MCONFIG_RUNTIME_SETTINGS.defaultValue = Boolean.FALSE;
@@ -735,19 +710,10 @@ public enum ConfigFeature implements ConfigFeatureInterface
         LENIENT_BOOLEAN_CONVERSION.valueType = ValueType.BOOLEAN;
         LENIENT_BOOLEAN_CONVERSION.defaultValue = Boolean.FALSE;
 
-        FILE_MAX_SIZE.valueType = ValueType.NUMBER;
-        FILE_MAX_SIZE.defaultValue = 16*1024*1024;
-        // a limit against outside data: files and environment may tighten it, only code may loosen it (MLIB-181)
-        FILE_MAX_SIZE.settingOverride = SettingOverride.USE_MINIMUM;
-
-        FILE_HOST_CREATE_LOCATION.valueType = ValueType.STRING;
-        FILE_HOST_CREATE_LOCATION.defaultValue = "OPT";
-
         // security-relevant features: who may set them (see SettingLevel)
         ALLOW_MCONFIG_RUNTIME_SETTINGS.settingLevel = SettingLevel.CODE_ONLY;     // the delegation itself
         ENABLE_SELF_CONFIGURATION.settingLevel = SettingLevel.CODE_ONLY;          // would be circular
         ALLOW_APPLICATION_POLICY_LOCATIONS.settingLevel = SettingLevel.CODE_ONLY;
-        NO_DEFAULT_DIRECTORIES.settingLevel = SettingLevel.CODE_ONLY;             // leaves out the POLICY directories too
         TEST_ENVIRONMENT.settingLevel = SettingLevel.CODE_ONLY;                   // a map; set by setTestEnvironment()
         // each component is responsible for its own test mode; the main application can lock all down with forbidTestMode().
         // Code wins over files, so a file cannot undo a lockdown set in code.
@@ -776,45 +742,30 @@ public enum ConfigFeature implements ConfigFeatureInterface
     private SettingLevel settingLevel = SettingLevel.COMPONENT;
     private SettingOverride settingOverride = SettingOverride.REPLACE;
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public SettingLevel getSettingLevel()
     {
         return settingLevel;
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public SettingOverride getSettingOverride()
     {
         return settingOverride;
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public ValueType getValueType()
     {
         return valueType;
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public Class<?> getClassType()
     {
         return classType;
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public Object getDefaultValue()
     {
@@ -867,11 +818,6 @@ public enum ConfigFeature implements ConfigFeatureInterface
         return valueType;
         }
 
-    /**
-     * <p>getDefault.</p>
-     *
-     * @return a {@link java.lang.Object} object
-     */
     public Object getDefault() { return defaultValue; }
 
     /**

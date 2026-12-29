@@ -14,8 +14,6 @@ import java.net.URI;
  * <p>
  * Two locations compare equal only if they come from the same implementation and have the same storage and handle;
  * scope is not part of equality.
- *
- * @version $Id: $Id
  */
 public interface ConfigLocation
 {

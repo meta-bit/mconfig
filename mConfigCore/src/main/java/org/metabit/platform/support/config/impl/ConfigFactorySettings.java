@@ -21,8 +21,6 @@ import java.util.regex.Pattern;
  * The possible keys are listed in the ConfigFactory.Feature enum.
  * This is providing type-safe access for these features, to fail early if something is amiss.
  * the getters will return null if feature is not set, except for the boolean (default false).
- *
- * @version $Id: $Id
  */
 public class ConfigFactorySettings implements FactorySettings
 {
@@ -77,15 +75,12 @@ public class ConfigFactorySettings implements FactorySettings
         return (catalogue != null) ? catalogue.isDeprecatedAlias(name) : ConfigFeatureRegistry.isDeprecatedAlias(name);
         }
 
-    // HOSTNAME is determined on first read, not at construction: the lookup may fail or wait for DNS.
-    // Kept apart from the settings map, so a read from another thread does not modify it.
-    private          HostNameResolver hostNameResolver = HostNameResolver.standard();
-    private volatile String           hostName;
-    private volatile boolean          hostNameDetermined;
+    // HOSTNAME, CURRENT_USER_ID and CURRENT_PLATFORM_OS are facts masquerading as features (MLIB-157 D6; deprecated
+    // since 0.9.2): unless set explicitly, reads are answered by the facts, where the host name is determined on first
+    // read (the lookup may fail or take long). The facts belong to the factory; the builder gives each factory its own
+    // (useFacts).
+    private volatile ConfigFactsImpl facts = ConfigFactsImpl.standard();
 
-    /**
-     * <p>Constructor for ConfigFactorySettings.</p>
-     */
     public ConfigFactorySettings() { initDefaults(this); }
 
     /**
@@ -151,11 +146,6 @@ public class ConfigFactorySettings implements FactorySettings
         @Override public ConfigFeatureInterface lookupFeature(String name) { return s.lookupFeature(name); }
     }
 
-    /**
-     * <p>initDefaults.</p>
-     *
-     * @param cfs a {@link org.metabit.platform.support.config.impl.ConfigFactorySettings} object
-     */
     public static void initDefaults(ConfigFactorySettings cfs)
         {
         // core features first, directly: they register themselves only when ConfigFeature is initialised, which may
@@ -207,12 +197,39 @@ public class ConfigFactorySettings implements FactorySettings
         return (feature != null) && isExplicitlySet(feature.name());
         }
 
+    @SuppressWarnings("deprecation") // the fact-like features are answered here until they are removed
     private Object get(ConfigFeatureInterface feature)
         {
         Object value = settings.get(feature);
         if (value == null && feature == ConfigFeature.HOSTNAME)
-            return determineHostName();
+            return factValue(ConfigFactKey.HOST);
+        if (value == null && feature == ConfigFeature.CURRENT_USER_ID)
+            return factValue(ConfigFactKey.USER);
+        if (value == null && feature == ConfigFeature.CURRENT_PLATFORM_OS)
+            {
+            // the fact, as the feature's (deprecated) type; null if the operating system is not known
+            String os = factValue(ConfigFactKey.OS);
+            return (os == null) ? null : org.metabit.platform.support.osdetection.OperatingSystem.of(
+                    org.metabit.platform.support.config.facts.OperatingSystem.fromName(os));
+            }
         return value;
+        }
+
+    private String factValue(ConfigFactKey key)
+        {
+        return facts.get(key).map(ConfigFact::getDisplayValue).orElse(null);
+        }
+
+    /** @return the facts that answer {@code HOSTNAME} and {@code CURRENT_USER_ID} when they are not set explicitly */
+    ConfigFactsImpl facts()
+        {
+        return facts;
+        }
+
+    /** @param factoryFacts the facts of the factory being built */
+    void useFacts(ConfigFactsImpl factoryFacts)
+        {
+        this.facts = factoryFacts;
         }
 
     /**
@@ -227,32 +244,16 @@ public class ConfigFactorySettings implements FactorySettings
         return null;
         }
 
-    private String determineHostName()
-        {
-        if (!hostNameDetermined)
-            {
-            hostName = hostNameResolver.resolve(); // a concurrent first read may resolve twice; harmless
-            hostNameDetermined = true;
-            }
-        return hostName;
-        }
-
     /**
      * replace the host name determination; for tests.
+     *
+     * @param detection supplies the host name; null for none
      */
-    void setHostNameResolver(final HostNameResolver resolver)
+    void setHostDetection(final java.util.function.Supplier<String> detection)
         {
-        hostNameResolver = resolver;
-        hostNameDetermined = false;
-        hostName = null;
+        facts.setDetection(ConfigFactKey.HOST, detection, ConfigFact.Stability.UNKNOWN);
         }
 
-    /**
-     * <p>isSet.</p>
-     *
-     * @param feature a {@link org.metabit.platform.support.config.ConfigFeature} object
-     * @return a boolean
-     */
     public boolean isSet(final ConfigFeature feature)
         {
         return isSet((ConfigFeatureInterface) feature);
@@ -333,9 +334,6 @@ public class ConfigFactorySettings implements FactorySettings
         return Collections.unmodifiableList(out);
         }
 
-    /**
-     * <p>getObject.</p>
-     */
     public <T> T getObject(final ConfigFeature feature, final Class<T> expectedClass)
         {
         return getObject((ConfigFeatureInterface) feature, expectedClass);
@@ -367,9 +365,6 @@ public class ConfigFactorySettings implements FactorySettings
                         ", but stored value is of type "+value.getClass().getCanonicalName());
         }
 
-    /**
-     * <p>getStringMap.</p>
-     */
     public Map<String, String> getStringMap(final ConfigFeature feature)
         {
         return getStringMap((ConfigFeatureInterface) feature);
@@ -450,9 +445,6 @@ public class ConfigFactorySettings implements FactorySettings
     public void setInteger(final ConfigFeatureInterface feature, final Integer value)
         { setFeatureTyped(feature, value, ConfigFeature.ValueType.NUMBER); }
 
-    /**
-     * <p>setObject.</p>
-     */
     public void setObject(final ConfigFeature feature, final Object value)
         {
         setObject((ConfigFeatureInterface) feature, value);

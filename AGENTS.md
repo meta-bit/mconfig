@@ -12,19 +12,21 @@
 
 | If the task concerns                                        | Read                                                               |
 |:------------------------------------------------------------|:-------------------------------------------------------------------|
-| Core architecture, thread-safety, late binding              | `documentation/src/site/markdown/44_design_consolidated.md`        |
-| Scope precedence and resolution order                       | `documentation/src/site/markdown/22_priorities_and_hierarchies.md` |
-| Schemas: fields, validation, defaults                       | `documentation/src/site/markdown/23_configuration_schemas.md`      |
-| Secrets and confidentiality model                           | `documentation/src/site/markdown/26_secrets_concept.md`            |
+| Core architecture, thread-safety, late binding              | `documentation/src/site/markdown/design.md`        |
+| Scope precedence and resolution order                       | `documentation/src/site/markdown/priorities-and-hierarchies.md` |
+| Schemas: fields, validation, defaults                       | `documentation/src/site/markdown/configuration-schemas.md`      |
+| Secrets and confidentiality model                           | `documentation/src/site/markdown/secrets-concept.md`            |
+| Security model, outside data, trust in config locations     | `documentation/src/site/markdown/security-model.md`             |
+| Facts (host, role, zone), per-host config in shared storage | `documentation/src/site/markdown/context-facts.md`              |
 | Code templates to copy (env vars, hot-reload, secrets)      | `examples/snippets.md`                                             |
-| Exact API names, schema fields, settings, scopes            | `documentation/src/site/markdown/snippets.md`                      |
-| Migrating code to mConfig; reviewing code that uses it      | `documentation/src/site/markdown/38_code_improvements.md`          |
+| Exact API names, schema fields, settings, scopes            | `documentation/src/site/markdown/api-quick-reference.md`                      |
+| Migrating code to mConfig; reviewing code that uses it      | `documentation/src/site/markdown/code-improvements.md`          |
 | Zero-config boilerplates (Maven/Gradle/JPMS)                | `examples/starters/README.md`                                      |
 | CLI commands and diagnostics (live-tail, auditing)          | `mConfigTools/README.md`                                           |
-| Test isolation                                              | `documentation/src/site/markdown/15_test_mode.md`                  |
-| Configuring mConfig or a module (files, paths, examples)    | `documentation/src/site/markdown/16_configuring_mconfig.md`        |
-| Known code-generator pitfalls                               | `documentation/src/site/markdown/52_ai_guidance.md`                |
-| Meaning of a term (feature, fact, provider, capability, …)  | `documentation/src/site/markdown/47_glossary.md`                   |
+| Test isolation                                              | `documentation/src/site/markdown/test-mode.md`                  |
+| Configuring mConfig or a module (files, paths, examples)    | `documentation/src/site/markdown/configuring-mconfig.md`        |
+| Known code-generator pitfalls                               | `documentation/src/site/markdown/ai-guidance.md`                |
+| Meaning of a term (feature, fact, provider, capability, …)  | `documentation/src/site/markdown/glossary.md`                   |
 
 ### Quick Answers
 
@@ -39,6 +41,9 @@ compiled against the current API on every build.
 - **Refuse to start on invalid values:** `factory.validateAll()` at start-up returns every rejected value as a
   `VALUE_REJECTED` event; `"ON_INVALID": "FAIL"` in the schema entry makes reading it throw `INVALID_VALUE` instead of
   falling back (since 0.9.0; Templates, section 3).
+- **Lists across layers:** a list from a higher-priority layer replaces the lower one whole; sections merge key by
+  key. No append, no merge directives; to extend a bundled list, repeat its items
+  (`documentation/src/site/markdown/priorities-and-hierarchies.md`).
 - **Override a value per deployment or container:** environment variable
   `<APP>_<CONFIG>_<KEY>` with `mconfigsourceenvvar`; `/` becomes `_`, a literal `_` becomes `__`
   (Templates, section 4).
@@ -52,12 +57,17 @@ compiled against the current API on every build.
   (Templates, section 9).
 - **"Where does this value come from?"** `mconfig <company>:<app>:<config> get <key> -v`, or
   Templates, section 10.
+- **Host, role, zone; per-host values in ZooKeeper** (since 0.9.2): facts, `factory.getFacts()` /
+  `mconfig <company>:<app> facts`; assert with `ConfigFactoryBuilder.setFact(ConfigFactKey.ROLE, "billing")` or
+  `facts/role=billing` in the component file (not `host`). ZooKeeper reads `<rootPath>/hosts/<host>`; a detected host
+  never writes there (not STABLE). Never build host-specific keys or paths by hand
+  (`documentation/src/site/markdown/context-facts.md`).
 - **Replace hand-written loading, parsing, path search or file watching:**
-  `documentation/src/site/markdown/38_code_improvements.md`, part 1.
+  `documentation/src/site/markdown/code-improvements.md`, part 1.
 - **Single JAR:** merge `META-INF/services`; never `jar-with-dependencies` (Section 2.3).
 - **Configure a module (Vault region, AWS region, Kubernetes endpoint):** its bootstrap configuration
   (`vault.properties`, `aws.properties`, …) next to the application's files, never `mconfig.properties`, which holds
-  mConfig settings only (`documentation/src/site/markdown/16_configuring_mconfig.md`).
+  mConfig settings only (`documentation/src/site/markdown/configuring-mconfig.md`).
 
 ## 1. Project Overview
 **mConfig** is a modular, 10-tier hierarchical configuration library for Java. It is designed to be cross-platform (Linux, Windows, Android, embedded) and agnostic of specific storage backends or formats.
@@ -113,7 +123,7 @@ e.g., `src/main/resources/.config/metabit/demoApp/network.properties` and `src/m
 and YAML via SnakeYAML. The Jackson modules in `mconfigstandard` drop comments in YAML/TOML files. If a project writes
 YAML or TOML that people edit, add `mconfigformatyamlwithsnakeyaml` / `mconfigformattoml` and set
 `DISABLED_MODULE_IDS=format-yaml-jackson,format-toml-jackson` in the component file
-(`documentation/src/site/markdown/24_comment_handling.md`). 
+(`documentation/src/site/markdown/comment-handling.md`). 
 Never round-trip a configuration file through
 `java.util.Properties.store()` or a data-binding library; that loses comments and order. Use mConfig instead.
 
@@ -160,11 +170,12 @@ The Schema is a core feature (like the 10-tier hierarchy) that provides type saf
   configuration key parses to an *empty* schema without raising an error.
 - **Core Fields**: `KEY`, `TYPE`, `DEFAULT`, `DESCRIPTION`, `PATTERN`, `ARITY`, `SECRET`, `MANDATORY`, `FLAGS`, `ON_INVALID` (since 0.9.0).
 - **Spelling**: it is `Schema` / `ConfigSchema` / `SCHEMA_*`, never `Scheme`.
-- **Flag enforcement**: of the `FLAGS` values, only `MANDATORY` is acted upon today. `READ_ONLY`,
-  `WRITE_ONLY` and `SENSITIVE` are not yet enforced; since 0.9.0 a schema that uses them (or `SECRET` in
-  `FLAGS` without `"SECRET": true`) is refused as a whole. Never generate them. A mistyped entry key (`SECERT`) or
+- **Flag enforcement**: of the `FLAGS` values, only `MANDATORY` is acted upon today. `READ_ONLY` and
+  `WRITE_ONLY` are dropped (not supported; constants deprecated since 0.9.2); `SENSITIVE` is not enforced yet (planned
+  for 0.9.3). A schema that uses any of them (or `SECRET` in `FLAGS` without `"SECRET": true`) is refused as a whole.
+  Never generate them. A mistyped entry key (`SECERT`) or
   `"SENSITIVE": true` refuses the schema too; own annotations take an `x-` prefix. A schema is a contract, like code.
-- **Detailed Documentation**: [Configuration Schemas](documentation/src/site/markdown/23_configuration_schemas.md).
+- **Detailed Documentation**: [Configuration Schemas](documentation/src/site/markdown/configuration-schemas.md).
 
 ---
 
@@ -185,9 +196,20 @@ The Schema is a core feature (like the 10-tier hierarchy) that provides type saf
 - **Setting levels**: features marked `CODE_ONLY` (e.g. `ALLOW_MCONFIG_RUNTIME_SETTINGS`,
   `ALLOW_APPLICATION_POLICY_LOCATIONS`) can only be set in code; `COMPONENT` ones (e.g. `TEST_MODE`) also via
   runtime settings or the component file. See `ConfigFeature.SettingLevel` and
-  [Config Features](documentation/src/site/markdown/25_config_features.md#who-may-set-a-feature).
+  [Config Features](documentation/src/site/markdown/config-features.md#who-may-set-a-feature).
   Since 0.9.0 a feature may also have a `ConfigFeature.SettingOverride`: `USE_MINIMUM` / `USE_MAXIMUM` mean values from
-  outside code may only tighten it (e.g. `FILE_MAX_SIZE`, 16 MiB: lower it anywhere, raise it in code only).
+  outside code may only tighten it (e.g. the filesystem module's `FILES_MAX_SIZE`, 16 MiB: lower it anywhere, raise it
+  in code only).
+- **Module settings live in the module**: a setting only one module reads is defined there, with the module's prefix
+  (`FilesystemFeatures` / `FILES_…`, `VaultFeatures` / `VAULT_…`), never in `ConfigFeature`. Since 0.9.2 the
+  filesystem settings are `FilesystemFeatures.ADDITIONAL_RUNTIME_DIRECTORIES`, `ADDITIONAL_USER_DIRECTORIES`,
+  `NO_DEFAULT_DIRECTORIES`, `MAX_SIZE`, `HOST_CREATE_LOCATION`, `SYSTEMD_CONFIGURATION_DIRECTORY`,
+  `APPLICATION_DIRECTORY` (the installation's folder for the APPLICATION scope, since 0.9.2); do not generate
+  `ConfigFeature.ADDITIONAL_…` or `ConfigFeature.FILE_MAX_SIZE`, and in files use the `FILES_` names (the old ones are
+  deprecated aliases until 0.9.10). The JAR module's `JarFeatures.SHARED_LEVEL_APPLICATION_ONLY`
+  (`JAR_SHARED_LEVEL_APPLICATION_ONLY`, since 0.9.2, planned default true in 0.9.10) reads the shared class path level
+  `.config/<config>.<ext>` from the application's own JAR only; in libraries, put bundled files at
+  `.config/<company>/<app>/`, never at `.config/` itself.
 - **POLICY locations**: do not register POLICY-scope locations from application code; outside test mode they fail
   unless `ALLOW_APPLICATION_POLICY_LOCATIONS` is set in code.
 - **Do NOT parse or validate manually**: mConfig handles conversion, schema-based defaults, and mandatory field validation. 
@@ -196,6 +218,10 @@ The Schema is a core feature (like the 10-tier hierarchy) that provides type saf
   `getString("key", fallback)` or equivalent. Name, constraints and default value belong in a
   central `ConfigSchema`.
 - **Avoid Redundant Fallbacks**: Before implementing patterns like `if (val == null) val = DEFAULT`, verify if mConfig already provides the default via the 10-tier hierarchy or `ConfigFeature` defaults.
+- **Settings without effect**: never generate `FALLBACKS_ACROSS_SCOPES`, `WRITE_FALLBACK_ACROSS_SCOPES`,
+  `AUTOMATIC_CONFIG_CREATION`, `AUTOMATIC_CONFIG_LOADING` or `CACHE_CONFIGS`; mConfig does not read them (the first
+  three: decision in 0.9.4; the last two deprecated, removed in 0.9.3). A read goes through all scopes by itself (restrict it with `getConfigEntryFromFullKey(key, scopes)`); a
+  write goes to the scope named and creates the file there (`CREATE_MISSING_PATHS` for missing directories).
 - **Defaults**: Do not hardcode defaults in Java. Use Schemas or resource files (Section 2.2).
 
 ### 4.2 Error Handling
@@ -213,8 +239,13 @@ Security-relevant, and easy to get subtly wrong. There is no "Secret" entry type
     - Secrecy may also originate from the source itself (Vault, AWS Secrets Manager, Kubernetes),
       with no schema involved.
 - **Retrieve**: use `config.getSecret("key")`, which returns a `SecretValue`.
-- **Usage**: access raw data via `getValue()` (bytes) or `getChars()`, and call `erase()` after
-  use to wipe it from memory. Never map a credential as a plain `String`.
+- **Usage**: access raw data via `getValue()` (bytes; may be the internal array, never modify or keep it) or
+  `getChars()` (a new array the caller owns). After use, in `finally`, wipe the `char[]` from `getChars()`
+  (`Arrays.fill(chars, '\0')`) **and** call `erase()`; `erase()` does not reach the copies it handed out
+  (Templates, section 7). Never map a credential as a plain `String`.
+- **Write** (since 0.9.2): `config.put(key, secretValue, scope)`; the entry is secret by its source, mConfig stores a
+  copy (erase your own value afterwards). A file keeps no mark: mark the key `"SECRET": true` in the schema to read it
+  back as a secret. Binary values cannot be stored in files yet (text formats garble them).
 - **Logging**: secret values are automatically redacted (`[REDACTED]`) in logs and `toString()` outputs.
 - **Scope of protection**: mConfig prevents *accidental disclosure*. It does not protect secrets in
   process memory (heap dumps, debuggers, same-process code); do not describe it as doing so.
@@ -235,19 +266,19 @@ Security-relevant, and easy to get subtly wrong. There is no "Secret" entry type
   tool output show the string marker `[REDACTED]` in every format, and plain text is given out only
   on an explicit single-value request (`mconfig get <key> --reveal`). Use
   `SecretRedaction.isConfidential(entry)` when writing new output paths. Details:
-  [Where secret values may appear](documentation/src/site/markdown/26_secrets_concept.md#where-secret-values-may-appear).
+  [Where secret values may appear](documentation/src/site/markdown/secrets-concept.md#where-secret-values-may-appear).
 - **`SECRET` vs `SENSITIVE`**: `SECRET` is for cryptographic secrets and credentials; `SENSITIVE`
   is for information that must not become visible where it does not belong, typically personal
   data. Most secrets are also sensitive, rarely the reverse. `SENSITIVE` is **defined but not yet
   enforced** - do not rely on it. Both suppress the *value* only: the storage location of a
   protected entry stays traceable via `getScope()`, `getLocation()` and `getURI()`, deliberately,
   so data remains findable, correctable and erasable.
-- **Detailed Documentation**: [Secrets Concept](documentation/src/site/markdown/26_secrets_concept.md).
+- **Detailed Documentation**: [Secrets Concept](documentation/src/site/markdown/secrets-concept.md).
 
 ### 4.4 Testing (Test Mode)
 - **Isolation**: Use `ConfigFactoryBuilder.setTestMode(true)` in tests to bypass actual OS paths and prevent interference with real user data.
 - **Test Resources**: Place test-specific configs in `src/test/resources/.config/`.
-- **Detailed Documentation**: [Test Mode](documentation/src/site/markdown/15_test_mode.md).
+- **Detailed Documentation**: [Test Mode](documentation/src/site/markdown/test-mode.md).
 
 ---
 
@@ -308,15 +339,16 @@ mConfig uses **Moderate Whitesmiths style**.
 ---
 
 ## 6. Glossary
-Full definitions: `documentation/src/site/markdown/47_glossary.md`. Use the terms in this sense only.
+Full definitions: `documentation/src/site/markdown/glossary.md`. Use the terms in this sense only.
 
 - **Storage**: a *kind* of place (files, JAR, env vars, Vault). "Source" is the informal word for it
   (`addSource()`, `mConfigSource…`). **Location**: a place within a storage, with a scope.
   **Layer**: the entries read from one location. **Format**: how data is written (YAML, properties).
 - **Feature**: an **mConfig setting** (`ConfigFeature`, `VaultFeatures`), controlling the library, not
   the application. In prose say "mConfig setting (feature)"; never "feature" for functionality.
-- **Fact** (planned, 0.9.2): what mConfig finds out about its environment (host, zone, role). A feature
-  says how mConfig behaves (you set it); a fact says where it is (it finds out).
+- **Fact** (since 0.9.2): what mConfig finds out, or is told, about its environment (host, zone, role). A feature
+  says how mConfig behaves (you set it); a fact says where it is (it finds out). API: `ConfigFacts`, `ConfigFact`,
+  `ConfigFactKey`; modules publish through `ConfigFactsPublisher` and key locations with `ConfigStorageLocations.keyed`.
 - **Component**: a program or library using mConfig under its own company/app; its **component file** is
   `.config/<company>/<app>/mconfig.properties`. Not the SPI `ConfigFactoryComponent`, which is a
   **factory hook** and is renamed `ConfigFactoryHook` (and `getComponentID()` → `getHookID()`) since 0.9.0.

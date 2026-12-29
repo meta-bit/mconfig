@@ -4,7 +4,7 @@
   "@context": "https://schema.org",
   "@type": "SoftwareSourceCode",
   "name": "mConfigSourceMountedSecrets",
-  "description": "mConfig storages for directories a platform mounts into the container: secret directories with one file per key (Kubernetes Secret volumes), and mounted configuration directories.",
+  "description": "mConfig storages for directories a platform mounts into the container: secret directories with one file per key (Kubernetes Secret volumes; Docker/Compose and Podman secrets and systemd credentials, declared by the application), and mounted configuration directories.",
   "programmingLanguage": {
     "@type": "ComputerLanguage",
     "name": "Java",
@@ -16,7 +16,7 @@
     "name": "mConfig",
     "url": "https://github.com/meta-bit/mconfig"
   },
-  "keywords": "kubernetes-secrets, secret-volumes, mounted-config, secret-rotation"
+  "keywords": "kubernetes-secrets, secret-volumes, docker-secrets, podman-secrets, systemd-credentials, mounted-config, secret-rotation"
 }
 </script>
 -->
@@ -30,10 +30,15 @@ Storages for directories that a platform mounts or renders into the container (s
 - `MountedDirectoryStorage`: configuration directories read through the format modules, e.g. Kubernetes ConfigMap
   volumes. Category `DEPLOYMENT`. (Moved here from `mConfigSourceFilesystem`.)
 
-This module contributes no storage itself. Platform modules contribute these storages under their own IDs and name
-the directories: the Kubernetes modules as `kubernetes-secret-mounts` (key `secretsDirs` of their bootstrap
-configuration `kubernetes`, default `/etc/secrets`) and `kubernetes-mounts` (`configDirs`, default `/etc/config`), both at `SESSION`
-scope. Add the Kubernetes module; it brings this one along.
+Platform modules contribute these storages under their own IDs and name the directories: the Kubernetes modules as
+`kubernetes-secret-mounts` (key `secretsDirs` of their bootstrap configuration `kubernetes`, default `/etc/secrets`)
+and `kubernetes-mounts` (`configDirs`, default `/etc/config`), both at `SESSION` scope. Add the Kubernetes module; it
+brings this one along.
+
+For platforms without a module of their own (Docker/Compose, Podman, systemd), this module contributes the storage
+`declared-secrets` (since 0.9.2): the secret directories the application names in `MOUNTED_SECRETS_DIRECTORIES`. See
+[Declared secret directories](#declared-secret-directories-docker-compose-podman-systemd). The module is part of
+`mconfigstandard`; it does nothing until that setting is set.
 
 ## Why mounts, not environment variables, for secrets
 
@@ -121,8 +126,107 @@ the file (never its content) and a `SOURCE_UNAVAILABLE` event with the detail co
 ## Deliberately not supported
 
 - **The `_FILE` convention** (`POSTGRES_PASSWORD_FILE=/run/secrets/...`, an environment variable naming a secret
-  file). mConfig reads mounted directories natively; letting an environment variable choose which file is read is a
-  security risk, and it would be hidden "magic". If you need it, send a request; it could come behind a setting.
+  file). Letting an environment variable choose which file is read is a security risk, and it would be hidden
+  "magic". The native alternative is a declared secret directory: the application names `/run/secrets` in
+  `MOUNTED_SECRETS_DIRECTORIES`, see below.
+
+## Declared secret directories: Docker/Compose, Podman, systemd
+
+Since 0.9.2. The application declares the directories in the setting `MOUNTED_SECRETS_DIRECTORIES` (a list), in
+code or in its component file `.config/<company>/<app>/mconfig.properties`. The storage `declared-secrets` reads
+them; it is active only when the list is not empty. Every value read is a secret (`getSecret()`, `[REDACTED]` in
+output), with no schema needed. No Kubernetes module is involved.
+
+| Entry                         | Layout                                                                               |
+|-------------------------------|--------------------------------------------------------------------------------------|
+| `[SCOPE:]DIR`                 | one subdirectory per configuration: `DIR/<config>/<key>`, as Kubernetes Secret volumes |
+| `[SCOPE:]CONFIG=DIR`          | flat: every file of `DIR` is a key of configuration `CONFIG`                          |
+| `[SCOPE:]CONFIG=DIR/PREFIX*`  | flat, only the files whose names start with `PREFIX`; the prefix is removed from the key |
+
+- **Scope** `SESSION` unless given, as the deployment supplies these files like environment variables. Within
+  `SESSION` the secret store ranks above environment variables, so a secret file hides an environment variable of the
+  same key, and any `HOST` or `USER` file. `POLICY:` is refused outside test mode unless
+  `ALLOW_APPLICATION_POLICY_LOCATIONS` is set in code.
+- **Only absolute paths.** Relative paths, `..` segments and a `*` anywhere but at the end are refused with a WARNING:
+  the working directory must not choose a secret source.
+- **Prefix**: a single trailing `*`, as systemd's `ImportCredential=` uses it. `admin=/run/secrets/admin_*` reads
+  `admin_password` as key `password` of configuration `admin`; the rest of the name stays unchanged. Files that do
+  not match belong to other configurations and are ignored without a warning. A file named exactly like the prefix
+  has no key and is ignored.
+- **Missing directory**: a declared directory that is missing or unreadable at start gives a WARNING and a
+  `SOURCE_UNAVAILABLE` event (`MOUNTED_SECRETS_DIRECTORY_MISSING`) and is not used. These platforms create the
+  directory before the process starts; a directory that appears later is not picked up.
+- The reading rules of the section [Edge cases handled](#edge-cases-handled) apply unchanged (links, size limit,
+  regular files only, `..` names skipped).
+
+```properties
+# .config/acme/shop/mconfig.properties
+MOUNTED_SECRETS_DIRECTORIES=admin=/run/secrets/admin_*,db=/run/secrets/db_*
+```
+
+```java
+ConfigFactoryBuilder.create("acme", "shop")
+        .setFeature(MountedSecretsFeatures.DIRECTORIES, List.of("admin=/run/secrets/admin_*", "db=/run/secrets/db_*"))
+        .build();
+```
+
+**Docker Compose** mounts each file secret at `/run/secrets/<name>`, flat. Name the secrets with a prefix per
+configuration, or give each an absolute `target:` (the Compose specification allows "absolute path of the file if an
+alternate location is required") and use the per-configuration layout:
+
+```yaml
+services:
+  shop:
+    secrets:
+      - admin_password                       # /run/secrets/admin_password -> admin=/run/secrets/admin_*
+      - source: db_password
+        target: /run/shop-secrets/db/password # -> /run/shop-secrets (DIR/<config>/<key>)
+secrets:
+  admin_password:
+    file: ./secrets/admin_password.txt
+  db_password:
+    file: ./secrets/db_password.txt
+```
+
+**Podman**: `podman run --secret admin_password ...` mounts `/run/secrets/admin_password`; with
+`--secret db_password,target=/run/shop-secrets/db/password` an absolute target, as above.
+
+**systemd credentials**: the service manager places them in `$CREDENTIALS_DIRECTORY`, which is
+`/run/credentials/<unit>`. `LoadCredential=password:/etc/shop/admin-password` gives the file `password`;
+`LoadCredential=admin:/etc/shop/admin/` gives one file `admin_<file>` per file of that directory, which fits the
+prefix rule directly:
+
+```ini
+# shop.service
+[Service]
+LoadCredential=admin:/etc/shop/admin/
+LoadCredential=db:/etc/shop/db/
+```
+
+```properties
+MOUNTED_SECRETS_DIRECTORIES=admin=/run/credentials/shop.service/admin_*,db=/run/credentials/shop.service/db_*
+```
+
+**Why nothing is detected automatically, and why not through an environment variable.** `/run/secrets` and
+`$CREDENTIALS_DIRECTORY` say nothing about which configuration a file belongs to, and a directory that happens to
+exist must not become a secret source. The setting comes from code or the component file. It comes from the
+environment (`MCONFIG_RUNTIME_MOUNTED_SECRETS_DIRECTORIES`) only if the application delegates runtime settings in code
+(`ALLOW_MCONFIG_RUNTIME_SETTINGS`), which is the application's decision to trust whoever starts the process. Without
+that, no environment variable can declare a directory, for the same reason as the `_FILE` convention above.
+
+**Rotation, per platform.** The change check works as described under [Rotation](#rotation); in a flat directory with
+a prefix, only the matching files count. What the process can see depends on the platform:
+
+| Platform                       | A changed secret reaches the running process                                                       |
+|--------------------------------|------------------------------------------------------------------------------------------------------|
+| Docker Compose, file secret    | a bind mount of a single file: an in-place write on the host is seen; a replacement by rename (most editors, `mv`) only after a restart |
+| Docker Swarm, Podman secrets   | not changed in a running container; after a restart                                                  |
+| systemd credentials            | copied at unit start; after a restart                                                                |
+| Kubernetes Secret volume       | yes, through the `..data` switch (the Kubernetes module's storage, or a declared directory)          |
+
+**CLI**: `mconfig ... --secrets-dir admin=/run/secrets/admin_*` declares a directory for one call (repeatable; a
+relative path is made absolute, as with `-P`). `show` prints `[REDACTED]`, `get --reveal` the value, `search-paths`
+lists the directory, and a missing one as "declared, not used".
 
 ## Rotation
 

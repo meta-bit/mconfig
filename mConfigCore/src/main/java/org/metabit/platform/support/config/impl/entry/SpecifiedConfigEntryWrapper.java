@@ -14,7 +14,7 @@ import java.util.List;
 
 /**
  * (decorator pattern)
- * a wrapper for ConfigEntry which applies a specification (e.g. from a scheme)
+ * a wrapper for ConfigEntry which applies a specification (e.g. from a schema)
  */
 public class SpecifiedConfigEntryWrapper implements ConfigEntry
 {
@@ -72,7 +72,7 @@ public class SpecifiedConfigEntryWrapper implements ConfigEntry
     @Override
     public String getValueAsString() throws ConfigCheckedException
         {
-        if (getType() == ConfigEntryType.BYTES && delegate.getStorageType() == ConfigEntryType.BYTES)
+        if (getType() == ConfigEntryType.BYTES && delegate.getStoredType() == ConfigEntryType.BYTES)
             {
             byte[] bytes = delegate.getValueAsBytes();
             return (bytes == null) ? null : java.util.Base64.getEncoder().encodeToString(bytes);
@@ -89,7 +89,7 @@ public class SpecifiedConfigEntryWrapper implements ConfigEntry
     @Override
     public byte[] getValueAsBytes() throws ConfigCheckedException
         {
-        if (getType() == ConfigEntryType.BYTES && delegate.getStorageType() == ConfigEntryType.STRING)
+        if (getType() == ConfigEntryType.BYTES && delegate.getStoredType() == ConfigEntryType.STRING)
             { return org.metabit.platform.support.config.impl.util.ConfigIOUtil.decodeBinaryText(delegate.getValueAsString()); }
         return delegate.getValueAsBytes();
         }
@@ -114,12 +114,13 @@ public class SpecifiedConfigEntryWrapper implements ConfigEntry
         {
         ValidationResult result = getValidationResult();
         if (result != null && !result.isValid())
-            { return delegate.getStorageType(); }
+            { return delegate.getStoredType(); }
         ConfigEntryType declared = specification.getType();
         return (declared != null) ? declared : ConfigEntryType.STRING;
         }
 
-    @Override public ConfigEntryType getStorageType() { return delegate.getStorageType(); }
+    @Override public ConfigEntryType getStoredType() { return delegate.getStoredType(); }
+    @Deprecated @Override public ConfigEntryType getStorageType() { return getStoredType(); }
     @Override public ConfigLocation getLocation() { return delegate.getLocation(); }
     @Override public URI getURI() { return delegate.getURI(); }
     @Override public ConfigEntrySpecification getSpecification() throws ConfigCheckedException { return specification; }

@@ -15,9 +15,6 @@ import java.util.function.Consumer;
 
 /**
  * <p>Configuration interface.</p>
- *
- * 
- * @version $Id: $Id
  */
 public interface Configuration extends BasicConfiguration
 {
@@ -107,23 +104,9 @@ public interface Configuration extends BasicConfiguration
     Double getDouble(final String fullKey)
             throws ConfigException;
 
-    /**
-     * <p>getBigInteger.</p>
-     *
-     * @param fullKey a {@link java.lang.String} object
-     * @return a {@link java.math.BigInteger} object
-     * @throws org.metabit.platform.support.config.ConfigException if any.
-     */
     BigInteger getBigInteger(final String fullKey)
             throws ConfigException;
 
-    /**
-     * <p>getBigDecimal.</p>
-     *
-     * @param fullKey a {@link java.lang.String} object
-     * @return a {@link java.math.BigDecimal} object
-     * @throws org.metabit.platform.support.config.ConfigException if any.
-     */
     BigDecimal getBigDecimal(final String fullKey)
             throws ConfigException;
 
@@ -151,7 +134,11 @@ public interface Configuration extends BasicConfiguration
      * Formats for which no matching type is defined will be subject to interpretation and conversion,
      * matching typical string values to the range of the output type.
      * <br/>
-     * Strings will result in a List with a single element.
+     * A list (YAML sequence, JSON or TOML array of scalars) is returned item by item. A string is split at commas;
+     * the items are trimmed, empty ones dropped (an item cannot contain a comma there).
+     * <br/>
+     * A list is one value: the list from the highest-priority layer that has the key replaces those of lower layers
+     * as a whole; items are not appended or merged.
      *
      * @param fullKey full key to the entry; if tree structure, including full path.
      * @return List of String
@@ -180,8 +167,10 @@ public interface Configuration extends BasicConfiguration
     /**
      * put = write a value to a key, using the preferred scope from the schema if available.
      * <p>
-     * If the schema defines a {@code WRITE_SCOPE} for this entry, that scope is used.
-     * Otherwise, the library attempts to write to the most specific available scope.
+     * If the schema defines a {@code WRITE_SCOPE} for this entry, that scope is used, as in
+     * {@link #put(String, String, ConfigScope)}. Without one, mConfig currently takes the highest-priority scope,
+     * {@code POLICY}, where application writes are normally refused; which scope it should take is decided for 0.9.4.
+     * Until then, give the entry a {@code WRITE_SCOPE}, or name the scope with {@link #put(String, String, ConfigScope)}.
      *
      * @param fullKey the full key of the entry to be written
      * @param value the value to be written. variations of the function with different types exist.
@@ -192,81 +181,42 @@ public interface Configuration extends BasicConfiguration
     ConfigWriteResult put(final String fullKey, final String value) throws ConfigException;
 
     /**
-     * <p>put.</p>
-     *
-     * @param fullKey a {@link java.lang.String} object
-     * @param value a {@link java.lang.Boolean} object
-     * @throws org.metabit.platform.support.config.ConfigException if any.
      * @return where the value was written, and whether reads now return it (since 0.9.1)
      */
     ConfigWriteResult put(final String fullKey, final Boolean value) throws ConfigException;
 
     /**
-     * <p>put.</p>
-     *
-     * @param fullKey a {@link java.lang.String} object
-     * @param value a {@link java.lang.Integer} object
-     * @throws org.metabit.platform.support.config.ConfigException if any.
      * @return where the value was written, and whether reads now return it (since 0.9.1)
      */
     ConfigWriteResult put(final String fullKey, final Integer value) throws ConfigException;
 
     /**
-     * <p>put.</p>
-     *
-     * @param fullKey a {@link java.lang.String} object
-     * @param value a {@link java.lang.Long} object
-     * @throws org.metabit.platform.support.config.ConfigException if any.
      * @return where the value was written, and whether reads now return it (since 0.9.1)
      */
     ConfigWriteResult put(final String fullKey, final Long value) throws ConfigException;
 
     /**
-     * <p>put.</p>
-     *
-     * @param fullKey a {@link java.lang.String} object
-     * @param value a {@link java.lang.Double} object
-     * @throws org.metabit.platform.support.config.ConfigException if any.
      * @return where the value was written, and whether reads now return it (since 0.9.1)
      */
     ConfigWriteResult put(final String fullKey, final Double value) throws ConfigException;
 
     /**
-     * <p>put.</p>
-     *
-     * @param fullKey a {@link java.lang.String} object
-     * @param value a {@link java.math.BigInteger} object
-     * @throws org.metabit.platform.support.config.ConfigException if any.
      * @return where the value was written, and whether reads now return it (since 0.9.1)
      */
     ConfigWriteResult put(final String fullKey, final BigInteger value) throws ConfigException;
 
     /**
-     * <p>put.</p>
-     *
-     * @param fullKey a {@link java.lang.String} object
-     * @param value a {@link java.math.BigDecimal} object
-     * @throws org.metabit.platform.support.config.ConfigException if any.
      * @return where the value was written, and whether reads now return it (since 0.9.1)
      */
     ConfigWriteResult put(final String fullKey, final BigDecimal value) throws ConfigException;
 
     /**
-     * <p>put.</p>
-     *
-     * @param fullKey a {@link java.lang.String} object
      * @param value the value as a {@code byte[]}
-     * @throws org.metabit.platform.support.config.ConfigException if any.
      * @return where the value was written, and whether reads now return it (since 0.9.1)
      */
     ConfigWriteResult put(final String fullKey, final byte[] value) throws ConfigException;
 
     /**
-     * <p>put.</p>
-     *
-     * @param fullKey a {@link java.lang.String} object
-     * @param value a {@link java.util.List} object
-     * @throws org.metabit.platform.support.config.ConfigException if any.
      * @return where the value was written, and whether reads now return it (since 0.9.1)
      */
     ConfigWriteResult put(final String fullKey, final List<String> value) throws ConfigException;
@@ -274,7 +224,12 @@ public interface Configuration extends BasicConfiguration
     /**
      * put = write a value to a key, single scope.
      * <p>
-     * automatic creation of new configurations is controlled by settings in the CFB and ConfigFactory.
+     * Writes to the layer in that scope that holds the key; otherwise to the first writable layer in that scope;
+     * otherwise it creates the configuration in that scope (missing directories only with
+     * {@link ConfigFeature#CREATE_MISSING_PATHS}). The write never moves to another scope.
+     * {@link #findWriteTarget(String, ConfigScope)} tells beforehand where it would go. If nothing in the scope is
+     * writable, the write is refused with a {@code REFUSED_NOT_WRITEABLE} event and the exception below; write to
+     * another scope then.
      *
      * @param fullKey the full key of the entry to be written
      * @param value the value to be written. variations of the function with different types exist.
@@ -287,186 +242,129 @@ public interface Configuration extends BasicConfiguration
     ConfigWriteResult put(final String fullKey, final String value, final ConfigScope scope)  throws ConfigException;
 
     /**
-     * put = write a value to a key, multiple scopes with fall-forward.
+     * put = write a value to a key, in the highest-priority scope of a set.
      * <p>
-     * automatic creation of new configurations is controlled by settings in the CFB and ConfigFactory.
+     * Writes like {@link #put(String, String, ConfigScope)} to the scope of the set with the highest priority; the
+     * other scopes of the set are not tried. To fall back from one scope to the next, check
+     * {@link #findWriteTarget(String, ConfigScope)} for each, in your order, and write to the first that returns a
+     * target.
      *
      * @param fullKey the full key of the entry to be written
      * @param value the value to be written. variations of the function with different types exist.
-     * @param scopes a set of valid scopes. If the value cannot be written to the most generic/global scope in the set,
-     *               then the other scopes are attempted in succession, from the most general to the most specific.
+     * @param scopes the scopes to choose from; must not be empty
      * @throws org.metabit.platform.support.config.ConfigException  if not writable in general;
-     *                          if the entry could not be written anywhere in one the specified scopes,
-     *                          or if a parameter was invalid.
+     *                          if the entry could not be written in the highest-priority scope of the set,
+     *                          or if a parameter was invalid (for example, an empty set).
      * @return where the value was written, and whether reads now return it (since 0.9.1)
      */
     ConfigWriteResult put(final String fullKey, final String value, final EnumSet<ConfigScope> scopes) throws ConfigException;
 
     /**
-     * <p>put.</p>
-     *
-     * @param fullKey a {@link java.lang.String} object
-     * @param value a {@link java.lang.Boolean} object
-     * @param scope a {@link org.metabit.platform.support.config.ConfigScope} object
-     * @throws org.metabit.platform.support.config.ConfigException if any.
      * @return where the value was written, and whether reads now return it (since 0.9.1)
      */
     ConfigWriteResult put(final String fullKey, final Boolean value, final ConfigScope scope) throws ConfigException;
     /**
-     * <p>put.</p>
-     *
-     * @param fullKey a {@link java.lang.String} object
-     * @param value a {@link java.lang.Boolean} object
-     * @param scopes a {@link java.util.EnumSet} object
-     * @throws org.metabit.platform.support.config.ConfigException if any.
      * @return where the value was written, and whether reads now return it (since 0.9.1)
      */
     ConfigWriteResult put(final String fullKey, final Boolean value, final EnumSet<ConfigScope> scopes) throws ConfigException;
 
     /**
-     * <p>put.</p>
-     *
-     * @param fullKey a {@link java.lang.String} object
-     * @param value a {@link java.lang.Integer} object
-     * @param scope a {@link org.metabit.platform.support.config.ConfigScope} object
-     * @throws org.metabit.platform.support.config.ConfigException if any.
      * @return where the value was written, and whether reads now return it (since 0.9.1)
      */
     ConfigWriteResult put(final String fullKey, final Integer value, final ConfigScope scope) throws ConfigException;
     /**
-     * <p>put.</p>
-     *
-     * @param fullKey a {@link java.lang.String} object
-     * @param value a {@link java.lang.Integer} object
-     * @param scopes a {@link java.util.EnumSet} object
-     * @throws org.metabit.platform.support.config.ConfigException if any.
      * @return where the value was written, and whether reads now return it (since 0.9.1)
      */
     ConfigWriteResult put(final String fullKey, final Integer value, final EnumSet<ConfigScope> scopes) throws ConfigException;
     /**
-     * <p>put.</p>
-     *
-     * @param fullKey a {@link java.lang.String} object
-     * @param value a {@link java.lang.Long} object
-     * @param scope a {@link org.metabit.platform.support.config.ConfigScope} object
-     * @throws org.metabit.platform.support.config.ConfigException if any.
      * @return where the value was written, and whether reads now return it (since 0.9.1)
      */
     ConfigWriteResult put(final String fullKey, final Long value, final ConfigScope scope) throws ConfigException;
     /**
-     * <p>put.</p>
-     *
-     * @param fullKey a {@link java.lang.String} object
-     * @param value a {@link java.lang.Long} object
-     * @param scopes a {@link java.util.EnumSet} object
-     * @throws org.metabit.platform.support.config.ConfigException if any.
      * @return where the value was written, and whether reads now return it (since 0.9.1)
      */
     ConfigWriteResult put(final String fullKey, final Long value, final EnumSet<ConfigScope> scopes) throws ConfigException;
     /**
-     * <p>put.</p>
-     *
-     * @param fullKey a {@link java.lang.String} object
-     * @param value a {@link java.lang.Double} object
-     * @param scope a {@link org.metabit.platform.support.config.ConfigScope} object
-     * @throws org.metabit.platform.support.config.ConfigException if any.
      * @return where the value was written, and whether reads now return it (since 0.9.1)
      */
     ConfigWriteResult put(final String fullKey, final Double value, final ConfigScope scope) throws ConfigException;
     /**
-     * <p>put.</p>
-     *
-     * @param fullKey a {@link java.lang.String} object
-     * @param value a {@link java.lang.Double} object
-     * @param scopes a {@link java.util.EnumSet} object
-     * @throws org.metabit.platform.support.config.ConfigException if any.
      * @return where the value was written, and whether reads now return it (since 0.9.1)
      */
     ConfigWriteResult put(final String fullKey, final Double value, final EnumSet<ConfigScope> scopes) throws ConfigException;
 
     /**
-     * <p>put.</p>
-     *
-     * @param fullKey a {@link java.lang.String} object
-     * @param value a {@link java.math.BigInteger} object
-     * @param scope a {@link org.metabit.platform.support.config.ConfigScope} object
-     * @throws org.metabit.platform.support.config.ConfigException if any.
      * @return where the value was written, and whether reads now return it (since 0.9.1)
      */
     ConfigWriteResult put(final String fullKey, final BigInteger value, final ConfigScope scope) throws ConfigException;
     /**
-     * <p>put.</p>
-     *
-     * @param fullKey a {@link java.lang.String} object
-     * @param value a {@link java.math.BigInteger} object
-     * @param scopes a {@link java.util.EnumSet} object
-     * @throws org.metabit.platform.support.config.ConfigException if any.
      * @return where the value was written, and whether reads now return it (since 0.9.1)
      */
     ConfigWriteResult put(final String fullKey, final BigInteger value, final EnumSet<ConfigScope> scopes) throws ConfigException;
 
     /**
-     * <p>put.</p>
-     *
-     * @param fullKey a {@link java.lang.String} object
-     * @param value a {@link java.math.BigDecimal} object
-     * @param scope a {@link org.metabit.platform.support.config.ConfigScope} object
-     * @throws org.metabit.platform.support.config.ConfigException if any.
      * @return where the value was written, and whether reads now return it (since 0.9.1)
      */
     ConfigWriteResult put(final String fullKey, final BigDecimal value, final ConfigScope scope) throws ConfigException;
     /**
-     * <p>put.</p>
-     *
-     * @param fullKey a {@link java.lang.String} object
-     * @param value a {@link java.math.BigDecimal} object
-     * @param scopes a {@link java.util.EnumSet} object
-     * @throws org.metabit.platform.support.config.ConfigException if any.
      * @return where the value was written, and whether reads now return it (since 0.9.1)
      */
     ConfigWriteResult put(final String fullKey, final BigDecimal value, final EnumSet<ConfigScope> scopes) throws ConfigException;
 
     /**
-     * <p>put.</p>
-     *
-     * @param fullKey a {@link java.lang.String} object
      * @param value the value as a {@code byte[]}
-     * @param scope a {@link org.metabit.platform.support.config.ConfigScope} object
-     * @throws org.metabit.platform.support.config.ConfigException if any.
      * @return where the value was written, and whether reads now return it (since 0.9.1)
      */
     ConfigWriteResult put(final String fullKey, final byte[] value, final ConfigScope scope) throws ConfigException;
     /**
-     * <p>put.</p>
-     *
-     * @param fullKey a {@link java.lang.String} object
      * @param value the value as a {@code byte[]}
-     * @param scopes a {@link java.util.EnumSet} object
-     * @throws org.metabit.platform.support.config.ConfigException if any.
      * @return where the value was written, and whether reads now return it (since 0.9.1)
      */
     ConfigWriteResult put(final String fullKey, final byte[] value, final EnumSet<ConfigScope> scopes) throws ConfigException;
 
     /**
-     * <p>put.</p>
-     *
-     * @param fullKey a {@link java.lang.String} object
-     * @param value a {@link java.util.List} object
-     * @param scope a {@link org.metabit.platform.support.config.ConfigScope} object
-     * @throws org.metabit.platform.support.config.ConfigException if any.
      * @return where the value was written, and whether reads now return it (since 0.9.1)
      */
     ConfigWriteResult put(final String fullKey, final List<String> value, final ConfigScope scope) throws ConfigException;
     /**
-     * <p>put.</p>
-     *
-     * @param fullKey a {@link java.lang.String} object
-     * @param value a {@link java.util.List} object
-     * @param scopes a {@link java.util.EnumSet} object
-     * @throws org.metabit.platform.support.config.ConfigException if any.
      * @return where the value was written, and whether reads now return it (since 0.9.1)
      */
     ConfigWriteResult put(final String fullKey, final List<String> value, final EnumSet<ConfigScope> scopes) throws ConfigException;
+
+    /**
+     * write a secret value. The entry is secret by its source, with or without a schema marking the key
+     * {@code SECRET}: readers get it through {@link #getSecret(String)}, output shows {@code [REDACTED]}, and the secret
+     * type is kept. The value is copied: the caller keeps its object and may {@link SecretValue#erase() erase} it right
+     * after the call; the configuration erases its copy when closed (for the in-memory and secret-store layers).
+     * A schema entry for the key still applies its checks, as for a {@code SECRET} entry.
+     * <p>
+     * The default implementation refuses the write, as a read-only configuration does; mConfig's own configurations
+     * write.
+     *
+     * @param fullKey the key
+     * @param value   the secret value
+     * @param scope   the scope to write to
+     * @return where the value was written, and whether reads now return it
+     * @throws ConfigException {@code NOT_WRITEABLE} if this configuration cannot write secret values; as for the other
+     *                         {@code put} methods otherwise
+     * @since 0.9.2
+     */
+    default ConfigWriteResult put(final String fullKey, final SecretValue value, final ConfigScope scope) throws ConfigException
+        { throw new ConfigException(ConfigException.ConfigExceptionReason.NOT_WRITEABLE); }
+
+    /**
+     * write a secret value to the highest-priority scope of a set; see {@link #put(String, SecretValue, ConfigScope)}.
+     *
+     * @param fullKey the key
+     * @param value   the secret value
+     * @param scopes  the scopes allowed
+     * @return where the value was written, and whether reads now return it
+     * @throws ConfigException {@code NOT_WRITEABLE} if this configuration cannot write secret values; as for the other
+     *                         {@code put} methods otherwise
+     * @since 0.9.2
+     */
+    default ConfigWriteResult put(final String fullKey, final SecretValue value, final EnumSet<ConfigScope> scopes) throws ConfigException
+        { throw new ConfigException(ConfigException.ConfigExceptionReason.NOT_WRITEABLE); }
 
     /**
      * get a list of all ConfigEvents for this Configuration.
@@ -552,9 +450,9 @@ public interface Configuration extends BasicConfiguration
         }
 
     /**
-     * get the config scheme associated with this configuration.
+     * get the config schema associated with this configuration.
      *
-     * @return return the config scheme; or return null if this configuration hasn't any.
+     * @return return the config schema; or return null if this configuration hasn't any.
      */
     ConfigSchema getConfigSchema();
 
@@ -591,11 +489,6 @@ public interface Configuration extends BasicConfiguration
     2D iterator for tree-like structures. This interface to have an an accessor (obtain, release? simple get?)
     The iterator, e.g. ConfigIterator, to contain the actual functionality.
 
-     */
-    /**
-     * <p>getConfigCursor.</p>
-     *
-     * @return a {@link org.metabit.platform.support.config.ConfigCursor} object
      */
     ConfigCursor getConfigCursor();
 

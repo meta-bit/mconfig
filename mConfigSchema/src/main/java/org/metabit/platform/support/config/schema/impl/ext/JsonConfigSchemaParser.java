@@ -23,7 +23,6 @@ import java.util.regex.PatternSyntaxException;
 import static org.metabit.library.format.json.JsonStreamWriter.jsonEscapeStringContent;
 
 /**
- * <p>JsonConfigSchemaParser class.</p>
  * Parses JSON config schema to internal runtime representation and provides methods for generating JSON schema output.
  */
 public class JsonConfigSchemaParser
@@ -172,7 +171,7 @@ public class JsonConfigSchemaParser
             {
             String hint;
             if (!mfcsp.getUnenforcedFlagProblems().isEmpty())
-                { hint = ". Only MANDATORY is enforced among the FLAGS; for secrets use \"SECRET\": true."; }
+                { hint = ". Only MANDATORY is enforced among the FLAGS; READ_ONLY and WRITE_ONLY are not supported; for secrets use \"SECRET\": true."; }
             else if (!mfcsp.getMissingKeyProblems().isEmpty())
                 { hint = ". Expected a JSON array of entry objects, each with its own KEY: [ { \"KEY\": \"server/port\", \"TYPE\": \"NUMBER\" } ]."; }
             else
@@ -720,7 +719,6 @@ public class JsonConfigSchemaParser
     }
 
     /**
-     * <p>MultiFormatConfigSchemaParser class.</p>
      * Implementation of {@link JsonStreamParser.JsonStreamConsumer} that handles
      * multiple JSON formats for configuration schemas.
      * 
@@ -944,20 +942,26 @@ public class JsonConfigSchemaParser
          *
          * @param entry the parsed entry
          */
+        @SuppressWarnings("deprecation") // READ_ONLY and WRITE_ONLY: dropped, refused by name until the constants go
         private void collectUnenforcedFlags(ConfigSchemaEntry entry)
             {
             EnumSet<ConfigEntry.ConfigEntryFlags> flags = entry.getFlags();
             List<String> unenforced = new ArrayList<>();
+            List<String> unsupported = new ArrayList<>();
             if (flags.contains(ConfigEntry.ConfigEntryFlags.SECRET) && !entry.isSecret())
                 {
                 unenforced.add("SECRET (use \"SECRET\": true)");
                 }
             for (ConfigEntry.ConfigEntryFlags flag : flags)
                 {
-                if (flag == ConfigEntry.ConfigEntryFlags.READ_ONLY || flag == ConfigEntry.ConfigEntryFlags.WRITE_ONLY || flag == ConfigEntry.ConfigEntryFlags.SENSITIVE)
-                    {
-                    unenforced.add(flag.name());
-                    }
+                if (flag == ConfigEntry.ConfigEntryFlags.READ_ONLY || flag == ConfigEntry.ConfigEntryFlags.WRITE_ONLY)
+                    { unsupported.add(flag.name()); } // dropped 2026-12-24 (MLIB-131): no use case in mConfig's model
+                else if (flag == ConfigEntry.ConfigEntryFlags.SENSITIVE)
+                    { unenforced.add(flag.name()); }
+                }
+            if (!unsupported.isEmpty())
+                {
+                unenforcedFlagProblems.add("'" + LogSafe.text(entry.getKey()) + "': FLAGS not supported: " + String.join(", ", unsupported));
                 }
             if (!unenforced.isEmpty())
                 {
@@ -1001,7 +1005,8 @@ public class JsonConfigSchemaParser
                 String meant = key.contains("SECRET") ? "SECRET" : closestKnownKey(key);
                 if (NOT_PARSED_KEYS.contains(key))
                     {
-                    unenforcedFlagProblems.add("'" + LogSafe.text(entryKey) + "': " + LogSafe.text(rawKey) + " is not a schema property (not enforced yet)");
+                    String reason = "SENSITIVE".equals(key) ? "not enforced yet" : "not supported";
+                    unenforcedFlagProblems.add("'" + LogSafe.text(entryKey) + "': " + LogSafe.text(rawKey) + " is not a schema property (" + reason + ")");
                     }
                 else if (meant != null)
                     {

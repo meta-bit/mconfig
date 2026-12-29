@@ -70,6 +70,40 @@ class ToolSecretRedactionIntegrationTest
         assertTrue(out.contains(PASSWORD), "--reveal must show the value: "+out);
         }
 
+    /** get --trace (MLIB-189): redacted in every format, where it is stored stays visible */
+    @Test
+    void traceRedactsInAllFormats()
+        {
+        String file = configFile.toUri().toString();
+        for (String format : new String[]{"HUMAN", "JSON", "YAML", "TOML", "CSV"})
+            {
+            String out = run("get", "-c", COMPANY, "-a", APP, "-C", CONFIG, "-K", "db/password", "--trace", "-f", format);
+            assertFalse(out.contains(PASSWORD), format+": secret value printed: "+out);
+            assertTrue(out.contains(MARKER), format+": marker missing: "+out);
+            assertTrue(out.contains("USER"), format+": scope must stay visible: "+out);
+            assertTrue(out.contains(file), format+": the file must stay visible: "+out);
+            }
+        String json = run("get", "-c", COMPANY, "-a", APP, "-C", CONFIG, "-K", "db/password", "--trace", "-f", "JSON").replace(" ", "");
+        assertTrue(json.contains("\"secret\":true") && json.contains("\"inUse\":true") && json.contains("\"trace\":["), json);
+        assertTrue(json.contains("\"schemaType\":\"STRING\"") && json.contains("\"storedAs\":\"STRING\"") && !json.contains("\"type\""), json);
+        assertTrue(json.contains("\"location\":\"config:[USER]") && json.contains("\"uri\":\"file:"), "location and uri separately: "+json);
+        }
+
+    @Test
+    void traceRevealShowsTheValues()
+        {
+        String out = run("get", "-c", COMPANY, "-a", APP, "-C", CONFIG, "-K", "db/password", "--trace", "--reveal");
+        assertTrue(out.contains(PASSWORD), "--reveal must show the value: "+out);
+        }
+
+    @Test
+    void traceMarksTheEntryInUse()
+        {
+        String out = run("get", "-c", COMPANY, "-a", APP, "-C", CONFIG, "-K", "db/host", "--trace");
+        String line = java.util.Arrays.stream(out.split("\\R")).filter(l->l.contains("\"dbserver.example\"")).findFirst().orElse("");
+        assertTrue(line.contains("USER") && line.contains("<- in use") && line.contains(configFile.toUri().toString()), out);
+        }
+
     @Test
     void nonSecretValuesStayVisible()
         {

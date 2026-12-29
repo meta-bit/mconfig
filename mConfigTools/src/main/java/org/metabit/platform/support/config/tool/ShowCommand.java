@@ -38,6 +38,7 @@ public class ShowCommand implements Callable<Integer>
                 Configuration cfg = configFactory.getConfig(ctx.configName);
                 if (ctx.format == Main.OutputFormat.HUMAN)
                     {
+                    System.out.println(FactsCommand.contextLine(configFactory));
                     if (cfg.getConfigSchema().isNullSchema())
                         {
                         System.out.println("WARNING: No config schema defined for '"+ctx.configName+"'. Effective configuration may be incomplete or invalid.");

@@ -3,25 +3,13 @@ package org.metabit.platform.support.config.interfaces;
 
 /**
  * <p>ConfigFormatInterface interface.</p>
- *
- * 
- * @version $Id: $Id
  */
 public interface ConfigFormatInterface
 {
- /**
-  * <p>getFormatID.</p>
-  *
-  * @return a {@link java.lang.String} object
-  */
  String getFormatID();
 
  /**
-  * <p>testComponent.</p>
-  *
   * @param configFactorySettings the factory's settings
-  * @param logger a {@link org.metabit.platform.support.config.interfaces.ConfigLoggingInterface} object
-  * @return a boolean
   */
  boolean testComponent(FactorySettings configFactorySettings, ConfigLoggingInterface logger);
 

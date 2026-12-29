@@ -76,7 +76,49 @@ public class EnvVarConfigStorage implements ConfigStorageInstance
         {
         this.context = ctx;
         this.location = ConfigStorageLocations.of(ConfigScope.SESSION, this, null, null);
+        publishFacts(ctx);
         return true;
+        }
+
+    /** environment variables an operator asserts facts with (MLIB-157 D9), and the facts they assert */
+    static final Map<String, ConfigFactKey> FACT_VARIABLES;
+    static
+        {
+        Map<String, ConfigFactKey> m = new java.util.LinkedHashMap<>();
+        m.put("MCONFIG_HOSTNAME", ConfigFactKey.HOST);
+        m.put("MCONFIG_ROLE", ConfigFactKey.ROLE);
+        m.put("MCONFIG_CLUSTER", ConfigFactKey.CLUSTER);
+        m.put("MCONFIG_ENVIRONMENT", ConfigFactKey.ENVIRONMENT);
+        FACT_VARIABLES = Collections.unmodifiableMap(m);
+        }
+
+    /**
+     * facts asserted by the operator through environment variables: EXPLICIT and STABLE, like setFact() in code, but
+     * only if the application allowed it ({@code ALLOW_MCONFIG_RUNTIME_SETTINGS}, the gate for everything an
+     * environment may tell mConfig itself). A value set in code as well, and different, makes the fact conflicted.
+     * In test mode the variables come from the test environment like all others.
+     */
+    private void publishFacts(ConfigFactoryContext ctx)
+        {
+        FactorySettings settings = ctx.getSettings();
+        if (!Boolean.TRUE.equals(settings.getBoolean(ConfigFeature.ALLOW_MCONFIG_RUNTIME_SETTINGS)))
+            { return; }
+        Environment environment = currentEnvironment(Boolean.TRUE.equals(settings.getBoolean(ConfigFeature.TEST_MODE)));
+        for (Map.Entry<String, ConfigFactKey> e : FACT_VARIABLES.entrySet())
+            {
+            String value = environment.get(e.getKey());
+            if ((value == null) || value.trim().isEmpty())
+                { continue; }
+            try
+                {
+                ctx.getFactsPublisher(EnvVarModule.MODULE_ID).publish(e.getValue(), value, ConfigFact.Level.EXPLICIT, ConfigFact.Stability.STABLE);
+                }
+            catch (RuntimeException ex) // a context without facts (tools), or a fact final already
+                {
+                if (ctx.getLogger() != null)
+                    { ctx.getLogger().debug("fact from "+e.getKey()+" not published: "+LogSafe.text(ex.getMessage())); }
+                }
+            }
         }
 
     /** {@inheritDoc} One location for all configurations; the factory orders it within SESSION by STORAGE_TYPE_PRIORITIES. */
