@@ -88,6 +88,8 @@
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#when-facts-are-fixed">When facts are fixed</a>
     </li>
+    <li class="toctree-l2"><a class="reference internal" href="#how-mconfig-detects">How mConfig detects</a>
+    </li>
     <li class="toctree-l2"><a class="reference internal" href="#for-module-authors">For module authors</a>
     </li>
     </ul>
@@ -299,6 +301,9 @@ Facts for acme / shop:
 </tr>
 </tbody>
 </table>
+<p>The filesystem module searches the directories of the operating system the <code>os</code> fact names (since 0.9.2; before, it
+read the deprecated setting <code>CURRENT_PLATFORM_OS</code>). Asserting <code>os</code> therefore changes which directories are searched,
+for example to look at a Windows layout from Linux in a test.</p>
 <p>The scope column is a recommendation all storages follow, so they key a tier the same way. Modules may define facts
 of their own, with a prefix (<code>aws.asg-name</code>); <code>mconfig facts</code> lists them like the others.</p>
 <h2 id="where-facts-come-from-and-who-wins">Where facts come from, and who wins<a class="headerlink" href="#where-facts-come-from-and-who-wins" title="Permanent link">&para;</a></h2>
@@ -312,7 +317,7 @@ of their own, with a prefix (<code>aws.asg-name</code>); <code>mconfig facts</co
 <tbody>
 <tr>
 <td><code>EXPLICIT</code></td>
-<td>code: <code>ConfigFactoryBuilder.setFact(key, value)</code>; also <code>setFeature(HOSTNAME, …)</code></td>
+<td>code: <code>ConfigFactoryBuilder.setFact(key, value)</code>; also the deprecated <code>setFeature(HOSTNAME, …)</code>, <code>CURRENT_USER_ID</code>, <code>CURRENT_PLATFORM_OS</code></td>
 </tr>
 <tr>
 <td></td>
@@ -448,8 +453,52 @@ at CLOUD; see its README). Host overlays for shared directories are planned (MLI
 the factory's life: a host renamed while the program runs is not picked up; a new factory sees the new name. Reads
 during start-up (a module reading its bootstrap configuration) see no keyed locations yet, so they never bind to a
 value that could still change.</p>
+<h2 id="how-mconfig-detects">How mConfig detects<a class="headerlink" href="#how-mconfig-detects" title="Permanent link">&para;</a></h2>
+<p>What mConfig finds out by itself comes from the classes in <code>org.metabit.platform.support.config.facts</code> (since 0.9.2):</p>
+<table>
+<thead>
+<tr>
+<th>Class</th>
+<th>Finds out</th>
+<th>Fact</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PlatformDetection</code></td>
+<td>the operating system (<code>os.name</code>, the VM for Android), as <code>OperatingSystem</code>; the address width</td>
+<td><code>os</code></td>
+</tr>
+<tr>
+<td><code>HostDetection</code></td>
+<td>the host name: kernel host name, <code>/etc/hostname</code>, <code>COMPUTERNAME</code>, then name resolution</td>
+<td><code>host</code></td>
+</tr>
+<tr>
+<td><code>UserDetection</code></td>
+<td>the user ID (<code>user.name</code>)</td>
+<td><code>user</code></td>
+</tr>
+<tr>
+<td><code>LaunchDetection</code></td>
+<td>how the program was started: the JAR, the main class, the program's own class loader</td>
+<td>(none)</td>
+</tr>
+</tbody>
+</table>
+<p>They work on their own, without building mConfig; each reads through a replaceable <code>Environment</code>, so every case can
+be tested without the real machine:</p>
+<pre class="highlight"><code class="language-java">OperatingSystem os = PlatformDetection.operatingSystem();   // e.g. LINUX; INVALID if unknown
+String host = HostDetection.hostName();                     // null if it cannot be determined</code></pre>
+<p>Within mConfig, read the facts instead (<code>getFacts()</code>): code, the component file or a module may have given a better
+value than detection. <code>OperatingSystem</code> lists more systems than mConfig detects today, embedded ones included; its
+numbers follow the U-Boot boot loader's IDs. The package <code>org.metabit.platform.support.osdetection</code> is deprecated and
+forwards here until 0.9.10.</p>
 <h2 id="for-module-authors">For module authors<a class="headerlink" href="#for-module-authors" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>Read:</strong> the context's <code>getFacts()</code> (<code>ConfigFactoryContext</code> at <code>init()</code>, <code>BootstrapConfigContext</code> at
+  <code>postInit()</code>; since 0.9.2), not the deprecated settings <code>HOSTNAME</code>, <code>CURRENT_USER_ID</code>, <code>CURRENT_PLATFORM_OS</code>. During
+  start-up a fact may still change as modules publish; it is final once the factory is built.</li>
 <li><strong>Publish:</strong> declare the fact in the module descriptor (<code>ConfigModuleDescriptor.builder(id).fact(ConfigFactKey.ZONE)</code>),
   then publish in the storage's <code>init()</code> or <code>postInit()</code> through <code>ctx.getFactsPublisher(moduleID).publish(key, value,
   ConfigFact.Level.CLOUD, stability)</code>. Level <code>CLOUD</code> for what the environment says, <code>EXPLICIT</code> only for operator

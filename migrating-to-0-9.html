@@ -182,6 +182,8 @@
     </li>
         </ul>
     </li>
+    <li class="toctree-l2"><a class="reference internal" href="#changes-in-093">Changes in 0.9.3</a>
+    </li>
     <li class="toctree-l2"><a class="reference internal" href="#behaviour-changes-to-check">Behaviour changes to check</a>
     </li>
     </ul>
@@ -309,9 +311,10 @@ no change at all. Why things changed: the overview of 0.9.0 in the CHANGELOG.</p
 </tbody>
 </table>
 <p><strong>Quick check on your sources</strong> (adapt the file types):</p>
-<pre class="highlight"><code class="language-bash">grep -rnE "support\.config\.(ConfigSource|impl\.|source\.core\.)|getStorageInstanceHandle|\.getStorage\(\)|\.derive\(|LayerSource|setTestParameters|REGISTRY_BASE_PATH|AWS_BYPASS_TEST|AWS_BOOTSTRAP_CONFIG_NAME|ALLOW_ENV_SECRETS" \
-     --include=*.java --include=*.kt --include=*.scala --include=*.groovy .</code></pre>
-<p>Every hit is a candidate; <code>.derive(</code> and <code>.getStorage()</code> may also match unrelated code. With binaries only:
+<pre class="highlight"><code class="language-bash">grep -rnE "support\.config\.(ConfigSource|impl\.|source\.core\.)|getStorageInstanceHandle|\.getStorage\(\)|\.derive\(|LayerSource|setTestParameters|TESTMODE_PARAMETERS|REGISTRY_BASE_PATH|AWS_BYPASS_TEST|AWS_BOOTSTRAP_CONFIG_NAME|ALLOW_ENV_SECRETS|MAX_KEY_SIZE|DEFAULT_ON_MISSING_ENTRY|ADDITIONAL_MODULE_PATHS|SECRETS_PROVIDER_|ADDITIONAL_SECRETS_PROVIDERS|addSecretsProvider|setSecretsProviderConfig|ConfigSecretsProvider|VaultConfigSource|AwsSecretsManagerConfigSource|ZooKeeperConfig(Source|Location)|ConfigFactoryComponent|ConfigStorageInterface|(prepend|append)SearchEntry|copySchemeDefinedEntries|SettingLevel\.ANY|allowsGlobalFile" \
+     --include=*.java --include=*.kt --include=*.scala --include=*.groovy --include=*.properties .</code></pre>
+<p>Every hit is a candidate; <code>.derive(</code> and <code>.getStorage()</code> may also match unrelated code. The changes of 0.9.1 and
+0.9.2 have their own sections below. With binaries only:
 <code>jdeps -verbose:class your-app.jar | grep -E "support\.config\.(ConfigSource|impl\.|source\.core\.)"</code>.
 Or simply build against 0.9 and run your tests: the compile errors point to the places listed below.
 The lists on this page were checked against a japicmp comparison of every published module with 0.8.17 (internal
@@ -429,6 +432,10 @@ count, so one file found at two scopes is one place.</p>
 <tr>
 <td>setting <code>KUBERNETES_ALLOW_ENV_SECRETS</code> (<code>ALLOW_ENV_SECRETS</code>), both Kubernetes modules</td>
 <td>removed; it never had an effect. Delete it</td>
+</tr>
+<tr>
+<td>setting <code>KUBERNETES_MAX_KEY_SIZE</code> (Java <code>MAX_KEY_SIZE</code>), both Kubernetes modules</td>
+<td><code>KUBERNETES_MAX_VALUE_SIZE</code> (<code>MAX_VALUE_SIZE</code>), no alias; it may only be lowered. See <a href="#behaviour-changes-to-check">Behaviour changes</a>, Kubernetes mounted volumes</td>
 </tr>
 <tr>
 <td>global file <code>.config/metabit/mConfig/mconfig.properties</code></td>
@@ -937,13 +944,17 @@ builder.setFeature(FilesystemFeatures.ADDITIONAL_RUNTIME_DIRECTORIES, List.of("H
 <li><strong>Without the filesystem module</strong> on the class path (a JAR-only setup), the names are unknown: a component file
   gets a WARNING for them, as for any unknown setting. Before, they were accepted and had no effect.</li>
 </ul>
-<p>Quick check: <code>grep -rnE "ConfigFeature\.(ADDITIONAL_(RUNTIME|USER)_DIRECTORIES|NO_DEFAULT_DIRECTORIES|FILE_MAX_SIZE|FILE_HOST_CREATE_LOCATION)" .</code></p>
+<p>Quick check (with the removed <code>FILENAME_EXTENSION_MAPPINGS</code>, below): <code>grep -rnE "ConfigFeature\.(ADDITIONAL_(RUNTIME|USER)_DIRECTORIES|NO_DEFAULT_DIRECTORIES|FILE_MAX_SIZE|FILE_HOST_CREATE_LOCATION|FILENAME_EXTENSION_MAPPINGS)" .</code></p>
 <h3 id="092-other-changes-to-check">0.9.2: other changes to check<a class="headerlink" href="#092-other-changes-to-check" title="Permanent link">&para;</a></h3>
 <ul>
-<li><strong>macOS, FreeBSD, OpenBSD, NetBSD, Solaris:</strong> mConfig now recognises these systems and searches their usual
-  directories (<a href="how-it-works.html#filesystem-search-paths-fileconfigstorage">How it works</a>); before, they got the fallback
-  paths <code>~/.&lt;app&gt;/</code> and <code>./.config/&lt;app&gt;/</code>. Files kept there are still read; check whether a file in one of the
-  newly searched directories now overrides them.</li>
+<li><strong>macOS, FreeBSD, OpenBSD, NetBSD, DragonFly BSD, Solaris, HP-UX, QNX:</strong> mConfig now recognises these systems and
+  searches their usual directories (<a href="how-it-works.html#filesystem-search-paths-fileconfigstorage">How it works</a>);
+  before, they got the fallback paths <code>~/.&lt;app&gt;/</code> and <code>./.config/&lt;app&gt;/</code>. Files kept there are still read; check
+  whether a file in one of the newly searched directories now overrides them. AIX keeps its paths; its fact <code>os</code> is
+  <code>AIX</code> now instead of <code>LINUX</code>.</li>
+<li><strong>Operating system names mConfig does not know get the fallback paths</strong>, rather than a guess: "Darwin" no longer
+  counts as macOS (runtimes on iOS reported it too), MINIX and other names containing "nix" no longer count as Linux.
+  If you relied on the old paths there, assert the system in code: <code>setFact(ConfigFactKey.OS, "LINUX")</code>.</li>
 <li><strong>Windows, macOS: the APPLICATION folder is the installation's folder</strong>, the folder the program was started from
   (<a href="how-it-works.html#filesystem-search-paths-fileconfigstorage">How it works</a>), no longer the folder of mConfig's
   filesystem JAR. With a single ("fat") JAR nothing changes. In a <code>bin/</code> + <code>lib/</code> layout, move configuration from
@@ -956,7 +967,91 @@ builder.setFeature(FilesystemFeatures.ADDITIONAL_RUNTIME_DIRECTORIES, List.of("H
 <li><strong><code>Configuration</code> has two new methods</strong>, <code>put(key, SecretValue, scope)</code> and <code>put(key, SecretValue, scopes)</code>, as
   default methods that refuse the write (<code>NOT_WRITEABLE</code>). Own implementations or wrappers of <code>Configuration</code> compile
   unchanged; a wrapper should pass them on to the wrapped configuration.</li>
+<li><strong>The log file of <code>LOGGING_REDIRECT_TARGET</code> must be a regular file</strong> or a symbolic link to one, whichever way it is
+  set (code, <code>MCONFIG_RUNTIME_DEBUG_OUTPUT</code>, component file). A device is refused with a WARNING and another logger
+  takes over: replace <code>file:/dev/null</code> with <code>quiet</code> and <code>file:/dev/stderr</code> with <code>stderr</code>. Relative paths keep working.</li>
+<li><strong>The logger settings in the component file take effect</strong> (<code>LOGGING_TO_USE_IN_CONFIGLIB</code>,
+  <code>LOGGING_REDIRECT_TARGET</code>); before, they were ignored. Check that a component file does not hold a forgotten value
+  there; code still wins over it.</li>
 <li><strong>Deeply nested input</strong> (more than 128 levels) is refused as a parse error. No real configuration nests that deep.</li>
+<li><strong>Bundled defaults: every class path level is read.</strong> If you ship a configuration file at more than one of
+  <code>.config/&lt;company&gt;/&lt;app&gt;/</code>, <code>.config/&lt;app&gt;/</code> and <code>.config/</code>, keys missing from the most specific file now come from
+  the less specific one; before, only the most specific file was read and missing keys took the schema <code>DEFAULT</code>.
+  Check that a less specific file (perhaps a leftover, or one in another JAR at <code>.config/</code>) holds nothing you don't
+  want. Diagnostics name the resource now (<code>config:[PRODUCT]:JAR:/.config/acme/app/network.properties</code> instead of
+  <code>config:[PRODUCT]:JAR:/</code>), and each value appears once in <code>get -v</code> and in <code>validate()</code> results, not several times.
+  See <a href="how-it-works.html#bundled-defaults-on-the-class-path-jar-storage">How it works</a>.</li>
+<li><strong><code>ConfigFeature.FILENAME_EXTENSION_MAPPINGS</code> is removed.</strong> mConfig never read it, so setting it had no effect.
+  Delete it from code; in a component file it is now reported as an unknown setting. Which formats read which file
+  extensions is set with <code>FILE_FORMAT_READING_PRIORITIES</code> and the installed format modules.</li>
+<li><strong>The <code>mconfig</code> CLI reports unknown options</strong> and surplus arguments: exit code 2 and a message naming them. Before,
+  they were ignored. Scripts that pass an option the tool does not know (often <code>-o JSON</code>, documented by mistake; the
+  option is <code>-f JSON</code>) now fail instead of getting human-readable output. Correct the option.</li>
+<li><strong><code>ConfigEntry.getStorageType()</code> is renamed <code>getStoredType()</code>.</strong> The old name is deprecated and removed by 0.9.10.
+  Replace calls; an own <code>ConfigEntry</code> implementation or wrapper overrides <code>getStoredType()</code> instead (until then,
+  overriding the old name still works, as the new method asks it).</li>
+<li><strong>The fact-like settings are deprecated</strong> (removed by 0.9.10). They keep working until then.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Before</th>
+<th style="text-align: left;">Since 0.9.2</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>settings.getString(ConfigFeature.HOSTNAME)</code></td>
+<td style="text-align: left;"><code>factory.getFacts().get(ConfigFactKey.HOST).map(ConfigFact::getDisplayValue)</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>settings.getString(ConfigFeature.CURRENT_USER_ID)</code></td>
+<td style="text-align: left;"><code>factory.getFacts().get(ConfigFactKey.USER)…</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>settings.getObject(CURRENT_PLATFORM_OS, OperatingSystem.class)</code></td>
+<td style="text-align: left;"><code>OperatingSystem.fromName(factory.getFacts().get(ConfigFactKey.OS)…)</code> (new <code>OperatingSystem</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>builder.setFeature(ConfigFeature.HOSTNAME, "web01")</code></td>
+<td style="text-align: left;"><code>builder.setFact(ConfigFactKey.HOST, "web01")</code> (likewise <code>USER</code>, <code>OS</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;">in a module: <code>ctx.getSettings().getString(HOSTNAME)</code></td>
+<td style="text-align: left;"><code>ctx.getFacts().get(ConfigFactKey.HOST)…</code> (<code>ConfigFactoryContext</code>, <code>BootstrapConfigContext</code>)</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong><code>org.metabit.platform.support.osdetection</code> is deprecated</strong> (removed by 0.9.10). Import from
+  <code>org.metabit.platform.support.config.facts</code> instead: <code>OperatingSystem</code> and <code>CPUArchitecture</code> keep their constants and
+  numbers; <code>new PlatformDetector().getOs()</code> becomes <code>PlatformDetection.operatingSystem()</code>. The old enum converts with
+  <code>osdetection.OperatingSystem.of(…)</code>.</li>
+<li><strong>The filesystem search paths follow the <code>os</code> fact.</strong> Nothing changes unless the fact is asserted; if your component
+  file has <code>facts/os=…</code> or your code calls <code>setFact(ConfigFactKey.OS, …)</code>, that operating system's directories are now
+  searched.</li>
+<li><strong><code>ConfigEntry.ConfigEntryFlags.READ_ONLY</code> and <code>WRITE_ONLY</code> are deprecated</strong> (dropped; removed by 0.9.10). Schemas
+  using them were already refused; only code naming the constants needs a change: remove it.</li>
+<li><strong><code>ConfigFeature.AUTOMATIC_CONFIG_LOADING</code> and <code>CACHE_CONFIGS</code> are deprecated</strong> (never read; removed in 0.9.3).
+  Remove <code>setFeature(…)</code> calls and lines in component files that set them; nothing changes. From 0.9.3 code naming
+  them no longer compiles, and a file setting them gets an "unknown setting" WARNING.</li>
+</ul>
+<h2 id="changes-in-093">Changes in 0.9.3<a class="headerlink" href="#changes-in-093" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Binary values in <code>.properties</code> and INI files are written as Base64.</strong> Up to 0.9.2 these formats garbled them
+  (written as UTF-8 text). Values written that way cannot be repaired: write them again with 0.9.3. Files written by
+  other means, with Base64 or hex text, read as before.</li>
+<li><strong>Text read as bytes is decoded in more forms</strong>: URL-safe Base64 (<code>-</code>, <code>_</code>) and Base64 with line breaks are now
+  decoded, where before their characters were taken as the bytes. If a key declared <code>BYTES</code> (or read with
+  <code>getBytes()</code>) holds such text and you relied on getting the characters, read it with <code>getString()</code> instead.</li>
+<li><strong>Text written to a key declared <code>BYTES</code> is decoded</strong> (<code>put(key, String)</code>, <code>mconfig set</code>). Hex text is stored as
+  Base64 from now on; the bytes are the same.</li>
+<li><strong>Binary secrets are labelled binary.</strong> <code>SecretValue.getType()</code> is <code>SYMMETRIC_KEY</code>, no longer <code>PLAIN_TEXT</code>, for a
+  secret read from AWS Secrets Manager's <code>SecretBinary</code>, and for <code>getSecret()</code> on a key whose schema entry has
+  <code>"SECRET": true</code> and <code>"TYPE": "BYTES"</code>. Their bytes (<code>getValue()</code>) are unchanged, except for <code>SecretBinary</code> with
+  such a schema entry, which used to return other bytes than stored and now returns them as stored. Only code that
+  checks <code>getType()</code> is affected: take every type except <code>PLAIN_TEXT</code> and <code>HASHED_TEXT</code> as binary, rather than
+  testing for one constant.</li>
 </ul>
 <h2 id="behaviour-changes-to-check">Behaviour changes to check<a class="headerlink" href="#behaviour-changes-to-check" title="Permanent link">&para;</a></h2>
 <p>Not API, but worth a look before upgrading; details in the CHANGELOG, section 0.9.0, "Upgrading: configuration and

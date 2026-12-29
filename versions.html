@@ -150,7 +150,7 @@
               <ul class="current">
                   <li class="toctree-l1 current"><a class="reference internal current" href="#">5.1 Versions</a>
     <ul class="current">
-    <li class="toctree-l2"><a class="reference internal" href="#release-plan-as-of-2026-12-24">Release plan (as of 2026-12-24)</a>
+    <li class="toctree-l2"><a class="reference internal" href="#release-plan-as-of-2026-12-29">Release plan (as of 2026-12-29)</a>
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#released-versions">Released versions</a>
     </li>
@@ -195,7 +195,7 @@
             <div class="section" itemprop="articleBody">
               
                 <h1 id="51-versions">5.1 Versions<a class="headerlink" href="#51-versions" title="Permanent link">&para;</a></h1>
-<h2 id="release-plan-as-of-2026-12-24">Release plan (as of 2026-12-24)<a class="headerlink" href="#release-plan-as-of-2026-12-24" title="Permanent link">&para;</a></h2>
+<h2 id="release-plan-as-of-2026-12-29">Release plan (as of 2026-12-29)<a class="headerlink" href="#release-plan-as-of-2026-12-29" title="Permanent link">&para;</a></h2>
 <p>This is a plan, not a promise; the CHANGELOG lists what each release actually contains.</p>
 <p><strong>Compatibility.</strong> Before 1.0, mConfig's API may still change wherever that gets users the functionality they need;
 users asked for exactly that. What you can rely on is <strong>notice</strong>: every incompatible change is listed in the
@@ -242,19 +242,15 @@ differs says so itself:</p>
 <p>Since 0.9.0, <code>mconfigcore</code> no longer exports its internal packages to other JPMS modules; two modules
 (<code>mconfigformatjsonwithjackson</code>, <code>mconfigsourcefilesystem</code>) still export one <code>impl</code> package each. On the class path
 that can't be enforced; there the Javadoc marker is the warning. A <code>@Stability</code> annotation is planned for 0.9.4.</p>
-<p>0.9.2
-context facts: what mConfig finds out about its environment (host, zone, role).
-declared secret directories, for Docker, Compose and Podman secrets and systemd credentials.
-<code>SENSITIVE</code> marks personal data: its values are withheld from output, and the <code>mconfig</code> tool lists where such data is
-stored.
-diagnostics: the trace of a key also through wrapper views and in the <code>mconfig</code> tool; one meaning for entry URIs.
-fixes: deeply nested TOML and JSON input is refused instead of overflowing the stack; macOS is detected, so its search
-paths apply.</p>
 <p>0.9.3
 multi-step bootstrap: a storage may take its own settings from another storage (for example a ZooKeeper address or
 AWS credentials from Vault), in a checked order; secret sources that are unavailable fail closed, as an option
 (default in 0.9.10).
 Java KeyStore / PKCS#12 files as a source of secrets; secrets are reloaded and renewed like other entries.
+<code>SENSITIVE</code> marks personal data: its values are withheld from output, and the <code>mconfig</code> tool lists where such data is
+stored.
+URIs: one <code>mconfig:</code> form that names the scope and the place, to copy into editors, file browsers and bug reports;
+entry URIs with one meaning.
 a warning when a key is a value in one place and a branch in another.</p>
 <p>0.9.4
 run time: credential renewal and re-authentication, changes passed along the bootstrap chain, background retry of
@@ -282,6 +278,23 @@ and the Java baseline for 1.0 (0.9.9).</p>
 the stricter options from 0.9.x become the default; whatever is still deprecated is removed. Then: preparation for the
 1.0 API freeze.</p>
 <h2 id="released-versions">Released versions<a class="headerlink" href="#released-versions" title="Permanent link">&para;</a></h2>
+<p>0.9.2
+context facts: what mConfig finds out, or is told, about its environment (host, user, operating system, role, zone),
+listed by <code>factory.getFacts()</code> and <code>mconfig facts</code>; ZooKeeper reads nodes per host, role and zone; detection in one
+public place, usable without a factory; the settings that only repeated these facts are deprecated.
+declared secret directories, for Docker, Compose and Podman secrets and systemd credentials; systemd
+<code>ConfigurationDirectory=</code> is read; secret values can be written with <code>put()</code>.
+diagnostics: <code>get --trace</code> shows where a value comes from and what it overrides, also through wrapper views.
+bundled defaults: each class path level is read on its own; the shared level <code>.config/</code> can be limited to the
+application's own JAR, as an option (default in 0.9.10).
+fixes: deeply nested TOML and JSON input is refused instead of overflowing the stack; macOS and the BSDs are detected,
+so their search paths apply; in executable Spring Boot JARs schemas are found and <code>validateAll()</code> checks them; entry
+URIs of Vault, AWS Secrets Manager and ZooKeeper no longer fail; the documentation no longer promises settings that do
+nothing.
+changes with notice: the filesystem settings moved to <code>FilesystemFeatures</code> (old names in files work until 0.9.10);
+<code>FILENAME_EXTENSION_MAPPINGS</code> removed; the APPLICATION folder is the installation's folder (Windows, macOS); the log
+file of <code>LOGGING_REDIRECT_TARGET</code> must be a regular file. From 0.9.2 on,
+0.9.x releases may change the API, with notice (see above).</p>
 <p>0.9.1
 change detection: changes in Vault, AWS Secrets Manager, the Kubernetes API, ZooKeeper and mounted Secret volumes
 reach running configurations, and every configuration reading a changed source is told after it has the new values

@@ -161,6 +161,8 @@
     </li>
     <li class="toctree-l3"><a class="reference internal" href="#filesystem-storage-mconfigsourcefilesystem">Filesystem storage (mconfigsourcefilesystem)</a>
     </li>
+    <li class="toctree-l3"><a class="reference internal" href="#bundled-defaults-on-the-class-path-mconfigsourcejar">Bundled defaults on the class path (mconfigsourcejar)</a>
+    </li>
     <li class="toctree-l3"><a class="reference internal" href="#text-files-and-values">Text files and values</a>
     </li>
     <li class="toctree-l3"><a class="reference internal" href="#format-priorities">Format priorities</a>
@@ -259,8 +261,10 @@ Set them on the ConfigFactoryBuilder before calling <code>build()</code>.</p>
 Rule of thumb: a feature says how mConfig should behave (you set it); a fact says where mConfig is
 (it finds out). Facts have their own API, <code>setFact()</code> and <code>getFacts()</code>, and their own <code>facts/&lt;key&gt;</code> entries in the
 component file; see <a href="context-facts.html">Context Facts</a>. Three features are facts in disguise since 0.5.x:
-<code>HOSTNAME</code>, <code>CURRENT_USER_ID</code> and <code>CURRENT_PLATFORM_OS</code>. Since 0.9.2 they read the facts, and <code>HOSTNAME</code> or
-<code>CURRENT_USER_ID</code> set in code asserts the fact (<code>setFact()</code> wins); the component file cannot set <code>HOSTNAME</code>.</p>
+<code>HOSTNAME</code>, <code>CURRENT_USER_ID</code> and <code>CURRENT_PLATFORM_OS</code>. <strong>They are deprecated since 0.9.2</strong> and removed by 0.9.10:
+they read the facts (<code>host</code>, <code>user</code>, <code>os</code>), and set in code they assert the fact (<code>setFact()</code> wins); the component file
+cannot set <code>HOSTNAME</code>. Use <code>getFacts()</code> and <code>setFact()</code> instead (steps: <a href="migrating-to-0-9.html#changes-in-092">migration guide</a>).
+<code>COMPANY_NAME</code>, <code>APPLICATION_NAME</code> and <code>SUB_PATH</code> stay features: you choose them, mConfig does not find them out.</p>
 <p>mConfig uses a two-tier system for features:
 1.  <strong>Core Features</strong>: Standard settings defined in the <code>ConfigFeature</code> enum (e.g., <code>TEST_MODE</code>, <code>LOGLEVEL_NUMBER</code>).
 2.  <strong>Extension Features</strong>: Module-specific settings (e.g., <code>VaultFeatures.BOOTSTRAP_CONFIG_NAME</code>) that are automatically registered when the module is on the classpath.</p>
@@ -573,7 +577,13 @@ applications that legitimately ship their own policy location (e.g. administrati
 <li><code>QUIET</code> (Boolean, default: false): Reduce internal mConfig logging.</li>
 <li><code>LOGGING_TO_USE_IN_CONFIGLIB</code> (String, default: ""): Force a specific logging module.</li>
 <li><code>LOGLEVEL_NUMBER</code> (Integer, default: 4): Numeric log level for basic loggers.</li>
-<li><code>LOGGING_REDIRECT_TARGET</code> (String): Redirect internal logging (<code>stderr</code>, <code>stdout</code>, <code>quiet</code>, <code>file:&lt;path&gt;</code>).</li>
+<li><code>LOGGING_REDIRECT_TARGET</code> (String): Redirect internal logging (<code>stderr</code>, <code>stdout</code>, <code>quiet</code>, <code>file:&lt;path&gt;</code>).
+  The file is appended to, or created. A relative path is resolved against the working directory; the file's first
+  line from mConfig names the resolved path (INFO). Since 0.9.2 the target must be a regular file, or a symbolic link
+  to one: a directory, device or FIFO is refused with a WARNING, and another logger is used. (Opening a named pipe
+  for writing waits until some process reads from it, which would stop <code>build()</code>.) To feed mConfig's log to another
+  program, use <code>stderr</code> and a shell pipe instead, e.g. <code>2&gt;&amp;1 | collector</code> or, in bash, <code>2&gt; &gt;(collector)</code>. Any other
+  value means <code>stderr</code>, with a WARNING.</li>
 </ul>
 <h3 id="filesystem-storage-mconfigsourcefilesystem">Filesystem storage (<code>mconfigsourcefilesystem</code>)<a class="headerlink" href="#filesystem-storage-mconfigsourcefilesystem" title="Permanent link">&para;</a></h3>
 <p>Settings of the filesystem module, in its class <code>FilesystemFeatures</code>
@@ -591,7 +601,11 @@ under the names in brackets below. The old names still work in the component fil
 <li><code>FILES_ADDITIONAL_USER_DIRECTORIES</code> (<code>List&lt;String&gt;</code>; <code>FilesystemFeatures.ADDITIONAL_USER_DIRECTORIES</code>; formerly
   <code>ADDITIONAL_USER_DIRECTORIES</code>): Extra filesystem directories (prepended) for <code>USER</code> scope.
   Entries of both may carry a scope prefix (<code>HOST:/opt/app/conf</code>); <code>POLICY:</code> needs <code>ALLOW_APPLICATION_POLICY_LOCATIONS</code>
-  in productive mode (see <a href="#policy-locations-registered-by-the-application">POLICY locations</a>). Not used in test mode.</li>
+  in productive mode (see <a href="#policy-locations-registered-by-the-application">POLICY locations</a>). Not used in test mode.
+  Set them in code or in the component file; they are not runtime settings, so the environment cannot add
+  directories. Use absolute paths: a relative path resolves against the working directory, which depends on how the
+  program is started, and <code>..</code> leaves the directory it names. Since 0.9.2 such entries are still used, with a
+  WARNING.</li>
 <li><code>FILES_NO_DEFAULT_DIRECTORIES</code> (Boolean, code only, since 0.9.1; <code>FilesystemFeatures.NO_DEFAULT_DIRECTORIES</code>; formerly
   <code>NO_DEFAULT_DIRECTORIES</code>): the filesystem storage searches none of its standard directories, only those in
   <code>FILES_ADDITIONAL_RUNTIME_DIRECTORIES</code> / <code>FILES_ADDITIONAL_USER_DIRECTORIES</code>; used by <code>mconfig --exclusive</code>. Code
@@ -633,9 +647,22 @@ under the names in brackets below. The old names still work in the component fil
   Whoever can write to the folder overrides <code>HOST</code> values: see
   <a href="security-model.html#the-installations-folder-application">Security Model</a>.</li>
 </ul>
+<h3 id="bundled-defaults-on-the-class-path-mconfigsourcejar">Bundled defaults on the class path (<code>mconfigsourcejar</code>)<a class="headerlink" href="#bundled-defaults-on-the-class-path-mconfigsourcejar" title="Permanent link">&para;</a></h3>
+<p>Settings of the JAR module (<code>JarFeatures</code>, prefix <code>JAR_</code>, since 0.9.2):</p>
+<ul>
+<li><code>JAR_SHARED_LEVEL_APPLICATION_ONLY</code> (Boolean, default: false; planned default true from 0.9.10): the shared class
+  path level <code>.config/&lt;config&gt;.&lt;ext&gt;</code> is read only from the application's own class path entry, i.e. the JAR started
+  with <code>java -jar</code>, an executable Spring Boot JAR's <code>BOOT-INF/classes</code>, or the class folder or JAR of the main class.
+  Files at that level in dependency JARs are ignored with a WARNING; schemas there likewise. The levels
+  <code>.config/&lt;company&gt;/&lt;app&gt;/</code> and <code>.config/&lt;app&gt;/</code> are not affected, so libraries keep their configuration there.
+  Where the application's own entry cannot be identified (servlet containers, plugin hosts, launchers mConfig does
+  not recognise), the level then supplies nothing. A single ("fat") JAR merges its dependencies into one entry, so
+  the setting cannot tell them apart there. While the setting is false, a WARNING names a file at the shared level
+  that is read from a dependency JAR. See
+  <a href="how-it-works.html#bundled-defaults-on-the-class-path-jar-storage">How it works</a>.</li>
+</ul>
 <h3 id="text-files-and-values">Text files and values<a class="headerlink" href="#text-files-and-values" title="Permanent link">&para;</a></h3>
 <ul>
-<li><code>FILENAME_EXTENSION_MAPPINGS</code> (<code>List&lt;String&gt;</code>): Extra filename extensions to try when reading config files.</li>
 <li><code>DEFAULT_TEXTFILE_CHARSET</code> (<code>String</code>, default: <code>UTF-8</code>): Charset for text formats.</li>
 <li><code>TRIM_TEXTVALUE_SPACES</code> (Boolean, default: true): Trim leading/trailing spaces in text values.</li>
 <li><code>LENIENT_BOOLEAN_CONVERSION</code> (Boolean, default: false; component; since 0.8.17): Read Boolean values as
@@ -652,7 +679,7 @@ under the names in brackets below. The old names still work in the component fil
 <ul>
 <li><code>FILE_FORMAT_READING_PRIORITIES</code> (<code>List&lt;String&gt;</code>, default:
   <code>DHALL,TOML,TOMLwithJackson,YAML,YAMLwithJackson,JSON5,JSON5withJackson,JSON,JSONwithJackson,ASN1,properties,INI</code>):
-  the order in which formats read a configuration's files. <strong>Known issue in 0.9.0 and 0.9.1</strong> (to be resolved before 1.0,
+  the order in which formats read a configuration's files. <strong>Known issue in 0.9.0 to 0.9.2</strong> (to be resolved before 1.0,
   MLIB-182; the intention: earlier entries take precedence, and only one format reads a file): every listed format whose extension matches
   reads the file and adds a layer of its own, so with two modules for one extension (both YAML or both TOML
   modules) a file is read twice; and within one directory a format <em>later</em> in the list ranks <em>higher</em>, so with the
@@ -692,16 +719,32 @@ that on. Set <code>SCHEMA_STRICT_MODE</code> to true if you want unschemad keys 
   <code>DEFAULT</code> values apply anyway; with <code>EXCEPTION_ON_MISSING_ENTRY=false</code>, a key with neither value nor default
   returns <code>null</code>.</li>
 <li><code>EXCEPTION_WHEN_CONFIGURATION_NOT_FOUND</code> (Boolean, default: false): Throw if a configuration name is not found at all.</li>
-<li><code>FALLBACKS_ACROSS_SCOPES</code> (Boolean, default: true): Allow fallback to less specific scopes on reads.</li>
-<li><code>WRITE_FALLBACK_ACROSS_SCOPES</code> (Boolean, default: false): Allow fallback to more specific scopes on writes.</li>
+<li><code>FALLBACKS_ACROSS_SCOPES</code> (Boolean): <strong>has no effect</strong>; mConfig does not read it. A lookup always continues through
+  all scopes, highest priority first, down to the schema default. To read from some scopes only, pass them:
+  <code>getConfigEntryFromFullKey(key, scopes)</code>.</li>
+<li><code>WRITE_FALLBACK_ACROSS_SCOPES</code> (Boolean): <strong>has no effect</strong>; mConfig does not read it. A write stays in its scope:
+  <code>put(key, value, scope)</code> writes there or is refused, and <code>put(key, value, scopes)</code> writes to the highest-priority
+  scope of the set without trying the others. <code>findWriteTarget(key, scope)</code> tells beforehand where a write would go.
+  What to do about a refused write: <a href="writing-configurations.html#when-a-write-is-refused">When a write is refused</a>.</li>
 </ul>
+<p>Whether these two (and <code>AUTOMATIC_CONFIG_CREATION</code> below) are implemented or removed is decided for 0.9.4; until
+then, setting them changes nothing, and you can drop them from your code and files.</p>
 <h3 id="cache-and-update-checks">Cache and update checks<a class="headerlink" href="#cache-and-update-checks" title="Permanent link">&para;</a></h3>
 <ul>
 <li><code>UPDATE_CHECK_FREQUENCY_MS</code> (Integer, default: 2000): Polling interval for cached sources.</li>
 <li><code>UPDATE_CHECK_SCOPES</code> (<code>List&lt;String&gt;</code>, default: all scopes): Limit update checks by scope.</li>
-<li><code>CACHE_CONFIGS</code> (Boolean): Cache configurations in memory.</li>
-<li><code>AUTOMATIC_CONFIG_LOADING</code> (Boolean): Auto-load configs before first read (experimental).</li>
-<li><code>AUTOMATIC_CONFIG_CREATION</code> (Boolean): Auto-create configs on write (experimental).</li>
+<li><code>CACHE_CONFIGS</code> (Boolean): <strong>has no effect</strong>, deprecated since 0.9.2, removed in 0.9.3; mConfig has never read it.
+  A factory always keeps the configurations it created and hands out the same instance for the same name while it is
+  in use; the update checks keep it current, <code>reload()</code> re-reads it. Remove the setting; nothing changes.</li>
+<li><code>AUTOMATIC_CONFIG_LOADING</code> (Boolean): <strong>has no effect</strong>, deprecated since 0.9.2, removed in 0.9.3; mConfig has never
+  read it. <code>getConfig()</code> reads the configuration when it is called. Remove the setting; nothing changes.</li>
+<li><code>AUTOMATIC_CONFIG_CREATION</code> (Boolean): <strong>has no effect</strong>; mConfig does not read it. A write always creates the
+  configuration when its scope has a writable location (<code>findWriteTarget(key, scope)</code> tells which); missing
+  directories are created only with <code>CREATE_MISSING_PATHS</code>. Without a writable location the write is refused; see
+  <a href="writing-configurations.html#when-a-write-is-refused">When a write is refused</a>.</li>
+<li><code>CREATE_MISSING_PATHS</code> (Boolean, default: false): a write that creates a configuration file also creates the missing
+  directories above it. Without it, a directory that does not exist yet is not a write target; if no location of the
+  scope is left, the write is refused.</li>
 <li><code>WRITE_SYNC</code> (Boolean): Sync writes immediately (storage-dependent).</li>
 </ul>
 <h3 id="modules-and-runtime-configuration">Modules and runtime configuration<a class="headerlink" href="#modules-and-runtime-configuration" title="Permanent link">&para;</a></h3>
@@ -790,18 +833,23 @@ name is reported as an unknown feature (WARNING) and ignored; use the new name.<
 <li><code>COMPANY_NAME</code> (String, optional): Company/organization name used in OS paths. Blank/null/whitespace intentionally omits the company segment across all sources.</li>
 <li><code>APPLICATION_NAME</code> (String, required): Application name used in OS paths.</li>
 <li><code>SUB_PATH</code> (String, optional): Sub-path appended to application paths (e.g. <code>"profile/tenantA"</code>).</li>
-<li><code>CURRENT_USER_ID</code> (String, default: OS user): User ID for the current process.</li>
-<li><code>CURRENT_PLATFORM_OS</code> (OperatingSystem, auto-detected): Detected OS family.</li>
+<li><code>CURRENT_USER_ID</code> (String, default: OS user): User ID for the current process. <strong>Deprecated since 0.9.2</strong>: the
+  fact <code>user</code>.</li>
+<li><code>CURRENT_PLATFORM_OS</code> (OperatingSystem, auto-detected): Detected OS family. <strong>Deprecated since 0.9.2</strong>: the fact
+  <code>os</code> (<code>org.metabit.platform.support.config.facts.OperatingSystem.fromName()</code> converts its value).</li>
 <li><code>HOSTNAME</code> (String, auto-detected): Hostname of the current machine/container. Determined when first read,
   without relying on name resolution where the system provides the name directly; <code>null</code> if it cannot be determined.
-  These are automatically set by the library; they are available as a ConfigFeature so you can override them if needed.</li>
+  <strong>Deprecated since 0.9.2</strong>: the fact <code>host</code>.
+  The three read the facts; set in code they assert them. Read and assert the facts directly instead
+  (<a href="context-facts.html">Context Facts</a>); they are removed by 0.9.10.</li>
 </ul>
 <h2 id="patterns-to-avoid-boilerplate">Patterns to avoid boilerplate<a class="headerlink" href="#patterns-to-avoid-boilerplate" title="Permanent link">&para;</a></h2>
 <ul>
 <li>Missing values: give the entry a <code>DEFAULT</code> in the schema; it applies automatically. Set <code>EXCEPTION_ON_MISSING_ENTRY=false</code> only if a key without value and default should return <code>null</code> instead of throwing; avoid manual <code>try/catch</code> or <code>null</code> wrapping.</li>
 <li>Strict config contracts: set <code>SCHEMA_STRICT_MODE=true</code> instead of filtering keys by hand.</li>
 <li>Default overrides: use <code>STORAGE_TYPE_PRIORITIES</code> rather than manual "merge" code.</li>
-<li>Scope behavior: use <code>FALLBACKS_ACROSS_SCOPES</code> and <code>WRITE_FALLBACK_ACROSS_SCOPES</code> instead of explicit scope iteration.</li>
+<li>Scope behavior: no loop over scopes. A plain read already goes through all scopes in priority order; to restrict it,
+  pass the scopes (<code>getConfigEntryFromFullKey(key, scopes)</code>); to write, name the scope (<code>put(key, value, scope)</code>).</li>
 </ul>
               
             </div>

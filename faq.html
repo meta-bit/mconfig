@@ -352,7 +352,8 @@ inaccessible dirs and files cause debug messages at most, but no error.</li>
 <li>The cache setting doesn't match with your expected reaction time.
 For efficiency, files are not checked and re-read on every config value access.
 There is a delay between checks. If the default value (2 seconds) is too long
-for your purposes, you can change it. @TODO name the config settings key.
+for your purposes, you can change it with the mConfig setting (feature) <code>UPDATE_CHECK_FREQUENCY_MS</code>
+(<a href="config-features.html">Config Features</a>).
 Keep in mind a higher update frequency increases overhead.</li>
 <li>Is the format supported?
 You can choose and combine mconfig Format modules; if the file extension pattern

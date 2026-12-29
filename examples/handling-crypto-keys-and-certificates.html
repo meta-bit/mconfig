@@ -263,12 +263,12 @@ as <code>.config/mycompany/myapp/crypto.mconfig-schema.json</code>
 <p>Since 0.9.2, <code>config.put(key, SecretValue, scope)</code> writes a secret value. The entry is secret by its source, with or
 without a schema, and keeps its <code>SecretType</code>. mConfig stores a copy, so you may <code>erase()</code> your own value right after the
 call.</p>
-<blockquote>
-<p><strong>Status (0.9.2):</strong> binary values (DER bytes, secret or not) cannot be stored in <strong>files</strong> yet: the text formats
-(<code>.properties</code>, INI, TOML, YAML, JSON) write them as UTF-8 text, which garbles bytes that are not valid UTF-8. In
-memory (<code>RUNTIME</code>) they work. For files, store the PEM form as text (section 7); the lines marked
-<code>NOT FOR FILES YET</code> below show the intended use.</p>
-</blockquote>
+<p><strong>In files</strong> (since 0.9.3) the bytes are stored as Base64 text, in every file format, and read back unchanged. A file
+keeps no mark that the value was secret, nor what kind of secret: the schema entry above (<code>"TYPE": "BYTES"</code>,
+<code>"SECRET": true</code>) makes <code>getSecret()</code> return the bytes again. Without <code>"TYPE": "BYTES"</code> it would return the bytes of
+the Base64 text. A value read back from a file is labelled <code>SYMMETRIC_KEY</code>, mConfig's label for binary secrets, not
+<code>PRIVATE_KEY</code>; check the key's form with <code>KeyFactory</code>, not <code>getType()</code>. Up to 0.9.2, <code>.properties</code> and INI files
+garbled binary values; files written that way have to be written again.</p>
 <pre class="highlight"><code class="language-java">import java.security.*;
 
 // Generate
@@ -280,15 +280,13 @@ KeyPair kp = kpg.generateKeyPair();
 byte[] privDer = kp.getPrivate().getEncoded();
 byte[] pubDer = kp.getPublic().getEncoded();
 
-// Store as SecretValue: in memory, for this run
+// Store as SecretValue: RUNTIME keeps it in memory for this run; USER or HOST writes it to a file (since 0.9.3)
 SecretValue privSecret = new BasicSecretValue(privDer, SecretType.PRIVATE_KEY); // copies privDer
-config.put("keys/rsa/private", privSecret, ConfigScope.RUNTIME);
+config.put("keys/rsa/private", privSecret, ConfigScope.USER);
 privSecret.erase();               // mConfig keeps its own copy
 java.util.Arrays.fill(privDer, (byte) 0);
 
-// To a file in USER or HOST scope  -- NOT FOR FILES YET, see the status note above
-// config.put("keys/rsa/private", new BasicSecretValue(privDer, SecretType.PRIVATE_KEY), ConfigScope.USER);
-// config.put("keys/rsa/public", pubDer, ConfigScope.USER);</code></pre>
+config.put("keys/rsa/public", pubDer, ConfigScope.USER); // not secret; read back with getBytes()</code></pre>
 <h2 id="4-read-der-private-key-jce">4. Read DER Private Key (JCE)<a class="headerlink" href="#4-read-der-private-key-jce" title="Permanent link">&para;</a></h2>
 <pre class="highlight"><code class="language-java">SecretValue privSecret = config.getSecret("keys/rsa/private");
 if (privSecret != null) 
@@ -321,9 +319,7 @@ X509CertificateHolder holder = builder.build(signer);
 X509Certificate cert = new JcaX509CertificateConverter().setProvider("BC").getCertificate(holder);
 
 byte[] certDer = cert.getEncoded();
-config.put("certs/server", new BasicSecretValue(certDer, SecretType.CERTIFICATE), ConfigScope.RUNTIME);
-// to a file  -- NOT FOR FILES YET, see the status note in section 3
-// config.put("certs/server", new BasicSecretValue(certDer, SecretType.CERTIFICATE), ConfigScope.USER);</code></pre>
+config.put("certs/server", new BasicSecretValue(certDer, SecretType.CERTIFICATE), ConfigScope.USER); // or RUNTIME: in memory</code></pre>
 <h2 id="6-read-x509-certificate-jce">6. Read X.509 Certificate (JCE)<a class="headerlink" href="#6-read-x509-certificate-jce" title="Permanent link">&para;</a></h2>
 <pre class="highlight"><code class="language-java">SecretValue certSecret = config.getSecret("certs/server");
 if (certSecret != null)
@@ -346,7 +342,8 @@ try (StringWriter sw = new StringWriter(); JcaPEMWriter pemWriter = new JcaPEMWr
 }</code></pre>
 <h3 id="read-pem-private-key">Read PEM Private Key<a class="headerlink" href="#read-pem-private-key" title="Permanent link">&para;</a></h3>
 <pre class="highlight"><code class="language-java">SecretValue pemSecret = config.getSecret("keys/rsa/private.pem"); // mark the entry "SECRET": true in the schema
-try (PEMParser pemParser = new PEMParser(new CharArrayReader(pemSecret.getChars())))
+char[] pemChars = pemSecret.getChars(); // a copy, owned by the caller: wipe it as well
+try (PEMParser pemParser = new PEMParser(new CharArrayReader(pemChars)))
     {
     Object obj = pemParser.readObject();
     if (obj instanceof PEMKeyPair)
@@ -358,7 +355,8 @@ try (PEMParser pemParser = new PEMParser(new CharArrayReader(pemSecret.getChars(
     }
 finally
     {
-    pemSecret.erase();
+    java.util.Arrays.fill(pemChars, '\0');
+    pemSecret.erase();          // zero the library-side buffer
     }</code></pre>
 <h2 id="8-writing-to-specific-scopesdirs">8. Writing to Specific Scopes/Dirs<a class="headerlink" href="#8-writing-to-specific-scopesdirs" title="Permanent link">&para;</a></h2>
 <p>mConfig writes to OS-standard paths:

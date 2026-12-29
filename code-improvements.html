@@ -313,10 +313,11 @@ read, and can be turned into documentation. Template: "Defaults: schema and reso
 <pre class="highlight"><code class="language-java">WatchService watcher = FileSystems.getDefault().newWatchService();
 configDir.register(watcher, StandardWatchEventKinds.ENTRY_MODIFY);
 // ... a thread that waits, reloads the file and swaps the values ...</code></pre></p>
-<p>Do this: read the value when you need it; subscribe only if you must react.
+<p>Do this: read the value when you need it. Subscribe only for objects built from fixed values, and rebuild or
+resize them in the callback:
 <pre class="highlight"><code class="language-java">net.subscribeToUpdates(location -&gt; connectionPool.resize(net.getInteger("pool/size")));</code></pre></p>
-<p>Why: mConfig checks its sources for changes (every <code>UPDATE_CHECK_FREQUENCY_MS</code>) and the next read
-returns the new value. Template: "Hot reload".</p>
+<p>Why: mConfig notices changes in its sources by itself (<a href="updates.html#how-each-storage-notices-changes">Updates</a>),
+and the next read returns the new value. Template: "Hot reload".</p>
 <h3 id="passwords-as-string">Passwords as <code>String</code><a class="headerlink" href="#passwords-as-string" title="Permanent link">&para;</a></h3>
 <p>Instead of:
 <pre class="highlight"><code class="language-java">String password = props.getProperty("db.password");
@@ -350,14 +351,19 @@ that reads the key will use a different one. With the default settings a missing
 <pre class="highlight"><code class="language-java">int port = Integer.parseInt(cfg.getString("server/port"));</code></pre></p>
 <p>Do this:
 <pre class="highlight"><code class="language-java">Integer port = cfg.getInteger("server/port");</code></pre></p>
-<p>Why: the typed getters convert, and <code>TYPE</code> and <code>PATTERN</code> in the schema have already checked the value.</p>
+<p>Why: the typed getters convert; if the schema declares the key, its <code>TYPE</code> and <code>PATTERN</code> have already checked the
+value on read. Without a schema, add one rather than checks in code.</p>
 <h3 id="copying-values-into-fields-at-startup">Copying values into fields at startup<a class="headerlink" href="#copying-values-into-fields-at-startup" title="Permanent link">&para;</a></h3>
 <p>Instead of:
 <pre class="highlight"><code class="language-java">this.port = cfg.getInteger("server/port");   // in the constructor, used for the lifetime</code></pre></p>
-<p>Do this: keep the <code>Configuration</code> and read on use, or subscribe to updates
-(<a href="#a-file-watcher-or-a-restart-to-pick-up-changes">A file watcher or a restart to pick up changes</a>).
-<pre class="highlight"><code class="language-java">int port() { return cfg.getInteger("server/port"); }</code></pre></p>
-<p>Why: a copy never changes; hot reload does nothing for it.</p>
+<p>Do this: keep the <code>Configuration</code> and read where the value is used.
+<pre class="highlight"><code class="language-java">int port() { return cfg.getInteger("server/port"); }</code></pre>
+Objects that need fixed values when they are built (a connection pool, a client) are built from the configuration
+and rebuilt or resized in an update callback
+(<a href="#a-file-watcher-or-a-restart-to-pick-up-changes">A file watcher or a restart to pick up changes</a>).</p>
+<p>Why: a copy never changes; hot reload does nothing for it. This holds for limits, timeouts and switches too, not
+only for values you expect to change. A read on use is the cheaper way; a subscription is for what a read cannot
+reach.</p>
 <h3 id="a-factory-per-lookup">A factory per lookup<a class="headerlink" href="#a-factory-per-lookup" title="Permanent link">&para;</a></h3>
 <p>Instead of:
 <pre class="highlight"><code class="language-java">Configuration c = ConfigFactoryBuilder.create("ACME", "demoApp").build().getConfig("network");</code></pre></p>
@@ -397,7 +403,7 @@ the files. Your own precedence logic duplicates the hierarchy and hides the orig
 <p>Do this:
 <pre class="highlight"><code class="language-java">cfg.put(key, value, ConfigScope.RUNTIME);</code></pre></p>
 <p>Why: <code>RUNTIME</code> is the scope for in-memory overrides by your own code; it wins over everything
-except <code>POLICY</code>. Fallback between scopes is built in (<code>FALLBACKS_ACROSS_SCOPES</code>). The
+except <code>POLICY</code>. Fallback between scopes is built in, with no setting: a read goes through all scopes. The
 <code>ConfigUtil.withOverrides()</code> view is for cases where the configuration must not be changed.</p>
 <h3 id="packing-a-single-jar-with-jar-with-dependencies">Packing a single JAR with <code>jar-with-dependencies</code><a class="headerlink" href="#packing-a-single-jar-with-jar-with-dependencies" title="Permanent link">&para;</a></h3>
 <p>Instead of:
@@ -444,7 +450,7 @@ repository). If none can be found, ask.</p>
 </tr>
 <tr>
 <td>loops over scopes for reading or writing</td>
-<td><code>FALLBACKS_ACROSS_SCOPES</code>, <code>WRITE_FALLBACK_ACROSS_SCOPES</code></td>
+<td>a plain read (all scopes, in priority order); <code>getConfigEntryFromFullKey(key, scopes)</code> to restrict it; <code>put(key, value, scope)</code> to write</td>
 </tr>
 <tr>
 <td>probing file formats in a fixed order</td>

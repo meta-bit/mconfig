@@ -301,6 +301,13 @@ String value = (entry != null) ? entry.getValueAsString() : null;</code></pre>
 <li><strong>Path Discovery</strong>:<ul>
 <li><code>ConfigUtil.whereToPutMyFiles(...)</code>: Helps find writable configuration paths for a given scope.</li>
 <li><code>ConfigUtil.printConfigPaths(...)</code>: Prints the discovered configuration search paths for debugging.</li>
+<li><code>ConfigUtil.traceKey(cfg, key)</code> / <code>printKeyTrace(cfg, key[, PrintStream])</code> (since 0.9.2): where a value comes
+  from and what it overrides, one line per entry of <code>getEntryTrace()</code>, highest priority first, with scope, value
+  and file or URI. Marked: the entry in use, rejected values with the reason, the schema default, a key the schema
+  does not know. Secret values are shown as <code>[REDACTED]</code>, where they are stored always. Works on the adapters
+  too: <code>withOverrides()</code> lists the override first (without scope or location), a remapped view traces the source
+  key, <code>fromProperties()</code> gives its one entry. For a <code>Configuration</code> implementation that cannot trace, it shows
+  the value in use, with a note. The command line has the same as <code>get &lt;key&gt; --trace</code>.</li>
 </ul>
 </li>
 <li><strong>Property Extraction</strong>:<ul>

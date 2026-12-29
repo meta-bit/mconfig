@@ -163,11 +163,13 @@
     <ul class="current">
     <li class="toctree-l2"><a class="reference internal" href="#read-the-documentation-before-reconstructing-behaviour-from-sources">Read the documentation before reconstructing behaviour from sources</a>
     </li>
+    <li class="toctree-l2"><a class="reference internal" href="#read-values-where-you-use-them">Read values where you use them</a>
+    </li>
     <li class="toctree-l2"><a class="reference internal" href="#logging-and-runtime-debug-control">Logging and runtime debug control</a>
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#console-logging-for-devtests">Console logging for dev/tests</a>
     </li>
-    <li class="toctree-l2"><a class="reference internal" href="#defaults-belong-in-resources-not-in-code">Defaults belong in resources, not in code</a>
+    <li class="toctree-l2"><a class="reference internal" href="#defaults-ranges-and-formats-belong-in-the-schema">Defaults, ranges and formats belong in the schema</a>
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#fallbacks-and-conversion-are-built-in">Fallbacks and conversion are built in</a>
         <ul>
@@ -236,6 +238,29 @@ The goal is to prevent boilerplate, duplicate logic, or incorrect assumptions.</
   - <a href="configuration-schemas.html">23 Configuration schemas</a> (Schema format, type constraints, defaults)
   - <a href="logging.html">42 Logging</a> (Available loggers and bootstrap selection)
 - <strong>Search list vs. Active layers</strong>: <code>getSearchList()</code> returns all candidate <code>ConfigLocation</code>s considered across all scopes and storages, including directories that do not exist yet on disk (which are retained so that lazily created configurations are detected at runtime). To find only the locations that actually exist and contributed active data layers, use <code>configuration.getSourceLocations()</code>.</p>
+<h2 id="read-values-where-you-use-them">Read values where you use them<a class="headerlink" href="#read-values-where-you-use-them" title="Permanent link">&para;</a></h2>
+<ul>
+<li>Keep the <code>Configuration</code> and call the typed getter where the value is used, e.g.
+  <code>cfg.getInteger("limits/maxConnections")</code> inside the method that needs it. Do not copy values into fields,
+  constants or long-lived variables: a copy never sees a change, and mConfig's update handling does nothing for it.</li>
+<li>This applies to every value, including limits, timeouts, thresholds and switches, not only to values you think
+  of as "reloadable". Whether a value changes at run time is up to the deployment, not the code.</li>
+<li>Some objects need fixed values when they are built and cannot take a <code>Configuration</code>: connection pools, clients,
+  thread pools. Build them from the configuration, subscribe with <code>subscribeToUpdates(...)</code>, and rebuild or resize
+  them in the callback (reading the configuration there returns the new values).</li>
+<li>Subscriptions and <code>reload()</code> cost more than a read: a callback, a thread, a re-read. Use them where a read on
+  use cannot do the job, not to refresh a copied field. Timers or polling loops
+  of your own repeat what mConfig does already (<a href="updates.html#how-each-storage-notices-changes">how each storage notices changes</a>).</li>
+<li>Logging <em>that</em> a configuration changed (its location and scope) is a fair use of a subscription where you need it
+  at INFO or for an audit trail; mConfig itself logs detected changes at DEBUG only. Don't log the changed <em>values</em>
+  from a callback: that is the copy pattern again, and a value may be a secret.</li>
+<li>Values that only make sense together (host and port): keep them in one entry, or read them together where they are
+  used, into a small record built from <code>get()</code> calls each time; live updates are kept. Objects that need fixed values
+  are built anew in a callback (<a href="updates.html#values-that-belong-together">values that belong together</a>).</li>
+</ul>
+<p>Related docs:
+- <a href="updates.html">3.3 Updates</a>
+- <a href="code-improvements.html#copying-values-into-fields-at-startup">3.11 code improvements</a></p>
 <h2 id="logging-and-runtime-debug-control">Logging and runtime debug control<a class="headerlink" href="#logging-and-runtime-debug-control" title="Permanent link">&para;</a></h2>
 <ul>
 <li>Runtime logging overrides are handled by mConfig core (<code>RuntimeConfigurator</code>) and are only
@@ -244,7 +269,8 @@ The goal is to prevent boilerplate, duplicate logic, or incorrect assumptions.</
 <li>Environment variables start with <code>MCONFIG_RUNTIME_</code>:</li>
 <li><code>MCONFIG_RUNTIME_DEBUG_LEVEL</code> = off|0, error|1, warn|2, info|3, debug|4, trace|5</li>
 <li><code>MCONFIG_RUNTIME_DEBUG_OUTPUT</code> = "stderr", "stdout", "quiet",
-    or <code>file:&lt;path&gt;</code> (appended if present, created if missing)</li>
+    or <code>file:&lt;path&gt;</code> (appended if present, created if missing; relative to the working directory, the resolved
+    path is logged). The target must be a regular file or a symbolic link to one.</li>
 <li><code>MCONFIG_RUNTIME_DEBUG_OUTPUT</code> is handled internally by <code>InternalLogger</code>.
   You do not need to implement a custom logger for this.</li>
 </ul>
@@ -260,35 +286,55 @@ The goal is to prevent boilerplate, duplicate logic, or incorrect assumptions.</
 </ul>
 <p>Related docs:
 - <a href="logging.html">logging</a></p>
-<h2 id="defaults-belong-in-resources-not-in-code">Defaults belong in resources, not in code<a class="headerlink" href="#defaults-belong-in-resources-not-in-code" title="Permanent link">&para;</a></h2>
+<h2 id="defaults-ranges-and-formats-belong-in-the-schema">Defaults, ranges and formats belong in the schema<a class="headerlink" href="#defaults-ranges-and-formats-belong-in-the-schema" title="Permanent link">&para;</a></h2>
+<p>Write a schema for every configuration your code reads:
+<code>src/main/resources/.config/&lt;company&gt;/&lt;app&gt;/&lt;config&gt;.mconfig-schema.json</code>. The checks and defaults below work only for
+keys a schema declares.</p>
 <ul>
-<li><code>mConfigSourceJAR</code> automatically loads defaults from resources located at
-  <code>.config/&lt;company&gt;/&lt;app&gt;/&lt;config&gt;.&lt;ext&gt;</code>.</li>
-<li>For a standard Maven layout, the default location is:</li>
-<li><code>src/main/resources/.config/&lt;company&gt;/&lt;app&gt;/&lt;config&gt;.properties</code></li>
-<li>Schemas (typed defaults and validation) live next to the config file:</li>
-<li><code>src/main/resources/.config/&lt;company&gt;/&lt;app&gt;/&lt;config&gt;.mconfig-schema.json</code></li>
+<li><strong>If the schema declares a key</strong>, every read checks the value against its <code>TYPE</code>, <code>PATTERN</code> (range, format,
+  enumeration) and <code>ARITY</code>. A value that fails is reported (a WARNING and a <code>VALUE_REJECTED</code> event) and, by default
+  (<code>"ON_INVALID": "FALLBACK"</code>), replaced by the next valid value from a lower layer, else by the <code>DEFAULT</code>. Don't
+  repeat these checks in code, and don't catch out-of-range values yourself.</li>
+<li>Put <code>"ON_INVALID": "FAIL"</code> on entries where a silent fallback is worse than failing: reading the value then throws
+  <code>ConfigException</code> with reason <code>INVALID_VALUE</code>.</li>
+<li>Call <code>factory.validateAll()</code> at start-up if bad values should show before first use; it returns the rejected values
+  as events and covers every configuration with a known schema.</li>
+<li>Rules that span several keys (e.g. max ≥ min) are beyond a schema; check those in code.</li>
+<li><strong>Without a schema entry</strong>, a read only converts: a typed getter throws <code>ConfigException</code> with reason
+  <code>CONVERSION_FAILURE</code> when the value does not fit, without falling back to a lower layer, and nothing checks ranges
+  or formats.</li>
+</ul>
+<p>Defaults:</p>
+<ul>
+<li>No defaults at the call site (<code>props.getProperty(key, "8080")</code>, <code>if (v == null) v = 8080;</code>). With a schema, declare
+  <code>"DEFAULT": 8080</code> in its entry: every read of the key gets the same default, the schema validates and documents
+  it, and tools such as <code>mconfig … get &lt;key&gt; -v</code> show where a value comes from.</li>
+<li>Without a schema, ship the defaults as a resource file in the same directory,
+  <code>src/main/resources/.config/&lt;company&gt;/&lt;app&gt;/&lt;config&gt;.properties</code> (or another supported format), which
+  <code>mConfigSourceJAR</code> reads at <code>PRODUCT</code> scope. In <code>.properties</code> a dot is part of the key; write keys as the code
+  reads them (<code>server/port=8080</code> for <code>getInteger("server/port")</code>).</li>
+<li>Keep each default in one place: a value in the bundled file wins over the schema <code>DEFAULT</code>, so the same default in
+  both drifts apart unnoticed.</li>
 <li>Avoid manual loading of <code>Properties</code> defaults. mConfig already layers JAR
   defaults with filesystem, environment, and other sources.</li>
-<li>Avoid null checks. mConfig has ConfigFeature flags to control behaviour, 
-  whether to throw an exception or return a default value. Prefer setting defaults
-  as described above.</li>
+<li>Avoid null checks. With the default settings a key with neither value nor default throws
+  <code>ConfigException</code>; <code>EXCEPTION_ON_MISSING_ENTRY=false</code> makes it return <code>null</code> instead.</li>
 </ul>
 <p>Related docs:
+- <a href="configuration-schemas.html#invalid-values">2.3 Configuration schemas: invalid values</a>
 - <a href="examples/simple-configuration-loading.html">simple configuration loading</a>
 - <a href="code-improvements.html">3.11 code improvements</a>
 - <a href="regular-use.html">regular use</a></p>
 <h2 id="fallbacks-and-conversion-are-built-in">Fallbacks and conversion are built in<a class="headerlink" href="#fallbacks-and-conversion-are-built-in" title="Permanent link">&para;</a></h2>
 <ul>
-<li>Fallback across scopes is a first-class feature:</li>
-<li><code>FALLBACKS_ACROSS_SCOPES</code> controls reads (default: true)</li>
-<li><code>WRITE_FALLBACK_ACROSS_SCOPES</code> controls writes (default: false)</li>
-<li>Typed getters (<code>getInteger</code>, <code>getBoolean</code>, etc.) perform conversion for you.
+<li>Fallback across scopes is built in, with no setting: a read goes through all scopes, highest priority first, down
+  to the defaults. To read from some scopes only, pass them (<code>getConfigEntryFromFullKey(key, scopes)</code>). A write
+  goes to the scope you name (<code>put(key, value, scope)</code>) and creates the configuration there if needed.</li>
+<li>Typed getters (<code>getInteger</code>, <code>getBoolean</code>, etc.) perform conversion for you, with or without a schema.
   Do not parse values manually.</li>
 <li>Schema defaults apply automatically: a missing key with a <code>DEFAULT</code> in the schema returns it.
   Set <code>EXCEPTION_ON_MISSING_ENTRY=false</code> only if keys with neither value nor default should return
-  <code>null</code> instead of throwing. Do not generate <code>DEFAULT_ON_MISSING_ENTRY</code>: it never had an effect
-  and is removed since 0.9.0.</li>
+  <code>null</code> instead of throwing. </li>
 </ul>
 <p>Related docs:
 - <a href="config-features.html">4.2 config features</a>
@@ -318,13 +364,16 @@ The goal is to prevent boilerplate, duplicate logic, or incorrect assumptions.</
   <code>MCONFIG_RUNTIME_TEST_MODE=true</code> when <code>ALLOW_MCONFIG_RUNTIME_SETTINGS</code> is on.
   A component may also set its own test mode in its self-configuration file
   <code>src/test/resources/.config/&lt;company&gt;/&lt;app&gt;/mconfig.properties</code> (<code>TEST_MODE=true</code>);
-  never put that into <code>src/main/resources</code>. The former global <code>.config/metabit/mConfig/mconfig.properties</code>
-  is not read since 0.9.0 (see <a href="config-features.html#who-may-set-a-feature">who may set a feature</a>).</li>
-<li>Do not generate POLICY-scope locations (<code>POLICY:</code> directory prefixes, POLICY sources):
-  outside test mode they fail unless the application sets <code>ALLOW_APPLICATION_POLICY_LOCATIONS</code>.</li>
+  never put that into <code>src/main/resources</code>. </li>
 <li>Test Mode bypasses OS paths and prefers test resources such as
   <code>src/test/resources/.config/&lt;company&gt;/&lt;app&gt;/</code> and <code>src/test/resources/config/{SCOPE}</code>.</li>
-<li>Test Mode can be locked down globally with <code>ConfigFactoryBuilder.forbidTestMode()</code>.</li>
+<li>
+<p>Test Mode can be locked down globally with <code>ConfigFactoryBuilder.forbidTestMode()</code>.</p>
+</li>
+<li>
+<p>Do not generate POLICY-scope locations (<code>POLICY:</code> directory prefixes, POLICY sources):
+  outside test mode they fail unless the application sets <code>ALLOW_APPLICATION_POLICY_LOCATIONS</code>.</p>
+</li>
 </ul>
 <p>Related docs:
 - <a href="test-mode.html">test mode</a>
@@ -342,14 +391,13 @@ The goal is to prevent boilerplate, duplicate logic, or incorrect assumptions.</
 <p>mConfig has connector modules for cloud-native configuration and secret stores (what users call secrets providers):
 Vault, AWS Secrets Manager, Kubernetes. They are how mConfig delivers secrets today, as storages (whole
 configurations). They are opt-in: neither <code>mConfigBasic</code> nor <code>mConfigStandard</code> includes them. The separate interface
-for single secrets on request, <code>ConfigSecretAccess</code> / <code>ConfigSecretAccessInstance</code> (since 0.9.1; added with
+for single secrets on request, <code>ConfigSecretAccess</code> / <code>ConfigSecretAccessInstance</code> (added with
 <code>addSource(SourceSpec…)</code>; needs <code>mconfigsecrets</code>), has no implementation in mConfig yet, so do not generate code that
-assumes one (e.g. an ID "keychain"). Do not generate <code>ConfigSecretsProvider</code> (the 0.9.0 name),
-<code>addSecretsProvider()</code> or <code>SECRETS_PROVIDER_*</code> settings: they are renamed or removed.</p>
+assumes one (e.g. an ID "keychain").</p>
 <ul>
 <li><strong>Vault (<code>mConfigSourceVault</code>)</strong>: sources default to the <code>CLOUD</code> scope; <code>scope(...)</code> on the builder (<code>VaultSource.at(…).scope(…)</code>) places them elsewhere.</li>
 <li><strong>AWS Secrets Manager (<code>mConfigSourceAwsSecretsManager</code>)</strong>: same; <code>CLOUD</code> by default, <code>AwsSource.scope(...)</code> to change it.</li>
-<li><strong>Kubernetes (<code>mConfigSourceKubernetes</code>, <code>mConfigSourceKubernetesFabric8</code>)</strong>: ConfigMaps and Secrets through the API; since 0.9.0 the mounted volumes (<code>/etc/config</code>, <code>/etc/secrets</code> by default) go into the <code>SESSION</code> scope, like environment variables (storages from <code>mConfigSourceMountedSecrets</code>, which the Kubernetes modules bring along). Mounted Secret volumes are read one file per key, every entry secret, no schema needed.</li>
+<li><strong>Kubernetes (<code>mConfigSourceKubernetes</code>, <code>mConfigSourceKubernetesFabric8</code>)</strong>: ConfigMaps and Secrets through the API; the mounted volumes (<code>/etc/config</code>, <code>/etc/secrets</code> by default) go into the <code>SESSION</code> scope, like environment variables (storages from <code>mConfigSourceMountedSecrets</code>, which the Kubernetes modules bring along). Mounted Secret volumes are read one file per key, every entry secret, no schema needed.</li>
 </ul>
 <p>An additional source registered at <code>POLICY</code> scope fails in productive mode unless <code>ALLOW_APPLICATION_POLICY_LOCATIONS</code> is set in code.</p>
 <p>Before concluding that a source is missing or unsupported, check for these <code>mConfigSource*</code> modules.</p>

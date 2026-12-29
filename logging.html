@@ -377,12 +377,17 @@ escaped like other outside text.</p>
 <p>If <a href="config-features.html"><code>ConfigFeature.LOGGING_REDIRECT_TARGET</code></a> is set, instantiate <code>InternalLogger</code> with target and init.</p>
 </li>
 <li>
-<p>Load <code>ServiceLoader&lt;ConfigLoggingInterface&gt;</code>:</p>
+<p>Take the loggers of the modules in use (not those listed in <code>DISABLED_MODULE_IDS</code> or refused):</p>
 </li>
 <li>Prefer exact match to <a href="config-features.html"><code>ConfigFeature.LOGGING_TO_USE_IN_CONFIGLIB</code></a> by service name (case-insensitive).</li>
 <li>Otherwise, select highest priority (<code>getServiceModulePriority()</code>) among those that <code>init()</code> successfully.</li>
 <li>Fallback to <code>NullLogging</code>.</li>
 </ol>
+<p>If the redirect target or the named logger fails its <code>init()</code>, the next rule applies and a WARNING says so.</p>
+<p>Both settings may be set in code, through runtime settings, or in the component file
+(<code>.config/&lt;company&gt;/&lt;app&gt;/mconfig.properties</code>); code wins. Since 0.9.2 the logger is chosen after the component file has been
+read, so a choice made there takes effect. Messages mConfig writes before that are held and passed to the chosen
+logger.</p>
 <p>All loggers must implement <code>init(ConfigFactorySettings)</code> (usually returns <code>true</code>) and <code>exit()</code>.</p>
               
             </div>

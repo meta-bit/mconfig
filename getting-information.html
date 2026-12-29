@@ -304,6 +304,9 @@ The <code>binary_file</code> format works similarly but provides the content as 
 If a <code>ConfigSchema</code> defines a key as type <code>BYTES</code>, mConfig will automatically decode a Base64-encoded string in a JSON file.</p>
 <p><strong>YAML (!!binary):</strong>
 YAML supports binary data natively using the <code>!!binary</code> tag. mConfig will correctly retrieve these as byte arrays.</p>
+<p><strong>TOML, <code>.properties</code>, INI (Base64 text):</strong>
+<code>getBytes()</code> decodes Base64 (or hex) text; mConfig writes bytes to these files as Base64 (<code>.properties</code> and INI since
+0.9.3).</p>
 <pre class="highlight"><code class="language-java">byte[] data = cfg.getBytes("server/certificate");</code></pre>
 <h3 id="legacy-blobs">Legacy BLOBs<a class="headerlink" href="#legacy-blobs" title="Permanent link">&para;</a></h3>
 <p>The second fallback for supporting legacy applications is that you can get

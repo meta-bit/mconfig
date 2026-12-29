@@ -332,7 +332,7 @@ When a configuration is loaded (e.g., via <code>getConfig(name)</code>), mConfig
 <tr>
 <td style="text-align: left;"><code>FLAGS</code></td>
 <td style="text-align: left;">Array</td>
-<td style="text-align: left;">Declarative markers for the entry: <code>MANDATORY</code>, <code>READ_ONLY</code>, <code>WRITE_ONLY</code>, <code>SECRET</code>, <code>SENSITIVE</code>. Not all are enforced yet — see below.</td>
+<td style="text-align: left;">Declarative markers for the entry: <code>MANDATORY</code> (enforced); <code>SENSITIVE</code> (planned); <code>SECRET</code> only next to <code>"SECRET": true</code>; <code>READ_ONLY</code>, <code>WRITE_ONLY</code> dropped. See below.</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>ARITY</code></td>
@@ -367,12 +367,15 @@ restriction mConfig does not apply. Enforcing it is planned.</p>
 <p>The <code>TYPE</code> an entry declares is the type of its value, wherever the value comes from (since 0.9.1). A <code>.properties</code>
 file or an environment variable stores every value as text; a value <code>true</code> of a key declared <code>BOOLEAN</code> is still a
 boolean: <code>ConfigEntry.getType()</code> answers <code>BOOLEAN</code>, the <code>mconfig</code> tool shows <code>Type: BOOLEAN</code>, and its JSON, YAML and
-TOML output carry <code>true</code>, not <code>"true"</code>. The type as stored stays visible: <code>ConfigEntry.getStorageType()</code> answers
-<code>STRING</code>, and <code>mconfig get</code> adds <code>Stored as: STRING</code> when the two differ (always with <code>-v</code>). An entry without
+TOML output carry <code>true</code>, not <code>"true"</code>. The type as stored stays visible: <code>ConfigEntry.getStoredType()</code> (0.9.1:
+<code>getStorageType()</code>) answers <code>STRING</code>, and <code>mconfig get</code> adds <code>Stored as: STRING</code> when the two differ (always with <code>-v</code>). An entry without
 <code>TYPE</code> declares <code>STRING</code>. Configurations without a schema keep the type their storage delivers.</p>
 <p>A <code>DEFAULT</code> is converted to the declared type when the schema is loaded: <code>"DEFAULT": 5</code> of a <code>NUMBER</code> is a number,
-a <code>BYTES</code> default is the bytes its text stands for (Base64, else hex). A <code>BYTES</code> value stored as text, such as a
-Base64 line in a <code>.properties</code> file, is decoded the same way when read, <code>getSecret()</code> included.</p>
+a <code>BYTES</code> default is the bytes its text stands for: Base64 (the standard or the URL-safe alphabet, padding optional,
+line breaks ignored), else hex, else the text's own UTF-8 bytes. A <code>BYTES</code> value stored as text, such as a Base64 line
+in a <code>.properties</code> file, is decoded the same way when read, <code>getSecret()</code> included, and so is text written to the key
+with <code>put(key, String)</code> or <code>mconfig set</code>. mConfig writes bytes to files as Base64 (standard alphabet, padded, one
+line; YAML as <code>!!binary</code>). URL-safe Base64 and line breaks are recognised since 0.9.3.</p>
 <p>A <code>DEFAULT</code> that does not match its own entry (a <code>NUMBER</code> with <code>"DEFAULT": "TBD"</code>, a value outside its <code>PATTERN</code>)
 is reported with a warning when the schema is loaded, and it is not used: reading the key then needs a configured
 value, and <code>validate()</code> / <code>validateAll()</code> report it as <code>VALUE_REJECTED</code>. From 0.9.10 such a schema is to be refused
@@ -419,20 +422,23 @@ findable, correctable and erasable.</p>
 <tr>
 <td style="text-align: left;"><code>SENSITIVE</code></td>
 <td style="text-align: left;">no</td>
-<td style="text-align: left;">planned (personal data); a schema using it is refused until then</td>
+<td style="text-align: left;">planned (personal data, 0.9.3); a schema using it is refused until then</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>READ_ONLY</code></td>
 <td style="text-align: left;">no</td>
-<td style="text-align: left;">planned (0.9.5); a schema using it is refused until then</td>
+<td style="text-align: left;">dropped (not supported); a schema using it is refused</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>WRITE_ONLY</code></td>
 <td style="text-align: left;">no</td>
-<td style="text-align: left;">planned (0.9.5); a schema using it is refused until then</td>
+<td style="text-align: left;">dropped (not supported); a schema using it is refused</td>
 </tr>
 </tbody>
 </table>
+<p><code>READ_ONLY</code> and <code>WRITE_ONLY</code> were dropped in 0.9.2, as they have no use case in mConfig's model: where an entry may be
+set is planned as the property <code>SCOPES</code>, which keys a tool may change is the tool's own setting, and "can be set,
+never shown back" is what <code>"SECRET": true</code> does in output.</p>
 <blockquote>
 <p><strong>Warning:</strong> <code>"FLAGS": ["SECRET"]</code> does <strong>not</strong> currently mark an entry as secret. The flag is
 stored but is not consulted by the secrets handling, which reads only the separate <code>SECRET</code>
@@ -440,8 +446,8 @@ property. Always write <code>"SECRET": true</code>. Using the flag alone means t
 protected — no redaction, no <code>SecretValue</code>, no wiping.</p>
 </blockquote>
 <p>Since 0.9.0, a schema with an entry that uses a marker without effect is <strong>refused as a whole</strong>: <code>SECRET</code> in
-<code>FLAGS</code> without <code>"SECRET": true</code> (the value would not be protected), and <code>SENSITIVE</code>, <code>READ_ONLY</code> or <code>WRITE_ONLY</code>
-(not enforced yet). A schema is a contract, just like code; one that promises protection mConfig does not give fails
+<code>FLAGS</code> without <code>"SECRET": true</code> (the value would not be protected), <code>SENSITIVE</code> (not enforced yet), and <code>READ_ONLY</code>
+or <code>WRITE_ONLY</code> (not supported). A schema is a contract, just like code; one that promises protection mConfig does not give fails
 at load, with all such entries named in one message, so a test run finds them all at once (see
 <a href="#why-a-schema-is-refused-instead-of-loaded-with-a-warning">why</a>). <code>SECRET</code> in <code>FLAGS</code> next to
 <code>"SECRET": true</code> is redundant and accepted. (0.8.15 to 0.8.17 only logged a WARNING.)</p>
@@ -592,8 +598,8 @@ so a schema written for a newer mConfig still loads. Since 0.9.0 there are two e
   probably means. A mistyped <code>SECRET</code> would otherwise leave a credential unprotected without a word. The check
   compares spelling (one or two letters off); any key containing <code>SECRET</code> (<code>IS_SECRET</code>, <code>SECRET_KEY</code>) counts as
   meaning <code>SECRET</code> too;</li>
-<li><code>SENSITIVE</code>, <code>READ_ONLY</code> or <code>WRITE_ONLY</code> written as a property: they exist only as <code>FLAGS</code> values, and are not
-  enforced yet.</li>
+<li><code>SENSITIVE</code>, <code>READ_ONLY</code> or <code>WRITE_ONLY</code> written as a property: they exist only as <code>FLAGS</code> values; <code>SENSITIVE</code> is
+  not enforced yet, the other two are not supported.</li>
 </ul>
 <p>Keys starting with <code>x-</code> or <code>$</code> (<code>"x-owner"</code>, <code>"$comment"</code>) are your own annotations and pass silently.</p>
 <h3 id="why-a-schema-is-refused-instead-of-loaded-with-a-warning">Why a schema is refused instead of loaded with a warning<a class="headerlink" href="#why-a-schema-is-refused-instead-of-loaded-with-a-warning" title="Permanent link">&para;</a></h3>

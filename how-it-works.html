@@ -78,6 +78,8 @@
     </li>
         </ul>
     </li>
+    <li class="toctree-l3"><a class="reference internal" href="#bundled-defaults-on-the-class-path-jar-storage">Bundled defaults on the class path (JAR storage)</a>
+    </li>
     <li class="toctree-l3"><a class="reference internal" href="#filesystem-search-paths-fileconfigstorage">Filesystem search paths (FileConfigStorage)</a>
     </li>
     <li class="toctree-l3"><a class="reference internal" href="#where-new-files-are-created">Where new files are created</a>
@@ -396,6 +398,30 @@ storages in one scope. Values that must not be overridden belong in the <code>PO
 <p>See <a href="migrating-to-0-9.html#behaviour-changes-to-check">Migrating to 0.9</a>.</p>
 <p>The category list is a working list. It is reviewed and completed before 1.0; categories can be added or split
 without breaking existing modules.</p>
+<h3 id="bundled-defaults-on-the-class-path-jar-storage">Bundled defaults on the class path (JAR storage)<a class="headerlink" href="#bundled-defaults-on-the-class-path-jar-storage" title="Permanent link">&para;</a></h3>
+<p>The JAR storage reads the configuration files shipped with the program, from its class path, at <code>PRODUCT</code> scope.
+It has three levels, each a location of its own, the most specific ranking highest:</p>
+<ol>
+<li><code>.config/&lt;company&gt;/&lt;app&gt;/[&lt;subPath&gt;/]&lt;config&gt;.&lt;ext&gt;</code></li>
+<li><code>.config/&lt;app&gt;/[&lt;subPath&gt;/]&lt;config&gt;.&lt;ext&gt;</code></li>
+<li><code>.config/&lt;config&gt;.&lt;ext&gt;</code></li>
+</ol>
+<p>Each level reads its own file, so a key missing from a more specific file comes from a less specific one, as with
+the filesystem directories below. The levels are class path paths, not paths within one JAR: at each path the class
+loader supplies the first file on the class path, from whichever JAR or class folder comes first. Since 0.9.3 a
+second file at the same path in another entry, with other content, is reported: a WARNING (INFO in test mode) and a
+<code>JAR_DUPLICATE_RESOURCE_IGNORED</code> event (<a href="config-events.html#example-found-but-ignored">Config Events</a>). Prefer the first two
+levels; <code>.config/</code> itself is shared by every JAR on the class path. With <code>JAR_SHARED_LEVEL_APPLICATION_ONLY</code>
+(since 0.9.2, planned default from 0.9.10) that level is read only from the application's own JAR or class folder,
+and files there in dependency JARs are ignored with a WARNING; without it, a WARNING names such a file when it is read
+(<a href="config-features.html#bundled-defaults-on-the-class-path-mconfigsourcejar">Config Features</a>). Locations name the resource, e.g.
+<code>config:[PRODUCT]:JAR:/.config/acme/app/network.properties</code>. The storage runs when mConfig's JAR module is loaded from
+a JAR (the usual case, executable Spring Boot JARs included), otherwise only in test mode.</p>
+<blockquote>
+<p><strong>Changed in 0.9.2:</strong> until 0.9.1 only the most specific file of a name was read, and it was added several times
+(once per location of the storage); keys missing from it came from the schema <code>DEFAULT</code>, never from a less
+specific file.</p>
+</blockquote>
 <h3 id="filesystem-search-paths-fileconfigstorage">Filesystem search paths (FileConfigStorage)<a class="headerlink" href="#filesystem-search-paths-fileconfigstorage" title="Permanent link">&para;</a></h3>
 <p>The lists below show the default candidate search paths <em>as considered for the search list</em>.
 Later entries override earlier ones within the same scope. Where a new file goes is described in
@@ -426,9 +452,11 @@ launcher class loader counts as the application's own, so <code>java -jar shop.j
 0.9.1, <code>&lt;appDir&gt;</code> was the folder of the mConfig filesystem module's JAR, which is right only for a single ("fat")
 JAR; on Windows, a WARNING names configuration still found there.</p>
 </blockquote>
-<p><strong>Linux, FreeBSD, OpenBSD, NetBSD, Solaris (and most Unix-like systems)</strong></p>
-<p>The BSDs and Solaris get these paths since 0.9.2; before, mConfig did not recognise them and used the fallback paths
-below. <code>/usr/local/etc</code> is where FreeBSD's ports keep their configuration.</p>
+<p><strong>Linux, FreeBSD, OpenBSD, NetBSD, DragonFly BSD, Solaris (also illumos), AIX, HP-UX, QNX</strong></p>
+<p>The BSDs, Solaris, HP-UX and QNX get these paths since 0.9.2; before, mConfig did not recognise them and used the
+fallback paths below (AIX was taken for Linux). <code>/usr/local/etc</code> is where FreeBSD's ports keep their configuration.
+iOS, z/OS, IBM i and Haiku are recognised since 0.9.2, but keep the fallback paths until their own layouts are
+supported; so does any operating system mConfig does not know.</p>
 <p>HOST scope:
 - <code>/etc/&lt;app&gt;/&lt;subPath&gt;</code>: the traditional place of distribution-packaged software (<code>/etc/nginx/</code>). Lowest in HOST,
   so every location below overrides it; read so that existing installations keep working (read in 0.8.0 to 0.8.9,
@@ -687,7 +715,10 @@ byte[] rawBytes = password.getValue();
 <h3 id="hierarchical-blobs">Hierarchical BLOBs<a class="headerlink" href="#hierarchical-blobs" title="Permanent link">&para;</a></h3>
 <p>In modern formats like JSON and YAML, binary data can be embedded directly.
 - <strong>YAML</strong> uses the standard <code>!!binary</code> tag.
-- <strong>JSON</strong> uses Base64 encoded strings. If a <code>ConfigSchema</code> is provided that marks a key as <code>BYTES</code> type, mConfig will automatically decode the Base64 string into a byte array.</p>
+- <strong>JSON</strong> uses Base64 encoded strings. If a <code>ConfigSchema</code> is provided that marks a key as <code>BYTES</code> type, mConfig will automatically decode the Base64 string into a byte array.
+- <strong>TOML, <code>.properties</code> and INI</strong> hold bytes as Base64 text too; mConfig writes them that way (<code>.properties</code> and INI
+  since 0.9.3), and <code>getBytes()</code> decodes them (also hex). See
+  <a href="configuration-schemas.html">Configuration Schemas</a> for the exact rules.</p>
 <h3 id="flat-binary-files">Flat Binary Files<a class="headerlink" href="#flat-binary-files" title="Permanent link">&para;</a></h3>
 <p>For legacy support or specific use cases, an entire file can be treated as a single binary blob. This uses the <code>binary_file</code> format and is accessed via the empty string key (<code>""</code>).</p>
 <pre class="highlight"><code class="language-java">// Retrieving an entire .bin file as a single blob

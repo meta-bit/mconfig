@@ -103,6 +103,8 @@
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#example-writes-that-do-not-take-effect">Example: Writes That Do Not Take Effect</a>
     </li>
+    <li class="toctree-l2"><a class="reference internal" href="#example-found-but-ignored">Example: Found, but Ignored</a>
+    </li>
     <li class="toctree-l2"><a class="reference internal" href="#cleanup">Cleanup</a>
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#cli-usage">CLI Usage</a>
@@ -369,6 +371,41 @@ intended, such as a user setting overridden for one session, so it is informatio
 <pre class="highlight"><code class="language-java">ConfigWriteResult result = config.put("server/port", 8443, ConfigScope.HOST);
 if (!result.isEffective())
     System.err.println("stored in "+result.getLocation()+", but "+result.getShadowingLocation()+" wins");</code></pre>
+<h2 id="example-found-but-ignored">Example: Found, but Ignored<a class="headerlink" href="#example-found-but-ignored" title="Permanent link">&para;</a></h2>
+<p>Sometimes mConfig finds configuration and deliberately does not use it, because a setting or rule excludes it. It
+then logs a WARNING and records a <code>DISCOVERY/IGNORED</code> event (since 0.9.2); lower-precedence sources may supply the
+values instead. Unlike <code>SKIPPED_*</code>, the thing could be read; unlike <code>VALUE_REJECTED</code>, no check failed. The WARNING
+counts as a failure for <code>FAILURES_ONLY</code>. The detail code says what was ignored and why:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;"><code>getDetailCode()</code></th>
+<th style="text-align: left;">What was ignored</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>JAR_DUPLICATE_RESOURCE_IGNORED</code></td>
+<td style="text-align: left;">a bundled file (configuration or schema) at <code>.config/&lt;company&gt;/&lt;app&gt;/</code> or <code>.config/&lt;app&gt;/</code> that another class path entry before it also carries, with other content; attribute <code>resource</code> names it. Recorded in test mode too (logged at INFO there, where a test resource overriding a main resource is intended); an identical copy is logged at DEBUG only (since 0.9.3)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>JAR_SHARED_LEVEL_DEPENDENCY_IGNORED</code></td>
+<td style="text-align: left;">a bundled file at the shared class path level <code>.config/</code> in a dependency JAR, with <code>JAR_SHARED_LEVEL_APPLICATION_ONLY</code> (<a href="config-features.html#bundled-defaults-on-the-class-path-mconfigsourcejar">Config Features</a>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>JAR_SHARED_LEVEL_NO_APPLICATION_ENTRY</code></td>
+<td style="text-align: left;">the whole shared level, with that setting, where the application's own class path entry cannot be identified (servlet containers, plugin hosts)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>MOUNTED_KEY_IGNORED</code></td>
+<td style="text-align: left;">a key of a mounted Kubernetes ConfigMap volume whose name no installed format claims (<code>log_level</code> beside <code>network.properties</code>): it is neither a configuration nor an entry. Reported once per key when the mount is added</td>
+</tr>
+</tbody>
+</table>
+<p>The attribute <code>resource</code> names the file ignored (for <code>JAR_SHARED_LEVEL_NO_APPLICATION_ENTRY</code>: the first one found).</p>
+<pre class="highlight"><code class="language-java">factory.getEvents().stream()
+       .filter(ev -&gt; ev.getKind() == ConfigEvent.Kind.IGNORED)
+       .forEach(ev -&gt; System.err.println(ev.getDetailCode()+": "+ev.getAttributes().get("resource")));</code></pre>
 <h2 id="cleanup">Cleanup<a class="headerlink" href="#cleanup" title="Permanent link">&para;</a></h2>
 <p>To clear accumulated events:</p>
 <pre class="highlight"><code class="language-java">factory.getEvents().clean();</code></pre>

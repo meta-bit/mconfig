@@ -93,6 +93,8 @@
     </li>
         </ul>
     </li>
+    <li class="toctree-l2"><a class="reference internal" href="#values-that-belong-together">Values that belong together</a>
+    </li>
     <li class="toctree-l2"><a class="reference internal" href="#update-settings">Update settings</a>
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#how-each-storage-notices-changes">How each storage notices changes</a>
@@ -232,6 +234,27 @@ when you don't need it anymore. While anyone is subscribed, the configuration ke
 compare with (a keyed hash, never the value itself, so secrets are not kept as text for this).</p>
 <p>Every <code>Configuration</code> instance reading a changed source is told, also several instances of one configuration (for
 example, opened with different schemas). Callbacks run on a shared thread pool; keep them short.</p>
+<h2 id="values-that-belong-together">Values that belong together<a class="headerlink" href="#values-that-belong-together" title="Permanent link">&para;</a></h2>
+<p>A changed source is swapped in whole: mConfig reads it anew into a new layer and only then replaces the old one.
+One read therefore sees either the old content of a file or the new, never half of it, and never nothing.</p>
+<p>Two reads are two lookups, though. If <code>db/host</code> and <code>db/port</code> are read one after the other, a change can arrive
+between the two calls, and the host can come from the old file and the port from the new one. For values that only
+make sense together:</p>
+<ul>
+<li><strong>Keep them in one entry</strong> where the format allows it, e.g. <code>db/url = jdbc:postgresql://db1.example.org:5432/app</code>.
+  One entry is always consistent.</li>
+<li><strong>Read them together where you use them</strong>: build a small record from <code>get()</code> calls each time you need the values,
+  e.g. once per request. A mix of old and new is then possible only within one build, and live updates are kept.</li>
+<li><strong>For objects that need fixed values</strong> (a connection pool built from host and port): build the object from the
+  configuration, and build it anew in an update callback (see above). The callback runs after the changed layer is
+  swapped in, so a mix is rare, but not ruled out: a further change can arrive while the callback reads.</li>
+<li><strong>Leave such sources out of the checks</strong>: <code>UPDATE_CHECK_SCOPES</code> limits the scopes checked for changes, for the
+  whole factory; values from the other scopes then change only with a restart.</li>
+</ul>
+<p>A change to two files, e.g. the host in a <code>HOST</code> file and the port in a <code>USER</code> file, is noticed per file and arrives
+as two changes in any case.</p>
+<p>A read-only snapshot, which keeps a set of reads consistent with each other, is planned for <code>mconfigutil</code>.
+Grouping values via Schema is also considered.</p>
 <h2 id="update-settings">Update settings<a class="headerlink" href="#update-settings" title="Permanent link">&para;</a></h2>
 <p>To reduce overhead, mConfig limits periodic checks for new content to every <em>x</em> milliseconds.
 You can configure this with the feature <a href="config-features.html"><code>ConfigFeature.UPDATE_CHECK_FREQUENCY_MS</code></a> (defaults to 2000 ms).

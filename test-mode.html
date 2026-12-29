@@ -459,8 +459,7 @@ combined with the <code>CREATE_MISSING_PATHS</code> feature. This ensures that:
         // the builder methods chain (since 0.9.0); written one per line here for the comments
         ConfigFactoryBuilder builder = ConfigFactoryBuilder.create("myCompany", "myApp");
         builder.setTestMode(true);
-        builder.setFeature(ConfigFeature.CREATE_MISSING_PATHS, true);
-        builder.setFeature(ConfigFeature.AUTOMATIC_CONFIG_CREATION, true);
+        builder.setFeature(ConfigFeature.CREATE_MISSING_PATHS, true); // the first write creates the file, this the directories
         // Point a specific scope to our temp directory
         builder.setTestConfigPaths(ConfigScope.USER, Collections.singletonList(tempDir.toString()));
 
@@ -559,7 +558,7 @@ neither by an environment variable nor by a classpath resource.</p>
 </tr>
 <tr>
 <td style="text-align: left;"><code>MCONFIG_RUNTIME_DEBUG_OUTPUT</code></td>
-<td style="text-align: left;">Redirects internal logging (<code>stderr</code>, <code>stdout</code>, <code>quiet</code>, <code>file:&lt;path&gt;</code>).</td>
+<td style="text-align: left;">Redirects internal logging (<code>stderr</code>, <code>stdout</code>, <code>quiet</code>, <code>file:&lt;path&gt;</code>; see <a href="config-features.html"><code>LOGGING_REDIRECT_TARGET</code></a>).</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>MCONFIG_RUNTIME_DISABLE_MODULES</code></td>

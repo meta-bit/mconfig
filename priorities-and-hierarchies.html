@@ -68,6 +68,8 @@
     <ul class="current">
     <li class="toctree-l2"><a class="reference internal" href="#search-list-and-priority">Search List and Priority</a>
         <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#how-values-combine-sections-merge-lists-replace">How values combine: sections merge, lists replace</a>
+    </li>
     <li class="toctree-l3"><a class="reference internal" href="#locations-keyed-by-facts-since-092">Locations keyed by facts (since 0.9.2)</a>
     </li>
         </ul>
@@ -226,6 +228,30 @@
     (or <code>USER</code>, for user units), above <code>/etc/opt/&lt;company&gt;/&lt;app&gt;</code> and the XDG directories; see
     <a href="security-model.html#systemd-configurationdirectory">Security Model</a> for when it is used.</li>
 </ol>
+<h3 id="how-values-combine-sections-merge-lists-replace">How values combine: sections merge, lists replace<a class="headerlink" href="#how-values-combine-sections-merge-lists-replace" title="Permanent link">&para;</a></h3>
+<p>Each key is looked up on its own, through the layers from highest to lowest priority; the first layer that has the
+key provides the value.</p>
+<ul>
+<li><strong>Sections merge key by key.</strong> A <code>USER</code> file that sets only <code>server/port</code> overrides that one key; <code>server/host</code>
+  still comes from <code>HOST</code> or the bundled defaults.</li>
+<li><strong>A list is one value and is replaced as a whole.</strong> A list from a higher-priority layer replaces the list of
+  lower layers completely; mConfig does not append, combine or remove items, and there are no merge directives in
+  the files. To extend a bundled list, repeat its items in the overriding file. An empty list (<code>servers: []</code> in
+  YAML, <code>servers=</code> in a <code>.properties</code> file) clears it.</li>
+</ul>
+<pre class="highlight"><code class="language-yaml"># HOST: /etc/opt/&lt;company&gt;/&lt;app&gt;/svc.yaml
+servers: [a.example.org, b.example.org]
+server: { host: localhost, port: 8080 }</code></pre>
+<pre class="highlight"><code class="language-yaml"># USER: ~/.config/&lt;company&gt;/&lt;app&gt;/svc.yaml
+servers: [c.example.org]
+server: { port: 9090 }</code></pre>
+<p>Result: <code>getListOfStrings("servers")</code> is <code>[c.example.org]</code>, <code>server/port</code> is <code>9090</code>, <code>server/host</code> is <code>localhost</code>.</p>
+<p>Formats with lists (YAML, JSON, TOML) deliver a list of scalars as one entry. Lists that contain sections or other
+lists cannot be read as values yet. In flat formats (<code>.properties</code>, INI, environment variables) a list is written
+as one string: <code>getListOfStrings()</code> splits it at commas, trims the items and drops empty ones; an item cannot
+contain a comma there.</p>
+<p>The rule is the same in every format and every storage. A per-entry choice (append, or union) in the
+<a href="configuration-schemas.html">schema</a> is a possible later addition, not available today.</p>
 <h3 id="locations-keyed-by-facts-since-092">Locations keyed by facts (since 0.9.2)<a class="headerlink" href="#locations-keyed-by-facts-since-092" title="Permanent link">&para;</a></h3>
 <p>Locations in shared storage are keyed by <a href="context-facts.html">facts</a>: ZooKeeper reads <code>&lt;rootPath&gt;/hosts/&lt;host&gt;</code> at
 HOST, <code>&lt;rootPath&gt;/roles/&lt;role&gt;</code> at CLUSTER, <code>&lt;rootPath&gt;/zones/&lt;zone&gt;</code> at CLOUD. Facts add no ordering rule of their

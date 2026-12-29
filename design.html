@@ -540,7 +540,7 @@ Disabling self-configuration ensures that the <code>ConfigFactory</code> starts 
 <ul>
 <li><strong>Direct Write</strong>: Attempt to write back to the <code>ConfigLocation</code> where the entry was found.</li>
 <li><strong>Scope-based Write</strong>: Specify a scope for the write operation.</li>
-<li><strong>Write Fallback (Fall-forward)</strong>: If writing to the preferred location fails, attempt to write to a more specific scope (e.g., if MACHINE is read-only, write to USER).</li>
+<li><strong>Write Fallback (Fall-forward)</strong>: If writing to the preferred location fails, attempt to write to a more specific scope (e.g., if HOST is read-only, write to USER).</li>
 <li><strong>Write Cache</strong>: Optional layer that buffers writes until a <code>flush()</code> is called.</li>
 </ul>
 <h2 id="security-and-secrets">Security and Secrets<a class="headerlink" href="#security-and-secrets" title="Permanent link">&para;</a></h2>
@@ -614,7 +614,11 @@ Secret volumes; planned: Java KeyStore / PKCS#12 files, encrypted values).</p>
 <li><strong>Priority 2: Add to Existing Layer.</strong> If the key is new to the scope, it is added to the highest-priority writeable layer already instantiated in that scope.</li>
 <li><strong>Priority 3: Create New Layer.</strong> If no writeable layers exist for the scope, mConfig attempts to create a new one using the prioritized <code>ConfigStorage</code> and <code>ConfigFormat</code> settings.</li>
 </ol>
-<p>Writes are strictly scope-isolated unless <code>WRITE_FALLBACK_ACROSS_SCOPES</code> is enabled. For multi-scope writes, mConfig iterates from the most specific to the most generic scope, stopping at the first successful write.</p>
+<p>Writes are strictly scope-isolated: a write that is not possible in its scope is refused, not moved to another one
+(<code>WRITE_FALLBACK_ACROSS_SCOPES</code> is not read). The scope-set variant <code>put(key, value, scopes)</code> writes to the
+highest-priority scope of the set; it does not try the others. Whether it should is decided with the write side in
+0.9.4 (MLIB-200). <code>findWriteTarget(key, scope)</code> tells beforehand where a write would go; what to do about a refused
+write: <a href="writing-configurations.html#when-a-write-is-refused">When a write is refused</a>.</p>
 <h2 id="blobs-binary-data">BLOBs (Binary Data)<a class="headerlink" href="#blobs-binary-data" title="Permanent link">&para;</a></h2>
 <p>mConfig supports Binary Large Objects (certs, licenses, keys) in two distinct ways:</p>
 <h3 id="hierarchical-blobs-keyed-leaves">Hierarchical BLOBs (Keyed Leaves)<a class="headerlink" href="#hierarchical-blobs-keyed-leaves" title="Permanent link">&para;</a></h3>

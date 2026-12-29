@@ -83,6 +83,8 @@
     <ul class="current">
     <li class="toctree-l2"><a class="reference internal" href="#writing-priorities">Writing Priorities</a>
     </li>
+    <li class="toctree-l2"><a class="reference internal" href="#when-a-write-is-refused">When a write is refused</a>
+    </li>
     <li class="toctree-l2"><a class="reference internal" href="#format-caveats-when-writing">Format caveats when writing</a>
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#type-preservation-planned">Type Preservation (Planned)</a>
@@ -206,7 +208,10 @@ configs. </p>
 <p>One main difference from reading is that it is less automatic; it can't be.
 When writing a config, you must specify the Scope. Otherwise, we'd have the
 writes all over the place, users overwriting each other's settings, and so on.</p>
-<p>So, you specify which Scope you are about to write.</p>
+<p>So, you specify which Scope you are about to write: in the call, <code>put(key, value, scope)</code>, or for a key in its
+schema, <code>WRITE_SCOPE</code>, which a <code>put(key, value)</code> without a scope then uses. Without either, a <code>put(key, value)</code>
+currently goes to the highest-priority scope, POLICY, and is normally refused; which scope it should use is decided
+for 0.9.4. Until then, always name the scope or give the key a <code>WRITE_SCOPE</code>.</p>
 <h2 id="writing-priorities">Writing Priorities<a class="headerlink" href="#writing-priorities" title="Permanent link">&para;</a></h2>
 <p>mConfig follows the "principle of least surprise" when writing to a scope:
 1. <strong>Priority 1</strong>: If an entry for the key already exists in a writeable layer within the scope, that entry is updated.
@@ -215,6 +220,24 @@ writes all over the place, users overwriting each other's settings, and so on.</
 <p>What's half-automatic is the format and location. We can use the hierarchy used
 for reading in writing as well, and we have a default format preference list.</p>
 <p>But for your specific project, conventions may be different.</p>
+<h2 id="when-a-write-is-refused">When a write is refused<a class="headerlink" href="#when-a-write-is-refused" title="Permanent link">&para;</a></h2>
+<p>A write stays in the scope you name; it is never moved to another one. If nothing in that scope is writable (no
+writable layer, and no location where the configuration could be created), <code>put()</code> throws a <code>ConfigException</code>, and
+mConfig records a WARNING event <code>REFUSED_NOT_WRITEABLE</code> naming the scope. The value is not written anywhere. What you
+can do:</p>
+<ul>
+<li><strong>Ask first:</strong> <code>findWriteTarget(key, scope)</code> returns where the write would go, or <code>null</code> if nowhere; nothing is
+  created or changed.</li>
+<li><strong>Write to a scope that has a writable location:</strong> typically <code>USER</code> for a person's own settings, or <code>RUNTIME</code> for
+  values that only the running program needs (in memory).</li>
+<li><strong>Let mConfig create missing directories:</strong> set <code>CREATE_MISSING_PATHS</code> to true; by default a directory that does not
+  exist yet is not a write target.</li>
+<li><strong>In tests:</strong> point the scope to a temporary directory with <code>setTestConfigPaths(scope, …)</code>; see
+  <a href="test-mode.html">Test Mode</a>.</li>
+</ul>
+<p><code>put(key, value, scopes)</code> with a set of scopes writes to the highest-priority scope of the set and does not try the
+others. To fall back from one scope to the next, check <code>findWriteTarget(key, scope)</code> for each, in your order, and write
+to the first one that returns a target.</p>
 <h2 id="format-caveats-when-writing">Format caveats when writing<a class="headerlink" href="#format-caveats-when-writing" title="Permanent link">&para;</a></h2>
 <p>Some formats allow extraneous information to be added manually, which is
 invisible from code.</p>

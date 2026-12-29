@@ -216,13 +216,13 @@ mConfig. It holds facts, not templates.</p>
 <p>Audience: developers and AI coding assistants. Where this page and the source code disagree, the
 code is right and this page needs fixing.</p>
 <h2 id="api-contract-the-exact-names">API contract: the exact names<a class="headerlink" href="#api-contract-the-exact-names" title="Permanent link">&para;</a></h2>
-<p>Older documents and generated code often contain the forms in the right-hand column.
+<p>Generated code often contains the forms in the right-hand column.
 <strong>Do not use those.</strong></p>
 <table>
 <thead>
 <tr>
 <th>Correct</th>
-<th>Wrong or stale</th>
+<th>Wrong</th>
 </tr>
 </thead>
 <tbody>
@@ -244,7 +244,7 @@ code is right and this page needs fixing.</p>
 </tr>
 <tr>
 <td><code>builder.setTestMode(true)</code> returns <strong>the builder</strong> (0.9.0+)</td>
-<td><code>builder.setTestParameters(...)</code> (removed in 0.9.0)</td>
+<td></td>
 </tr>
 <tr>
 <td><code>builder.setTestEnvironment(Map)</code>: env vars for test mode</td>
@@ -259,8 +259,8 @@ code is right and this page needs fixing.</p>
 <td>casting <code>getEntry(...)</code> to <code>SecretValue</code></td>
 </tr>
 <tr>
-<td><code>secret.getValue()</code> (<code>byte[]</code>) / <code>getChars()</code>, then <code>erase()</code></td>
-<td><code>secret.clearValue()</code> (does not exist)</td>
+<td><code>secret.getValue()</code> (<code>byte[]</code>) / <code>getChars()</code>; then wipe the <code>char[]</code> and <code>erase()</code></td>
+<td><code>secret.clearValue()</code> (does not exist); <code>erase()</code> alone after <code>getChars()</code></td>
 </tr>
 <tr>
 <td><code>ConfigSchema</code>, <code>SCHEMA_*</code>, <code>*.mconfig-schema.json</code></td>
@@ -286,8 +286,17 @@ code is right and this page needs fixing.</p>
   lifecycle instead of wrapping a <code>Configuration</code> in try-with-resources.</li>
 <li><strong>One <code>ConfigFactory</code> per application.</strong> It owns the file watchers, caches and background
   threads; <code>close()</code> releases them.</li>
-<li><strong>Never provide defaults at the call site.</strong> They belong in a <code>*.mconfig-schema.json</code> or a
-  <code>PRODUCT</code>-scope resource file.</li>
+<li><strong>Read on use, don't copy.</strong> Call the getter where the value is used; a value copied into a field never
+  changes. Use <code>subscribeToUpdates()</code> to rebuild objects that were built from fixed values (pools, clients), not to
+  refresh copies. Details: <a href="updates.html">Updates</a>.</li>
+<li><strong>Never provide defaults at the call site.</strong> With a schema, they belong in its <code>DEFAULT</code>s; without one, in a
+  <code>PRODUCT</code>-scope resource file. Not in both: the file's value wins over the schema <code>DEFAULT</code>, and the two drift
+  apart.</li>
+<li><strong>A schema entry turns on checks on read.</strong> If the schema declares a key, every read checks <code>TYPE</code>, <code>PATTERN</code> and
+  <code>ARITY</code>; a rejected value is reported (WARNING, <code>VALUE_REJECTED</code> event) and falls back to the next valid layer or the
+  <code>DEFAULT</code>, or throws <code>INVALID_VALUE</code> with <code>"ON_INVALID": "FAIL"</code>. Don't repeat these checks in code. Without a
+  schema entry a read only converts; a failed conversion throws <code>CONVERSION_FAILURE</code>. Details:
+  <a href="configuration-schemas.html#invalid-values">Invalid values</a>.</li>
 <li><strong>Dependency versions:</strong> read the version from the project's own build file or the local
   repository. Do not copy a version or a <code>${mconfig.version}</code> placeholder from documentation.</li>
 </ul>
@@ -358,11 +367,11 @@ the full description is in <a href="configuration-schemas.html">Configuration Sc
   comma-separated value.</li>
 <li>Mark secrets with <strong><code>"SECRET": true</code></strong>, and only that. <code>"FLAGS": ["SECRET"]</code> alone does <strong>not</strong>
   mark the entry secret; since 0.9.0 a schema using it without <code>"SECRET": true</code> is refused.</li>
-<li>The flags <code>READ_ONLY</code>, <code>WRITE_ONLY</code> and <code>SENSITIVE</code> are not enforced yet; since 0.9.0 a schema
-  that uses them is refused (all such entries named in one message). Only <code>MANDATORY</code> is accepted.</li>
-<li><code>ALLOW_LOCAL_SCHEMA_OVERRIDE=false</code> locks an application to its bundled schema. The feature is
-  deprecated since 0.8.17 and replaced in 0.9.6 by an allowlist of schema sources; it keeps
-  working until 0.9.10.</li>
+<li>The flag <code>SENSITIVE</code> is not enforced yet (planned for 0.9.3); <code>READ_ONLY</code> and <code>WRITE_ONLY</code> are dropped (not
+  supported). A schema that uses any of them is refused (all such entries named in one message). Only <code>MANDATORY</code> is
+  accepted.</li>
+<li><code>ALLOW_LOCAL_SCHEMA_OVERRIDE=false</code> locks an application to its bundled schema; an allowlist of schema
+  sources replaces it in 0.9.6.</li>
 <li>Schemas stay in force in test mode.</li>
 </ul>
 <h2 id="strictness-choosing-the-failure-mode">Strictness: choosing the failure mode<a class="headerlink" href="#strictness-choosing-the-failure-mode" title="Permanent link">&para;</a></h2>
@@ -397,22 +406,14 @@ the full description is in <a href="configuration-schemas.html">Configuration Sc
 <td><code>false</code></td>
 <td><code>true</code>: keys the schema does not declare are rejected (configurations without schema: no effect)</td>
 </tr>
-<tr>
-<td><code>FALLBACKS_ACROSS_SCOPES</code></td>
-<td><code>true</code></td>
-<td>a lookup continues into more general scopes; <code>false</code> restricts the fallback to <code>PRODUCT</code></td>
-</tr>
-<tr>
-<td><code>WRITE_FALLBACK_ACROSS_SCOPES</code></td>
-<td><code>false</code></td>
-<td><code>true</code>: a write may fall back to a more specific scope</td>
-</tr>
 </tbody>
 </table>
 <ul>
 <li>Schema <code>DEFAULT</code> values apply in either mode; <code>null</code> only comes back for a key with no value
   and no default.</li>
-<li><code>DEFAULT_ON_MISSING_ENTRY</code> is removed since 0.9.0: it was never evaluated. Do not generate it.</li>
+<li>Scopes need no setting: a read always goes through all scopes (restrict it with
+  <code>getConfigEntryFromFullKey(key, scopes)</code>); a write stays in its scope and creates the configuration where the
+  scope has a writable location (<code>findWriteTarget(key, scope)</code>); a factory keeps its configurations.</li>
 <li>Do not make up for a lenient setting with <code>if (v == null) v = FALLBACK;</code> at the call site.
   Declare the default in the schema.</li>
 </ul>
@@ -426,8 +427,6 @@ UPDATE_CHECK_FREQUENCY_MS=2000</code></pre>
 <li>Features marked <code>CODE_ONLY</code> (<code>ALLOW_MCONFIG_RUNTIME_SETTINGS</code>, <code>ENABLE_SELF_CONFIGURATION</code>,
   <code>ALLOW_APPLICATION_POLICY_LOCATIONS</code>, …) are ignored in this file, with a warning; set them in
   code. See <a href="config-features.html#who-may-set-a-feature">who may set a feature</a>.</li>
-<li>Do not use the former global <code>.config/metabit/mConfig/mconfig.properties</code>: it is not read since 0.9.0
-  (a WARNING names each copy on the classpath).</li>
 <li>Per-module settings go into their own file in the same directory (<code>vault.properties</code>,
   <code>aws.properties</code>, <code>kubernetes.properties</code>), which keeps the modules apart.</li>
 <li><code>ENABLE_SELF_CONFIGURATION=false</code>, set in code, switches classpath self-configuration off
@@ -527,8 +526,8 @@ Details: <a href="scopes.html">Scopes</a>, <a href="priorities-and-hierarchies.h
 path use <code>mconfigbasic</code>.</p>
 <p>Secret stores (secrets providers) are reached through connector modules, opt-in and in neither bundle: Vault, AWS
 Secrets Manager, and Kubernetes (Secrets through the API and as mounted volumes). They deliver whole configurations as
-storages. For single secrets on request, <code>ConfigSecretAccess</code> / <code>ConfigSecretAccessInstance</code> (since 0.9.1;
-<code>ConfigSecretsProvider</code> / <code>ConfigSecretsInstance</code> in 0.9.0) is the interface; no module of mConfig uses it yet.
+storages. For single secrets on request, <code>ConfigSecretAccess</code> / <code>ConfigSecretAccessInstance</code> (since 0.9.1) is the
+interface; no module of mConfig uses it yet.
 See <a href="handling-secrets.html#where-secrets-come-from">Where secrets come from</a>.</p>
 <p>Packing everything into a single JAR must merge the <code>META-INF/services</code> files; never use the
 assembly descriptor <code>jar-with-dependencies</code>. See

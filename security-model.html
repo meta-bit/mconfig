@@ -236,6 +236,13 @@ response nested more than 128 levels deep is refused as a parse error, since 0.9
 directory, no <code>..</code> in paths, control characters escaped in log messages.</p>
 <p>The <strong>application</strong> using mConfig's API is not treated as an attacker. A path or setting the application passes in
 code is its own decision, within its own responsibility.</p>
+<p>mConfig's own log file (<code>LOGGING_REDIRECT_TARGET</code>, also <code>MCONFIG_RUNTIME_DEBUG_OUTPUT</code> if the application delegates
+runtime settings) is a deliberate exception: relative paths and <code>..</code> are accepted there. We considered restricting
+the path's form and decided against it, because that would not limit which file can be named, and we don't present
+checks as protection when they don't protect. mConfig only makes sure the write goes to a regular file: a named pipe
+would stop <code>build()</code> until some process reads from it, and devices and directories are no log files.
+The actual security for this works a different way: Whether outside data may choose the log file at all
+is the application's decision, by delegating runtime settings or not.</p>
 <h2 id="trust-in-configuration-locations">Trust in configuration locations<a class="headerlink" href="#trust-in-configuration-locations" title="Permanent link">&para;</a></h2>
 <p>A configuration value's scope says where it comes from and who is meant to decide it: <code>POLICY</code> and <code>HOST</code> the
 administrator, <code>USER</code> the user, <code>SESSION</code> the deployment. mConfig's answer to "where does this value come from?"
